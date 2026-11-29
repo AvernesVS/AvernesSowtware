@@ -388,7 +388,7 @@ namespace AvernesTreiner.Modules
             _quickSpawnItem = new UIMenuItem(
                 Localization.Get("Vehicle", "QuickSpawnLastVehicle", "Quick Spawn Last Vehicle"),
                 Localization.Get("Vehicle", "QuickSpawnLastVehicleDesc", "Immediately spawn the last vehicle created from the vehicle spawner."));
-            _quickSpawnItem.Enabled = false;
+            _quickSpawnItem.Enabled = !string.IsNullOrWhiteSpace(_lastSpawnedVehicleModel);
             _quickSpawnItem.Activated += (sender, selected) =>
             {
                 if (!string.IsNullOrWhiteSpace(_lastSpawnedVehicleModel))
@@ -598,14 +598,15 @@ namespace AvernesTreiner.Modules
         private void AddCategoryMenu(UIMenu parent, MenuPool pool, string title, string[] models)
         {
             var catMenu = pool.AddSubMenu(parent, title);
-            catMenu.OnIndexChange += (sender, newIndex) => { _categorySelectionByName[title] = newIndex; };
+            string selectionKey = models != null && models.Length > 0 ? models[0] : title;
+            catMenu.OnIndexChange += (sender, newIndex) => { _categorySelectionByName[selectionKey] = newIndex; };
             catMenu.OnMenuOpen += (sender) =>
             {
                 int rememberedIndex;
-                if (_categorySelectionByName.TryGetValue(title, out rememberedIndex) && catMenu.MenuItems.Count > 0)
+                if (_categorySelectionByName.TryGetValue(selectionKey, out rememberedIndex) && catMenu.MenuItems.Count > 0)
                     catMenu.CurrentSelection = Math.Max(0, Math.Min(rememberedIndex, catMenu.MenuItems.Count - 1));
             };
-            catMenu.OnMenuClose += (sender) => { _categorySelectionByName[title] = catMenu.CurrentSelection; };
+            catMenu.OnMenuClose += (sender) => { _categorySelectionByName[selectionKey] = catMenu.CurrentSelection; };
 
             foreach (var modelName in models)
             {
