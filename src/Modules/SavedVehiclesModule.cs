@@ -26,6 +26,8 @@ namespace AvernesTreiner.Modules
         private bool _hasLoadedFromDisk;
         private UIMenuItem _saveCurrentVehicleItem;
         private readonly List<UIMenu> _vehicleSubMenus = new List<UIMenu>();
+        private readonly List<UIMenuItem> _vehicleSubMenuItems = new List<UIMenuItem>();
+        private bool _menuRefreshPending;
 
         public string Name { get { return "Saved Vehicles"; } }
 
@@ -188,7 +190,7 @@ namespace AvernesTreiner.Modules
             }
 
             SortSavedVehicles();
-            RefreshSavedVehicleMenu();
+            RequestSavedVehicleMenuRefresh();
             UI.Notify("~g~Saved vehicle: ~w~" + data.Name);
         }
 
@@ -296,14 +298,30 @@ namespace AvernesTreiner.Modules
             });
         }
 
+        private void RequestSavedVehicleMenuRefresh()
+        {
+            // NativeUI MenuPool.ProcessControl iterates its live menu list by index.
+            // Defer all submenu removal/rebuild work until module OnTick, which runs
+            // after ProcessControl and Draw have completed for the current frame.
+            _menuRefreshPending = true;
+        }
+
         private void RefreshSavedVehicleMenu()
         {
-            if (_savedMenu == null) return;
-            // Remove stale dynamic submenus before rebuilding so repeated saves/deletes
-            // do not leave unreachable menus in NativeUI's processing pool.
+            if (_savedMenu == null || _menuPool == null) return;
+            // Clear parent bindings too: UIMenu.Clear() removes visible items but does
+            // not clear its Children dictionary. Never mutate the pool during input handling.
             for (int i = 0; i < _vehicleSubMenus.Count; i++)
-                _menuPool.ToList().Remove(_vehicleSubMenus[i]);
+            {
+                UIMenu vehicleMenu = _vehicleSubMenus[i];
+                if (vehicleMenu == null) continue;
+                vehicleMenu.Visible = false;
+                if (i < _vehicleSubMenuItems.Count)
+                    _savedMenu.ReleaseMenuFromItem(_vehicleSubMenuItems[i]);
+                _menuPool.ToList().Remove(vehicleMenu);
+            }
             _vehicleSubMenus.Clear();
+            _vehicleSubMenuItems.Clear();
             _savedMenu.Clear();
             _savedMenu.AddItem(_saveCurrentVehicleItem);
 
@@ -371,6 +389,7 @@ namespace AvernesTreiner.Modules
             string label = number.ToString() + ". " + data.Name;
             UIMenu vehicleMenu = _menuPool.AddSubMenu(_savedMenu, label);
             _vehicleSubMenus.Add(vehicleMenu);
+            _vehicleSubMenuItems.Add(_savedMenu.MenuItems[_savedMenu.MenuItems.Count - 1]);
 
             var spawnItem = new UIMenuItem(
                 Localization.Get("Vehicle", "SavedVehicleSpawnAction", "Spawn"),
@@ -408,8 +427,8 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            RefreshSavedVehicleMenu();
-            // The deleted entry's submenu was removed from the pool; return to the refreshed catalog.
+            RequestSavedVehicleMenuRefresh();
+            // Return to the catalog now; rebuild its list after NativeUI finishes this frame.
             _savedMenu.Visible = true;
             UI.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
         }
@@ -435,7 +454,7 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            RefreshSavedVehicleMenu();
+            RequestSavedVehicleMenuRefresh();
             _savedMenu.Visible = true;
             UI.Notify(Localization.Get("Vehicle", "AllSavedVehiclesDeleted", "All saved vehicles have been deleted."));
         }
@@ -600,7 +619,12 @@ namespace AvernesTreiner.Modules
 
         public void ReloadSettings() { }
 
-        public void OnTick() { }
+        public void OnTick()
+        {
+            if (!_menuRefreshPending) return;
+            _menuRefreshPending = false;
+            RefreshSavedVehicleMenu();
+        }
     }
 
     public class SavedVehicleData
