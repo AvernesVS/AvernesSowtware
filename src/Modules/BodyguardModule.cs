@@ -202,7 +202,7 @@ namespace AvernesTreiner.Modules
             };
             cmdMenu.AddItem(followItem);
 
-            // Dismiss All            // Dismiss All
+            // Dismiss All
             var dismissItem = new UIMenuItem(
                 Localization.Get("Bodyguards", "DismissAll", "Dismiss All Bodyguards"),
                 Localization.Get("Bodyguards", "DismissAllDesc", "Removes all bodyguards from the group")
@@ -324,7 +324,7 @@ namespace AvernesTreiner.Modules
             }
         }
 
-        private void DismissAllBodyguards()        private void DismissAllBodyguards()
+        private void DismissAllBodyguards()
         {
             try
             {
