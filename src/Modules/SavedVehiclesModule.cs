@@ -72,7 +72,6 @@ namespace AvernesTreiner.Modules
                     return;
                 }
                 bool normalized = false;
-                long legacyTimestampBase = DateTime.UtcNow.Ticks;
                 for (int i = 0; i < loaded.Count; i++)
                 {
                     SavedVehicleData item = loaded[i];
@@ -88,13 +87,6 @@ namespace AvernesTreiner.Modules
                     item.Name = MakeUniqueLoadedName(cleanName);
                     if (!string.Equals(item.Name, cleanName, StringComparison.Ordinal))
                         normalized = true;
-                    // Older catalogs preserve insertion order in JSON. Convert that order
-                    // into timestamps once so Quick Spawn can identify the latest saved car.
-                    if (item.SavedAtUtcTicks <= 0)
-                    {
-                        item.SavedAtUtcTicks = legacyTimestampBase - (long)(loaded.Count - i) * TimeSpan.FromSeconds(1).Ticks;
-                        normalized = true;
-                    }
                     _saved.Add(item);
                 }
                 SortSavedVehicles();
@@ -121,9 +113,16 @@ namespace AvernesTreiner.Modules
                 if (File.Exists(StoragePath))
                 {
                     string backupPath = StoragePath + ".bak";
-                    if (File.Exists(backupPath)) File.Delete(backupPath);
+                    if (File.Exists(backupPath))
+                    {
+                        try { File.Delete(backupPath); }
+                        catch { backupPath = StoragePath + ".bak." + DateTime.UtcNow.Ticks.ToString(); }
+                    }
                     File.Replace(tempPath, StoragePath, backupPath);
-                    if (File.Exists(backupPath)) File.Delete(backupPath);
+                    // The new catalog is committed after File.Replace. A stale backup
+                    // must not make a successful write look like a failed deletion.
+                    try { if (File.Exists(backupPath)) File.Delete(backupPath); }
+                    catch { }
                 }
                 else
                 {
@@ -343,7 +342,8 @@ namespace AvernesTreiner.Modules
             for (int i = 0; i < _saved.Count; i++)
             {
                 SavedVehicleData candidate = _saved[i];
-                if (candidate != null && (latest == null || candidate.SavedAtUtcTicks > latest.SavedAtUtcTicks))
+                if (candidate != null && candidate.SavedAtUtcTicks > 0 &&
+                    (latest == null || candidate.SavedAtUtcTicks > latest.SavedAtUtcTicks))
                     latest = candidate;
             }
             return latest;
