@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.19
+# AvernesTreiner v0.9.20
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -64,6 +64,15 @@ For a local build, open a command prompt in `src`, set `SHVDN2_DLL` and `NATIVEU
 Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes supported files in that permanent location; the legacy `addons.json` is retained during migration for compatibility but is no longer read by the trainer. Existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
 
 Default menu key: **F10**.
+
+## v0.9.20 — bodyguard reliability and player protection
+- Restrict bodyguard defense targeting to genuinely hostile NPCs: hate relationship or confirmed combat against the player/squad; ambient NPCs are ignored.
+- Stagger long-distance regroup teleports so only one guard performs a safe-coordinate search per interval; reduce repeated navmesh probes to limit frame spikes.
+- Detect stalled followers, refresh their follow task, and rotate regroup attempts across the squad.
+- Widen and lengthen the two-column formation to reduce crowding.
+- Extend God Mode entity proofs to collision damage and reinforce No Ragdoll against collision/player-impact ragdoll states.
+- Keep all three protagonists' skill stats at maximum and refill the active protagonist's special-ability meter while Max All Stats is enabled.
+- CI adds regression guards for hostile filtering, staggered regroup, collision protection, No Ragdoll and special-ability refill.
 
 ## v0.9.19 — weapon magazines, bodyguard tactics and stability
 - Correct the preferred extended-magazine list: add the real 100-round drum/box components for Assault Rifle, Carbine Rifle, Special Carbine, Compact Rifle, SMG and Combat PDW. Mk II variants and other weapons use only components the game reports as compatible; no unsupported 100-round attachment is forced.
