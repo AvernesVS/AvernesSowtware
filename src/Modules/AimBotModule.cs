@@ -173,11 +173,12 @@ namespace AvernesTreiner.Modules
             // Restrict enumeration to entities near the camera instead of every
             // entity currently registered in the world pools.
             Ped[] peds = World.GetNearbyPeds(cameraPosition, MaximumRange);
+            int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
             for (int i = 0; i < peds.Length; i++)
             {
                 Ped candidate = peds[i];
                 if (candidate == null || !candidate.Exists() || candidate.Handle == player.Handle ||
-                    candidate.IsDead || !IsEnemy(candidate, player))
+                    candidate.IsDead || !IsEnemy(candidate, player, playerGroup))
                     continue;
 
                 Vector3 aimPosition = GetAimPosition(candidate);
@@ -208,7 +209,7 @@ namespace AvernesTreiner.Modules
             return bestHandle;
         }
 
-        private bool IsEnemy(Ped candidate, Ped player)
+        private bool IsEnemy(Ped candidate, Ped player, int playerGroup)
         {
             if (candidate == null || !candidate.Exists() || candidate.Handle == player.Handle ||
                 candidate.IsDead)
@@ -220,7 +221,6 @@ namespace AvernesTreiner.Modules
 
             // Exclude only members of the player's actual ped group. Relationship
             // groups are faction relationships and are not the same as squad membership.
-            int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
             if (playerGroup != 0)
             {
                 int candidateGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, candidate.Handle);
