@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.18
+# AvernesTreiner v0.9.19
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -64,6 +64,15 @@ For a local build, open a command prompt in `src`, set `SHVDN2_DLL` and `NATIVEU
 Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes supported files in that permanent location; the legacy `addons.json` is retained during migration for compatibility but is no longer read by the trainer. Existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
 
 Default menu key: **F10**.
+
+## v0.9.19 — weapon magazines, bodyguard tactics and stability
+- Correct the preferred extended-magazine list: add the real 100-round drum/box components for Assault Rifle, Carbine Rifle, Special Carbine, Compact Rifle, SMG and Combat PDW. Mk II variants and other weapons use only components the game reports as compatible; no unsupported 100-round attachment is forced.
+- Restrict the aimed bodyguard attack order to hostile human NPCs. Player-group members and friendly/neutral peds are rejected.
+- Improve squad following with a consistent two-column wedge formation; automatic regroup positions now follow the player's facing direction.
+- Improve vehicle boarding by assigning verified free passenger seats, avoiding duplicate seat reservations and throttling repeated failed/full-vehicle attempts.
+- Validate and fully stream bodyguard ped models before creating entities; release model requests on every exit path.
+- Preserve saved-vehicle IDs, ordering, rename/delete behavior, vehicle-spawner selection memory, Quick Spawn Last Vehicle and weapon-wheel input handling.
+- Automated checks compile against .NET Framework 4.8 and validate the new magazine/bodyguard regression guards. GTA V Legacy 1.0.2245.0 gameplay testing remains required.
 
 ## v0.9.18 — vehicle menu memory and spawn safety
 - Remember the last selected built-in vehicle category and model-list position when navigating away and returning; restore the remembered selection when the menu is reopened.
