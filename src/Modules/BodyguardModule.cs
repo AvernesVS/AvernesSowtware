@@ -18,6 +18,8 @@ namespace AvernesTreiner.Modules
         public string Name { get { return "Bodyguards"; } }
         private int _lastCleanupTime = 0;
         private int _lastFollowMaintenanceTime = 0;
+        private const float BodyguardTeleportDistanceSquared = 3600.0f;
+        private static readonly float[] BodyguardTeleportProbeOffsets = new float[] { 0.0f, 25.0f, -25.0f, 50.0f, -50.0f, 100.0f, -100.0f, 250.0f };
         private bool _followOrdersActive = true;
         private bool _defendPositionActive;
         private Vector3 _defensePosition;
@@ -528,11 +530,21 @@ namespace AvernesTreiner.Modules
             {
                 Ped guard = _bodyguards[i];
                 if (guard == null || !guard.Exists() || guard.IsDead ||
-                    Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0)) continue;
+                    guard.IsInVehicle() || guard.IsGettingIntoAVehicle) continue;
+
                 float dx = guard.Position.X - player.Position.X;
                 float dy = guard.Position.Y - player.Position.Y;
                 float dz = guard.Position.Z - player.Position.Z;
-                if (!force && dx * dx + dy * dy + dz * dz < 100.0f) continue;
+                float distanceSquared = dx * dx + dy * dy + dz * dz;
+
+                // If the player has left the squad behind, regroup on nearby safe navmesh
+                // instead of asking the guard to run an impractical distance.
+                if (distanceSquared >= BodyguardTeleportDistanceSquared &&
+                    TryTeleportBodyguardNearPlayer(guard, player, i))
+                    continue;
+
+                if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0)) continue;
+                if (!force && distanceSquared < 100.0f) continue;
 
                 float angle = i * 0.9f;
                 float offsetX = (float)Math.Cos(angle) * 2.5f;
@@ -540,6 +552,43 @@ namespace AvernesTreiner.Modules
                 Function.Call((Hash)0x304AE42E357B8C7E, guard.Handle, player.Handle,
                     offsetX, offsetY, 0.0f, 2.5f, -1, 5.0f, true);
             }
+        }
+
+        private bool TryTeleportBodyguardNearPlayer(Ped guard, Ped player, int index)
+        {
+            if (guard == null || !guard.Exists() || player == null || !player.Exists()) return false;
+
+            float angle = index * 0.9f;
+            Vector3 target = player.Position + new Vector3(
+                (float)Math.Cos(angle) * 4.0f,
+                (float)Math.Sin(angle) * 4.0f,
+                0.0f);
+
+            for (int i = 0; i < BodyguardTeleportProbeOffsets.Length; i++)
+            {
+                Vector3 probe = new Vector3(target.X, target.Y,
+                    player.Position.Z + BodyguardTeleportProbeOffsets[i]);
+                Vector3 safePosition = World.GetSafeCoordForPed(probe, false, 0);
+                if (safePosition == Vector3.Zero ||
+                    Math.Abs(safePosition.X - target.X) > 12.0f ||
+                    Math.Abs(safePosition.Y - target.Y) > 12.0f ||
+                    Math.Abs(safePosition.Z - player.Position.Z) > 15.0f)
+                    continue;
+
+                guard.Task.ClearAll();
+                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, safePosition.X, safePosition.Y, safePosition.Z);
+                Function.Call(Hash.SET_ENTITY_COORDS_NO_OFFSET, guard.Handle,
+                    safePosition.X, safePosition.Y, safePosition.Z + 1.0f, false, false, false);
+                guard.Heading = player.Heading;
+                Function.Call(Hash.SET_PED_AS_GROUP_MEMBER, guard.Handle, player.CurrentPedGroup.Handle);
+
+                DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard automatically regrouped near the player. Entity handle: " +
+                    guard.Handle + ".");
+                return true;
+            }
+
+            DiagnosticsManager.LogDetail("Bodyguards", "Automatic regroup skipped: no nearby safe navmesh position was found.");
+            return false;
         }
 
         public void OnTick()

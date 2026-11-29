@@ -26,6 +26,8 @@ namespace AvernesTreiner.Modules
         private bool _hasLoadedFromDisk;
         private UIMenuItem _saveCurrentVehicleItem;
         private readonly List<UIMenu> _vehicleSubMenus = new List<UIMenu>();
+        private readonly List<UIMenuItem> _vehicleSubMenuItems = new List<UIMenuItem>();
+        private bool _menuRefreshPending;
 
         public string Name { get { return "Saved Vehicles"; } }
 
@@ -113,9 +115,16 @@ namespace AvernesTreiner.Modules
                 if (File.Exists(StoragePath))
                 {
                     string backupPath = StoragePath + ".bak";
-                    if (File.Exists(backupPath)) File.Delete(backupPath);
+                    if (File.Exists(backupPath))
+                    {
+                        try { File.Delete(backupPath); }
+                        catch { backupPath = StoragePath + ".bak." + DateTime.UtcNow.Ticks.ToString(); }
+                    }
                     File.Replace(tempPath, StoragePath, backupPath);
-                    if (File.Exists(backupPath)) File.Delete(backupPath);
+                    // The new catalog is committed after File.Replace. A stale backup
+                    // must not make a successful write look like a failed deletion.
+                    try { if (File.Exists(backupPath)) File.Delete(backupPath); }
+                    catch { }
                 }
                 else
                 {
@@ -171,6 +180,7 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
+            data.SavedAtUtcTicks = DateTime.UtcNow.Ticks;
             _saved.Add(data);
             if (!SaveToDisk())
             {
@@ -180,7 +190,7 @@ namespace AvernesTreiner.Modules
             }
 
             SortSavedVehicles();
-            RefreshSavedVehicleMenu();
+            RequestSavedVehicleMenuRefresh();
             UI.Notify("~g~Saved vehicle: ~w~" + data.Name);
         }
 
@@ -288,24 +298,84 @@ namespace AvernesTreiner.Modules
             });
         }
 
+        private void RequestSavedVehicleMenuRefresh()
+        {
+            // NativeUI MenuPool.ProcessControl iterates its live menu list by index.
+            // Defer all submenu removal/rebuild work until module OnTick, which runs
+            // after ProcessControl and Draw have completed for the current frame.
+            _menuRefreshPending = true;
+        }
+
         private void RefreshSavedVehicleMenu()
         {
-            if (_savedMenu == null) return;
-            // Remove stale dynamic submenus before rebuilding so repeated saves/deletes
-            // do not leave unreachable menus in NativeUI's processing pool.
+            if (_savedMenu == null || _menuPool == null) return;
+            // Clear parent bindings too: UIMenu.Clear() removes visible items but does
+            // not clear its Children dictionary. Never mutate the pool during input handling.
             for (int i = 0; i < _vehicleSubMenus.Count; i++)
-                _menuPool.ToList().Remove(_vehicleSubMenus[i]);
+            {
+                UIMenu vehicleMenu = _vehicleSubMenus[i];
+                if (vehicleMenu == null) continue;
+                vehicleMenu.Visible = false;
+                if (i < _vehicleSubMenuItems.Count)
+                    _savedMenu.ReleaseMenuFromItem(_vehicleSubMenuItems[i]);
+                _menuPool.ToList().Remove(vehicleMenu);
+            }
             _vehicleSubMenus.Clear();
+            _vehicleSubMenuItems.Clear();
             _savedMenu.Clear();
             _savedMenu.AddItem(_saveCurrentVehicleItem);
+
+            SavedVehicleData latest = FindMostRecentlySavedVehicle();
+            if (latest != null)
+            {
+                var quickSpawnItem = new UIMenuItem(
+                    Localization.Get("Vehicle", "QuickSpawnLastSavedVehicle", "Quick Spawn Last Saved Vehicle"),
+                    Localization.Get("Vehicle", "QuickSpawnLastSavedVehicleDesc", "Immediately spawn the most recently saved vehicle."));
+                quickSpawnItem.Activated += (sender, selected) => SpawnMostRecentlySavedVehicle();
+                _savedMenu.AddItem(quickSpawnItem);
+            }
 
             var infoItem = new UIMenuItem(
                 Localization.Get("Vehicle", "SavedCars", "Saved cars: ") + _saved.Count,
                 Localization.Get("Vehicle", "SavedCarsDesc", "Saved vehicles are stored separately in SavedVehicles.json."));
             infoItem.Enabled = false;
             _savedMenu.AddItem(infoItem);
+
+            if (_saved.Count > 0)
+            {
+                var deleteAllItem = new UIMenuItem(
+                    Localization.Get("Vehicle", "DeleteAllSavedVehicles", "Delete All Saved Vehicles"),
+                    Localization.Get("Vehicle", "DeleteAllSavedVehiclesDesc", "Permanently clear the entire saved vehicle catalog. Type DELETE ALL to confirm."));
+                deleteAllItem.Activated += (sender, selected) => ConfirmDeleteAllSavedVehicles();
+                _savedMenu.AddItem(deleteAllItem);
+            }
+
             AddSavedVehicleItems();
             _menuPool.RefreshIndex();
+        }
+
+        private SavedVehicleData FindMostRecentlySavedVehicle()
+        {
+            SavedVehicleData latest = null;
+            for (int i = 0; i < _saved.Count; i++)
+            {
+                SavedVehicleData candidate = _saved[i];
+                if (candidate != null && candidate.SavedAtUtcTicks > 0 &&
+                    (latest == null || candidate.SavedAtUtcTicks > latest.SavedAtUtcTicks))
+                    latest = candidate;
+            }
+            return latest;
+        }
+
+        private void SpawnMostRecentlySavedVehicle()
+        {
+            SavedVehicleData latest = FindMostRecentlySavedVehicle();
+            if (latest == null)
+            {
+                UI.Notify(Localization.Get("Vehicle", "NoSavedVehicleForQuickSpawn", "There is no saved vehicle to spawn."));
+                return;
+            }
+            SpawnSavedVehicle(latest);
         }
 
         private void AddSavedVehicleItems()
@@ -319,6 +389,7 @@ namespace AvernesTreiner.Modules
             string label = number.ToString() + ". " + data.Name;
             UIMenu vehicleMenu = _menuPool.AddSubMenu(_savedMenu, label);
             _vehicleSubMenus.Add(vehicleMenu);
+            _vehicleSubMenuItems.Add(_savedMenu.MenuItems[_savedMenu.MenuItems.Count - 1]);
 
             var spawnItem = new UIMenuItem(
                 Localization.Get("Vehicle", "SavedVehicleSpawnAction", "Spawn"),
@@ -356,10 +427,36 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            RefreshSavedVehicleMenu();
-            // The deleted entry's submenu was removed from the pool; return to the refreshed catalog.
+            RequestSavedVehicleMenuRefresh();
+            // Return to the catalog now; rebuild its list after NativeUI finishes this frame.
             _savedMenu.Visible = true;
             UI.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
+        }
+
+        private void ConfirmDeleteAllSavedVehicles()
+        {
+            if (_saved.Count == 0) return;
+
+            UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesPrompt", "Type DELETE ALL to permanently clear every saved vehicle."));
+            string confirmation = Game.GetUserInput(10);
+            if (!string.Equals(confirmation == null ? string.Empty : confirmation.Trim(), "DELETE ALL", StringComparison.OrdinalIgnoreCase))
+            {
+                UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesCancelled", "Bulk deletion cancelled."));
+                return;
+            }
+
+            List<SavedVehicleData> previous = new List<SavedVehicleData>(_saved);
+            _saved.Clear();
+            if (!SaveToDisk())
+            {
+                _saved.AddRange(previous);
+                UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesFailed", "Could not update SavedVehicles.json. All saved vehicles were restored."));
+                return;
+            }
+
+            RequestSavedVehicleMenuRefresh();
+            _savedMenu.Visible = true;
+            UI.Notify(Localization.Get("Vehicle", "AllSavedVehiclesDeleted", "All saved vehicles have been deleted."));
         }
 
         private void SpawnSavedVehicle(SavedVehicleData data)
@@ -522,12 +619,18 @@ namespace AvernesTreiner.Modules
 
         public void ReloadSettings() { }
 
-        public void OnTick() { }
+        public void OnTick()
+        {
+            if (!_menuRefreshPending) return;
+            _menuRefreshPending = false;
+            RefreshSavedVehicleMenu();
+        }
     }
 
     public class SavedVehicleData
     {
         public string Name;
+        public long SavedAtUtcTicks;
         public int ModelHash;
         public int[] Mods;
         public bool[] ModVariations;

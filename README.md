@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.14
+# AvernesTreiner v0.9.15
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -65,6 +65,16 @@ Extract the archive to any folder and run `INSTALL.bat`. If the archive is not b
 
 Default menu key: **F10**.
 
+## v0.9.15 — saved vehicles, bodyguard regroup and weapon fire-rate update
+- Defer saved-vehicle submenu cleanup until after NativeUI finishes processing the active menu pool; release stale parent bindings before rebuilding to keep the menu usable after bulk deletion.
+- Keep runtime configuration version metadata aligned with the 0.9.15 build.
+- Add **Quick Spawn Last Saved Vehicle**, using a new optional timestamp; older catalogs remain untouched and are not guessed.
+- Add a separately confirmed **Delete All Saved Vehicles** action; failed writes restore the previous in-memory list.
+- Remove Drive on Water completely after repeated unsuccessful gameplay tests.
+- Make bodyguards automatically regroup near the player on safe navmesh when left more than 60 metres behind, while preserving manual Hold Position and Assault orders.
+- Rework Increased Fire Rate to reapply the maximum ped shoot rate every 250 ms and request the no-time-delay-before-shot native only while firing. Weapon-specific limits may remain and require in-game confirmation.
+- Preserve the 0.9.14 saved-vehicle spawn safety checks, diagnostics, existing menu layout, and all unrelated trainer features.
+
 ## v0.9.14 — saved vehicle spawn crash hardening
 - Validate saved vehicle model hashes before requesting or creating entities; reject invalid or non-vehicle records safely.
 - Check model-specific tuning indices, livery counts, colors, and extras against the spawned vehicle before applying them.
@@ -72,14 +82,14 @@ Default menu key: **F10**.
 - Add flushed spawn-stage diagnostics and exception logging to identify the exact stage if a native-level crash persists.
 - Preserve the existing SavedVehicles.json format and saved entries. GTA V Legacy in-game verification is still required.
 
-## v0.9.13 — vehicle water support, saved vehicle menu and weapon controls
+## v0.9.13 — saved vehicle menu and weapon controls
 - Reworked Saved Vehicles: each saved vehicle now opens its own submenu with exactly two actions, **Spawn** and **Delete**. Dynamic submenus are removed from NativeUI's menu pool before rebuilding, preventing stale menu accumulation.
 - Replaced the water-height lookup with an all-water vertical probe to detect oceans, lakes and shallow rivers; the vehicle is held above the detected surface while horizontal momentum is preserved.
 - Added **Anti-Recoil** to suppress weapon camera kick while firing, without changing bullet spread or damage.
 - Added **Increased Fire Rate**, applying the documented player ped shoot-rate control and restoring the default rate when disabled or when switching characters.
 - Corrected Hold Position so bodyguards leave the player's follow group, clear old tasks and remain at the held location; follow orders rejoin the group. Defensive targets are cleared when no longer present.
 - Reduced Story Mode weapon inventory snapshots and disk persistence from every 500 ms to every 2.5 seconds to reduce periodic CPU/disk load while retaining regular DLC weapon capture.
-- Clarified the vehicle-only Repair & Wash notification so it cannot be mistaken for Drive on Water. Gameplay behavior still requires in-game testing on GTA V Legacy 1.0.2245.0.
+- Clarified the vehicle-only Repair & Wash notification. Gameplay behavior still requires in-game testing on GTA V Legacy 1.0.2245.0.
 
 ## v0.9.12 — Aim Bot scope, bodyguard tactics and stability fixes
 - Aim Bot targets hostile human NPCs and mission opponents only. All Ammu-Nation range-target and prop-target acquisition code has been removed.

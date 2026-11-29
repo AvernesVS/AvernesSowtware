@@ -22,7 +22,6 @@ namespace AvernesTreiner.Modules
         private bool _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
         private bool _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
         private bool _vehicleJump = ConfigManager.GetBool("Vehicle", "VehicleJump", false);
-        private bool _driveOnWater = ConfigManager.GetBool("Vehicle", "DriveOnWater", false);
         private bool _speedometer = ConfigManager.GetBool("Vehicle", "Speedometer", false);
         private bool _driftMode = ConfigManager.GetBool("Vehicle", "DriftMode", false);
         private bool _seatbelt = ConfigManager.GetBool("Vehicle", "Seatbelt", true);
@@ -43,7 +42,6 @@ namespace AvernesTreiner.Modules
         private int _brakeHoldCounter = 0;
         private int _lastMaintenanceTime = 0;
         private int _lastAutoFlipTime = 0;
-        private int _lastWaterCheckTime = 0;
         private int _lastTrafficRammerCheckTime = 0;
         private int _stuckSinceTime = 0;
         private int _lastStuckTrafficCheckTime = 0;
@@ -198,18 +196,6 @@ namespace AvernesTreiner.Modules
                     ApplyDriftMode(Game.Player.Character.CurrentVehicle);
             };
             vehMenu.AddItem(driftItem);
-
-            // Drive on Water (Jesus Car)
-            var waterItem = new UIMenuCheckboxItem(Localization.Get("Vehicle", "DriveOnWater", "Drive on Water (Jesus Car)"), _driveOnWater, Localization.Get("Vehicle", "DriveOnWaterDesc", "The car travels over water without sinking or damaging the engine"));
-            waterItem.CheckboxEvent += (sender, state) =>
-            {
-                _driveOnWater = state;
-                ConfigManager.SetBool("Vehicle", "DriveOnWater", _driveOnWater);
-                UI.Notify(state
-                    ? Localization.Get("Vehicle", "DriveOnWaterEnabled", "Drive on Water enabled. Enter a vehicle to use it.")
-                    : Localization.Get("Vehicle", "DriveOnWaterDisabled", "Drive on Water disabled."));
-            };
-            vehMenu.AddItem(waterItem);
 
             // Spawn Instant Stunt Ramp
             var rampItem = new UIMenuItem(Localization.Get("Vehicle", "CreateRamp", "Create Stunt Ramp Ahead"), Localization.Get("Vehicle", "CreateRampDesc", "Spawns a jump ramp ahead"));
@@ -1051,7 +1037,6 @@ namespace AvernesTreiner.Modules
             _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
             _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
             _vehicleJump = ConfigManager.GetBool("Vehicle", "VehicleJump", false);
-            _driveOnWater = ConfigManager.GetBool("Vehicle", "DriveOnWater", false);
             _speedometer = ConfigManager.GetBool("Vehicle", "Speedometer", false);
             _driftMode = ConfigManager.GetBool("Vehicle", "DriftMode", false);
             _seatbelt = ConfigManager.GetBool("Vehicle", "Seatbelt", true);
@@ -1187,34 +1172,6 @@ namespace AvernesTreiner.Modules
                         {
                             v.Rotation = new Vector3(0f, 0f, v.Rotation.Z);
                             v.PlaceOnGround();
-                        }
-                    }
-
-                    // Drive on Water (Jesus Car)
-                    if (_driveOnWater && currentTime - _lastWaterCheckTime >= 100)
-                    {
-                        _lastWaterCheckTime = currentTime;
-                        OutputArgument outHeight = new OutputArgument();
-                        // Probe vertically through all water types. GET_WATER_HEIGHT can miss shallow rivers
-                        // and may not resolve until the vehicle is already submerged.
-                        int waterProbeResult = Function.Call<int>((Hash)0x8974647ED222EA5F,
-                            v.Position.X, v.Position.Y, v.Position.Z + 8.0f,
-                            v.Position.X, v.Position.Y, v.Position.Z - 20.0f,
-                            0, outHeight);
-                        if (waterProbeResult == 1)
-                        {
-                            float waterHeight = outHeight.GetResult<float>();
-                            if (v.Position.Z <= waterHeight + 3.0f && v.Position.Z >= waterHeight - 15.0f)
-                            {
-                                Vector3 vel = v.Velocity;
-                                // Preserve horizontal movement while preventing the vehicle from sinking.
-                                v.Velocity = new Vector3(vel.X, vel.Y, Math.Max(vel.Z, 0.0f));
-                                if (v.Position.Z < waterHeight + 0.65f)
-                                    v.Position = new Vector3(v.Position.X, v.Position.Y, waterHeight + 0.65f);
-                                v.Rotation = new Vector3(0f, 0f, v.Rotation.Z);
-                                Function.Call(Hash.SET_VEHICLE_ENGINE_ON, v.Handle, true, true, false);
-                                Function.Call(Hash.SET_VEHICLE_UNDRIVEABLE, v.Handle, false);
-                            }
                         }
                     }
 

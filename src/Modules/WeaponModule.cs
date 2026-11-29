@@ -27,6 +27,8 @@ namespace AvernesTreiner.Modules
         private bool _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
         private bool _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
         private bool _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
+        private const int FireRateRefreshIntervalMs = 250;
+        private int _lastFireRateRefreshTime = 0;
         private int _lastAmmoRefreshTime = 0;
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
@@ -317,7 +319,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Weapons", "IncreasedFireRate", _increasedFireRate);
                 Ped current = Game.Player.Character;
                 if (current != null && current.Exists())
-                    Function.Call((Hash)0x614DA022990752DC, current.Handle, _increasedFireRate ? 1000 : 100);
+                    ApplyFireRateBoost(current, Game.GameTime, true);
             };
             weapMenu.AddItem(fireRateItem);
         }
@@ -654,9 +656,27 @@ namespace AvernesTreiner.Modules
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
             Ped current = Game.Player.Character;
             if (current != null && current.Exists())
-                Function.Call((Hash)0x614DA022990752DC, current.Handle, _increasedFireRate ? 1000 : 100);
+                ApplyFireRateBoost(current, Game.GameTime, true);
             _lastAmmoRefreshTime = 0;
             _lastForcedReloadTime = 0;
+        }
+
+        private void ApplyFireRateBoost(Ped player, int now, bool force)
+        {
+            if (player == null || !player.Exists()) return;
+
+            if (!_increasedFireRate)
+            {
+                Function.Call((Hash)0x614DA022990752DC, player.Handle, 100);
+                _lastFireRateRefreshTime = 0;
+                return;
+            }
+
+            if (force || now - _lastFireRateRefreshTime >= FireRateRefreshIntervalMs)
+            {
+                Function.Call((Hash)0x614DA022990752DC, player.Handle, 1000);
+                _lastFireRateRefreshTime = now;
+            }
         }
 
         private void RefreshInfiniteAmmoForCurrentWeapon(Ped player, int now)
@@ -729,7 +749,7 @@ namespace AvernesTreiner.Modules
                 _lastWeaponPedHandle = player.Handle;
                 // Player-specific weapon flags are not inherited when Story Mode swaps characters.
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
-                Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
+                ApplyFireRateBoost(player, now, true);
                 _lastClipRefreshTime = now;
                 _lastAmmoRefreshTime = 0;
             }
@@ -737,6 +757,14 @@ namespace AvernesTreiner.Modules
             {
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, true);
                 _lastClipRefreshTime = now;
+            }
+
+            if (_increasedFireRate)
+            {
+                ApplyFireRateBoost(player, now, false);
+                // Frame-sensitive native: request the no-delay override only while firing.
+                if (player.IsShooting)
+                    Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
             }
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))
