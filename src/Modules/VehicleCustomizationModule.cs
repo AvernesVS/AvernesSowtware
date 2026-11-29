@@ -95,6 +95,81 @@ namespace AvernesTreiner.Modules
 
             // 6. Wheels & Tires
             var wheelsMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "WheelsMenu", "Wheels & Tires"));
+
+            // Wheel types supported by the target Legacy build (2245).
+            var wheelTypeNames = new List<dynamic>
+            {
+                Localization.Get("Customization", "WheelSport", "Sport"),
+                Localization.Get("Customization", "WheelMuscle", "Muscle"),
+                Localization.Get("Customization", "WheelLowrider", "Lowrider"),
+                Localization.Get("Customization", "WheelSuv", "SUV"),
+                Localization.Get("Customization", "WheelOffroad", "Off-road"),
+                Localization.Get("Customization", "WheelTuner", "Tuner"),
+                Localization.Get("Customization", "WheelBike", "Bike"),
+                Localization.Get("Customization", "WheelHighEnd", "High End")
+            };
+            var wheelTypeItem = new UIMenuListItem(
+                Localization.Get("Customization", "WheelType", "Wheel category"),
+                wheelTypeNames, 0,
+                Localization.Get("Customization", "WheelTypeDesc", "Selects the wheel category"));
+            wheelTypeItem.OnListChanged += (sender, index) =>
+            {
+                Vehicle v = GetPlayerVehicle();
+                if (v != null)
+                {
+                    Function.Call((Hash)0x487EB21CC7295BA1, v.Handle, index);
+                    UI.Notify("~g~" + Localization.Get("Customization", "WheelTypeChanged", "Wheel category changed"));
+                }
+            };
+            wheelsMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle v = GetPlayerVehicle();
+                if (v == null) return;
+                int currentWheelType = Function.Call<int>((Hash)0xB3ED1BFB4BE636DC, v.Handle);
+                if (currentWheelType >= 0 && currentWheelType < wheelTypeNames.Count)
+                    wheelTypeItem.Index = currentWheelType;
+            };
+            wheelsMenu.AddItem(wheelTypeItem);
+
+            // Mod slot 23 is the main wheel/rim slot; slot 24 is used by some motorcycles.
+            AddModLevelMenu(menuPool, wheelsMenu,
+                Localization.Get("Customization", "WheelRims", "Rims / Front wheels"), (VehicleMod)23);
+            AddModLevelMenu(menuPool, wheelsMenu,
+                Localization.Get("Customization", "RearWheelRims", "Rear wheel (motorcycles)"), (VehicleMod)24);
+
+            var tireStyleNames = new List<dynamic>
+            {
+                Localization.Get("Customization", "TireStyleStandard", "Standard"),
+                Localization.Get("Customization", "TireStyleCustom", "Custom")
+            };
+            var tireStyleItem = new UIMenuListItem(
+                Localization.Get("Customization", "TireStyle", "Tire appearance"),
+                tireStyleNames, 0,
+                Localization.Get("Customization", "TireStyleDesc", "Selects the available custom tire variation"));
+            tireStyleItem.OnListChanged += (sender, index) =>
+            {
+                Vehicle v = GetPlayerVehicle();
+                if (v == null) return;
+                int installedWheel = Function.Call<int>(Hash.GET_VEHICLE_MOD, v.Handle, 23);
+                if (installedWheel < 0)
+                {
+                    UI.Notify("~y~" + Localization.Get("Customization", "InstallRimsFirst", "Install aftermarket rims first"));
+                    tireStyleItem.Index = 0;
+                    return;
+                }
+                v.SetMod((VehicleMod)23, installedWheel, index == 1);
+            };
+            wheelsMenu.AddItem(tireStyleItem);
+            wheelsMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle v = GetPlayerVehicle();
+                if (v == null) return;
+                int installedWheel = Function.Call<int>(Hash.GET_VEHICLE_MOD, v.Handle, 23);
+                bool customTires = installedWheel >= 0 &&
+                    Function.Call<bool>((Hash)0xB3924ECD70E095DC, v.Handle, 23);
+                tireStyleItem.Index = customTires ? 1 : 0;
+            };
+
             var bpTires = new UIMenuCheckboxItem(Localization.Get("Customization", "BulletproofTires", "Bulletproof Tires"), false, Localization.Get("Customization", "BulletproofTiresDesc", "Never puncture"));
             bpTires.CheckboxEvent += (sender, state) =>
             {

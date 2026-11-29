@@ -260,7 +260,7 @@ namespace AvernesTreiner.Modules
             return null;
         }
 
-        private void ApplyStatsForPrefix(string prefix, ref int updated, ref int verified)
+        private void ApplyStatsForPrefix(string prefix, ref int updated, ref int verified, bool logDetails = false)
         {
             // Story Mode keeps a separate integer stat for each skill and protagonist.
             // Write all eight values directly on every refresh instead of trusting a cached
@@ -272,6 +272,7 @@ namespace AvernesTreiner.Modules
                     prefix + MaxSkillStatNames[statIndex]);
 
                 bool readBackAtMaximum = false;
+                int observedValue = int.MinValue;
                 for (int attempt = 0; attempt < 3; attempt++)
                 {
                     if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true))
@@ -281,15 +282,26 @@ namespace AvernesTreiner.Modules
                     {
                         bool readBack = Function.Call<bool>(Hash.STAT_GET_INT,
                             statHash, statValue, -1);
-                        if (readBack && statValue.GetResult<int>() >= 100)
+                        if (readBack)
                         {
-                            readBackAtMaximum = true;
-                            break;
+                            observedValue = statValue.GetResult<int>();
+                            if (observedValue >= 100)
+                            {
+                                readBackAtMaximum = true;
+                                break;
+                            }
                         }
                     }
                 }
 
                 if (readBackAtMaximum) verified++;
+                if (logDetails)
+                {
+                    DiagnosticsManager.LogInfo("PlayerStats",
+                        prefix + MaxSkillStatNames[statIndex] + " readback=" +
+                        (observedValue == int.MinValue ? "unavailable" : observedValue.ToString()) +
+                        (readBackAtMaximum ? " (maximum)" : " (below maximum)"));
+                }
             }
         }
 
@@ -304,7 +316,7 @@ namespace AvernesTreiner.Modules
             for (int characterIndex = 0; characterIndex < CharacterStatPrefixes.Length; characterIndex++)
             {
                 ApplyStatsForPrefix(CharacterStatPrefixes[characterIndex],
-                    ref updatedByCharacter[characterIndex], ref verifiedByCharacter[characterIndex]);
+                    ref updatedByCharacter[characterIndex], ref verifiedByCharacter[characterIndex], true);
             }
 
             _lastStatsPedHandle = 0;
