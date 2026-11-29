@@ -144,12 +144,12 @@ namespace AvernesTreiner
 
             if (menuOpen && _menuPool != null)
             {
-                // NativeUI consumes its navigation inputs first. Restore gameplay controls
-                // afterwards so movement, aiming, weapon selection and radio remain available.
-                _menuPool.ProcessControl();
+                // Do not process NativeUI navigation while GTA's weapon wheel is open:
+                // its mouse-wheel input must remain exclusively available to the game.
+                bool weaponWheelActive = Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, 37);
+                if (!weaponWheelActive) _menuPool.ProcessControl();
                 _menuPool.Draw();
                 EnableGameplayControls();
-                bool weaponWheelActive = Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, 37);
                 DisableMenuNavigationControls(!weaponWheelActive);
             }
 
