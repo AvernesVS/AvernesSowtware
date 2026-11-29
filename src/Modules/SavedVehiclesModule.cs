@@ -28,6 +28,7 @@ namespace AvernesTreiner.Modules
         private readonly List<UIMenu> _vehicleSubMenus = new List<UIMenu>();
         private readonly List<UIMenuItem> _vehicleSubMenuItems = new List<UIMenuItem>();
         private bool _menuRefreshPending;
+        private long _nextVehicleId;
 
         public string Name { get { return "Saved Vehicles"; } }
 
@@ -73,7 +74,20 @@ namespace AvernesTreiner.Modules
                     _hasLoadedFromDisk = true;
                     return;
                 }
+                // Legacy catalogs were alphabetically sorted. Their original creation order
+                // is recoverable from SavedAtUtcTicks, so assign stable IDs chronologically.
+                loaded.Sort(delegate(SavedVehicleData left, SavedVehicleData right)
+                {
+                    long leftTicks = left == null ? 0 : left.SavedAtUtcTicks;
+                    long rightTicks = right == null ? 0 : right.SavedAtUtcTicks;
+                    if (leftTicks <= 0 && rightTicks <= 0) return 0;
+                    if (leftTicks <= 0) return 1;
+                    if (rightTicks <= 0) return -1;
+                    return leftTicks.CompareTo(rightTicks);
+                });
+
                 bool normalized = false;
+                HashSet<long> usedIds = new HashSet<long>();
                 for (int i = 0; i < loaded.Count; i++)
                 {
                     SavedVehicleData item = loaded[i];
@@ -89,6 +103,17 @@ namespace AvernesTreiner.Modules
                     item.Name = MakeUniqueLoadedName(cleanName);
                     if (!string.Equals(item.Name, cleanName, StringComparison.Ordinal))
                         normalized = true;
+                    if (item.Id <= 0 || !usedIds.Add(item.Id))
+                    {
+                        do { _nextVehicleId++; } while (usedIds.Contains(_nextVehicleId));
+                        item.Id = _nextVehicleId;
+                        usedIds.Add(item.Id);
+                        normalized = true;
+                    }
+                    else if (item.Id > _nextVehicleId)
+                    {
+                        _nextVehicleId = item.Id;
+                    }
                     _saved.Add(item);
                 }
                 SortSavedVehicles();
@@ -181,6 +206,7 @@ namespace AvernesTreiner.Modules
             }
 
             data.SavedAtUtcTicks = DateTime.UtcNow.Ticks;
+            data.Id = ++_nextVehicleId;
             _saved.Add(data);
             if (!SaveToDisk())
             {
@@ -292,9 +318,10 @@ namespace AvernesTreiner.Modules
 
         private void SortSavedVehicles()
         {
+            // Display order follows immutable IDs, never mutable names or list positions.
             _saved.Sort(delegate(SavedVehicleData left, SavedVehicleData right)
             {
-                return StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+                return left.Id.CompareTo(right.Id);
             });
         }
 
@@ -381,12 +408,12 @@ namespace AvernesTreiner.Modules
         private void AddSavedVehicleItems()
         {
             for (int i = 0; i < _saved.Count; i++)
-                AddSavedVehicleItem(_saved[i], i + 1);
+                AddSavedVehicleItem(_saved[i]);
         }
 
-        private void AddSavedVehicleItem(SavedVehicleData data, int number)
+        private void AddSavedVehicleItem(SavedVehicleData data)
         {
-            string label = number.ToString() + ". " + data.Name;
+            string label = data.Id.ToString() + ". " + data.Name;
             UIMenu vehicleMenu = _menuPool.AddSubMenu(_savedMenu, label);
             _vehicleSubMenus.Add(vehicleMenu);
             _vehicleSubMenuItems.Add(_savedMenu.MenuItems[_savedMenu.MenuItems.Count - 1]);
@@ -400,8 +427,47 @@ namespace AvernesTreiner.Modules
             var deleteItem = new UIMenuItem(
                 Localization.Get("Vehicle", "SavedVehicleDeleteAction", "Delete"),
                 Localization.Get("Vehicle", "DeleteSavedVehicleDesc", "Delete this saved vehicle. Type DELETE to confirm."));
+            var renameItem = new UIMenuItem(
+                Localization.Get("Vehicle", "SavedVehicleRenameAction", "Rename"),
+                Localization.Get("Vehicle", "SavedVehicleRenameDesc", "Change this saved vehicle's display name."));
+            renameItem.Activated += (sender, selected) => RenameSavedVehicle(data);
+            vehicleMenu.AddItem(renameItem);
+
             deleteItem.Activated += (sender, selected) => ConfirmDeleteSavedVehicle(data);
             vehicleMenu.AddItem(deleteItem);
+        }
+
+        private void RenameSavedVehicle(SavedVehicleData data)
+        {
+            if (data == null || !_saved.Contains(data)) return;
+            string name = Game.GetUserInput(30);
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameEmpty", "Vehicle name cannot be empty."));
+                return;
+            }
+            name = name.Trim();
+            for (int i = 0; i < _saved.Count; i++)
+            {
+                if (!ReferenceEquals(_saved[i], data) &&
+                    string.Equals(_saved[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameDuplicate", "A saved vehicle with this name already exists."));
+                    return;
+                }
+            }
+
+            string previousName = data.Name;
+            data.Name = name;
+            if (!SaveToDisk())
+            {
+                data.Name = previousName;
+                UI.Notify("~r~Could not rename saved vehicle. The previous name was restored.");
+                return;
+            }
+            RequestSavedVehicleMenuRefresh();
+            _savedMenu.Visible = true;
+            UI.Notify("~g~Saved vehicle renamed: ~w~" + name);
         }
 
         private void ConfirmDeleteSavedVehicle(SavedVehicleData data)
@@ -629,6 +695,7 @@ namespace AvernesTreiner.Modules
 
     public class SavedVehicleData
     {
+        public long Id;
         public string Name;
         public long SavedAtUtcTicks;
         public int ModelHash;
