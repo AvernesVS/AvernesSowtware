@@ -142,7 +142,7 @@ namespace AvernesTreiner.Modules
                     UI.Notify("~y~Aim at a hostile NPC first. Friends and squad members are ignored.");
                 }
             };
-            cmdMenu.AddItem(attackTargetItem);            cmdMenu.AddItem(attackTargetItem);
+            cmdMenu.AddItem(attackTargetItem);
 
             var assaultNearestItem = new UIMenuItem(
                 Localization.Get("Bodyguards", "AssaultNearest", "Assault Nearest Hostile"),
@@ -291,6 +291,7 @@ namespace AvernesTreiner.Modules
         private void SpawnBodyguard(string modelName, WeaponHash weapon, string displayName)
         {
             Model model = new Model(modelName);
+            Ped createdBodyguard = null;
             try
             {
                 Ped player = Game.Player.Character;
@@ -312,7 +313,8 @@ namespace AvernesTreiner.Modules
                 float angle = _bodyguards.Count * 0.8f;
                 Vector3 offset = new Vector3((float)Math.Cos(angle) * 3.0f, (float)Math.Sin(angle) * 3.0f, 0f);
                 Vector3 spawnPos = player.Position + offset;
-                Ped bg = World.CreatePed(model, spawnPos, player.Heading);
+                createdBodyguard = World.CreatePed(model, spawnPos, player.Heading);
+                Ped bg = createdBodyguard;
                 if (bg == null || !bg.Exists())
                 {
                     UI.Notify("~r~Could not create bodyguard: " + displayName);
@@ -350,6 +352,19 @@ namespace AvernesTreiner.Modules
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("Bodyguards.Spawn", ex);
+                try
+                {
+                    if (createdBodyguard != null && createdBodyguard.Exists() &&
+                        !_bodyguards.Contains(createdBodyguard))
+                    {
+                        createdBodyguard.LeaveGroup();
+                        createdBodyguard.Delete();
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    DiagnosticsManager.LogException("Bodyguards.Spawn.Cleanup", cleanupException);
+                }
                 UI.Notify("~r~Could not spawn bodyguard: " + ex.Message);
             }
             finally
