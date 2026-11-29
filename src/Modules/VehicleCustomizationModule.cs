@@ -23,26 +23,26 @@ namespace AvernesTreiner.Modules
 
             // 1. Performance
             var perfMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "PerformanceMenu", "Performance & Engine"));
-            AddModListItem(perfMenu, Localization.Get("Customization", "Engine", "Engine Level"), VehicleMod.Engine);
-            AddModListItem(perfMenu, Localization.Get("Customization", "Brakes", "Brakes"), VehicleMod.Brakes);
-            AddModListItem(perfMenu, Localization.Get("Customization", "Transmission", "Transmission"), VehicleMod.Transmission);
-            AddModListItem(perfMenu, Localization.Get("Customization", "Suspension", "Suspension"), VehicleMod.Suspension);
-            AddModListItem(perfMenu, Localization.Get("Customization", "Armor", "Armor"), VehicleMod.Armor);
+            AddModLevelMenu(menuPool, perfMenu, Localization.Get("Customization", "Engine", "Engine Level"), VehicleMod.Engine);
+            AddModLevelMenu(menuPool, perfMenu, Localization.Get("Customization", "Brakes", "Brakes"), VehicleMod.Brakes);
+            AddModLevelMenu(menuPool, perfMenu, Localization.Get("Customization", "Transmission", "Transmission"), VehicleMod.Transmission);
+            AddModLevelMenu(menuPool, perfMenu, Localization.Get("Customization", "Suspension", "Suspension"), VehicleMod.Suspension);
+            AddModLevelMenu(menuPool, perfMenu, Localization.Get("Customization", "Armor", "Armor"), VehicleMod.Armor);
             AddToggleModItem(perfMenu, Localization.Get("Customization", "Turbo", "Turbo Tuning"), VehicleToggleMod.Turbo);
             AddToggleModItem(perfMenu, Localization.Get("Customization", "XenonHeadlights", "Xenon Headlights"), VehicleToggleMod.XenonHeadlights);
 
             // 2. Bodywork
             var bodyMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "BodyworkMenu", "Bodywork & Visual Parts"));
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Spoilers", "Spoiler"), VehicleMod.Spoilers);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "FrontBumper", "Front Bumper"), VehicleMod.FrontBumper);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "RearBumper", "Rear Bumper"), VehicleMod.RearBumper);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "SideSkirt", "Side Skirts"), VehicleMod.SideSkirt);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Exhaust", "Exhaust"), VehicleMod.Exhaust);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Grille", "Front Grille"), VehicleMod.Grille);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Hood", "Hood"), VehicleMod.Hood);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Fender", "Fender"), VehicleMod.Fender);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Roof", "Roof"), VehicleMod.Roof);
-            AddModListItem(bodyMenu, Localization.Get("Customization", "Livery", "Custom Paint / Livery"), VehicleMod.Livery);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Spoilers", "Spoiler"), VehicleMod.Spoilers);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "FrontBumper", "Front Bumper"), VehicleMod.FrontBumper);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "RearBumper", "Rear Bumper"), VehicleMod.RearBumper);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "SideSkirt", "Side Skirts"), VehicleMod.SideSkirt);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Exhaust", "Exhaust"), VehicleMod.Exhaust);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Grille", "Front Grille"), VehicleMod.Grille);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Hood", "Hood"), VehicleMod.Hood);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Fender", "Fender"), VehicleMod.Fender);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Roof", "Roof"), VehicleMod.Roof);
+            AddModLevelMenu(menuPool, bodyMenu, Localization.Get("Customization", "Livery", "Custom Paint / Livery"), VehicleMod.Livery);
 
             // 3. Paint & Colors
             var paintMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "PaintMenu", "Paint & Colors"));
@@ -150,27 +150,69 @@ namespace AvernesTreiner.Modules
             return null;
         }
 
-        private void AddModListItem(UIMenu menu, string label, VehicleMod mod)
+        private void AddModLevelMenu(MenuPool menuPool, UIMenu parent, string label, VehicleMod mod)
         {
-            // Clean numbers: Stock, 1, 2, 3, 4, 5...
-            var options = new List<dynamic>();
-            options.Add("Stock");
-            for (int i = 1; i <= 25; i++)
+            var modMenu = menuPool.AddSubMenu(parent, label);
+            modMenu.OnMenuOpen += (sender) =>
             {
-                options.Add(i.ToString());
-            }
+                modMenu.MenuItems.Clear();
 
-            var item = new UIMenuListItem(label, options, 0, "Changes " + label);
-            item.OnListChanged += (sender, index) =>
-            {
-                Vehicle v = GetPlayerVehicle();
-                if (v != null)
+                Ped player = Game.Player.Character;
+                if (player == null || !player.Exists() || !player.IsInVehicle())
                 {
-                    int modIndex = index - 1; // 0 -> Stock (-1 in GTA)
-                    v.SetMod(mod, modIndex, false);
+                    modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoVehicleMsg",
+                        "You must be inside a vehicle to customize!")));
+                    return;
                 }
+
+                Vehicle vehicle = player.CurrentVehicle;
+                if (vehicle == null || !vehicle.Exists())
+                {
+                    modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoVehicleMsg",
+                        "You must be inside a vehicle to customize!")));
+                    return;
+                }
+
+                vehicle.InstallModKit();
+                int availableLevels = Function.Call<int>(Hash.GET_NUM_VEHICLE_MODS,
+                    vehicle.Handle, (int)mod);
+                if (availableLevels < 0) availableLevels = 0;
+
+                int installedLevel = Function.Call<int>(Hash.GET_VEHICLE_MOD,
+                    vehicle.Handle, (int)mod);
+                var options = new List<dynamic>();
+                options.Add(Localization.Get("Customization", "Stock", "Stock"));
+                for (int level = 1; level <= availableLevels; level++)
+                    options.Add(string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), level));
+
+                int selectedIndex = installedLevel + 1;
+                if (selectedIndex < 0 || selectedIndex >= options.Count) selectedIndex = 0;
+                var selector = new UIMenuListItem(
+                    Localization.Get("Customization", "UpgradeLevelSelector", "Installed level"),
+                    options, selectedIndex,
+                    Localization.Get("Customization", "UpgradeLevelDesc",
+                        "Only levels supported by the current vehicle are shown."));
+                selector.OnListChanged += (listSender, index) =>
+                {
+                    Vehicle activeVehicle = GetPlayerVehicle();
+                    if (activeVehicle == null) return;
+
+                    int currentAvailableLevels = Function.Call<int>(Hash.GET_NUM_VEHICLE_MODS,
+                        activeVehicle.Handle, (int)mod);
+                    int modIndex = index - 1;
+                    if (modIndex >= currentAvailableLevels) return;
+
+                    activeVehicle.SetMod(mod, modIndex, false);
+                    UI.Notify("~g~" + label + ": " +
+                        (index == 0 ? Localization.Get("Customization", "Stock", "Stock") :
+                        string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), index)));
+                };
+                modMenu.AddItem(selector);
+
+                if (availableLevels == 0)
+                    modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoUpgrades",
+                        "No upgrades available for this vehicle.")));
             };
-            menu.AddItem(item);
         }
 
         private void AddToggleModItem(UIMenu menu, string label, VehicleToggleMod toggleMod)

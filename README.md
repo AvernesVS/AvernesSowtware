@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.20
+# AvernesTreiner v0.9.21
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -65,12 +65,18 @@ Extract the archive to any folder and run `INSTALL.bat`. If the archive is not b
 
 Default menu key: **F10**.
 
+## v0.9.21 — workshop and player-stat improvements
+- Remove the ineffective No Ragdoll feature completely from the player module, menu, settings handling and both language files.
+- Rebuild performance/bodywork tuning selectors from GET_NUM_VEHICLE_MODS for the vehicle currently occupied; only real levels are offered, and the installed level is preselected.
+- Improve Max Stats readback visibility per protagonist and explicitly unlock the three Story Mode special abilities before applying saved skill stats. The live ability meter is refilled for the active protagonist.
+- Retain the verified 0.9.20 bodyguard behavior and collision protection.
+
 ## v0.9.20 — bodyguard reliability and player protection
 - Restrict bodyguard defense targeting to genuinely hostile NPCs: hate relationship or confirmed combat against the player/squad; ambient NPCs are ignored.
 - Stagger long-distance regroup teleports so only one guard performs a safe-coordinate search per interval; reduce repeated navmesh probes to limit frame spikes.
 - Detect stalled followers, refresh their follow task, and rotate regroup attempts across the squad.
 - Widen and lengthen the two-column formation to reduce crowding.
-- Extend God Mode entity proofs to collision damage and reinforce No Ragdoll against collision/player-impact ragdoll states.
+- Extend God Mode entity proofs to collision damage.
 - Keep all three protagonists' skill stats at maximum and refill the active protagonist's special-ability meter while Max All Stats is enabled.
 - CI adds regression guards for hostile filtering, staggered regroup, collision protection, No Ragdoll and special-ability refill.
 

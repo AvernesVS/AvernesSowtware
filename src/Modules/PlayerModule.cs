@@ -23,7 +23,6 @@ namespace AvernesTreiner.Modules
         private bool _superJump = ConfigManager.GetBool("Player", "SuperJump", false);
         private bool _fastRun = ConfigManager.GetBool("Player", "FastRun", false);
         private bool _fastSwim = ConfigManager.GetBool("Player", "FastSwim", false);
-        private bool _noRagdoll = ConfigManager.GetBool("Player", "NoRagdoll", false);
         private bool _unlimitedStamina = ConfigManager.GetBool("Player", "UnlimitedStamina", false);
         private bool _unlimitedOxygen = ConfigManager.GetBool("Player", "UnlimitedOxygen", false);
         private bool _infiniteSpecialAbility = ConfigManager.GetBool("Player", "InfiniteSpecialAbility", false);
@@ -165,20 +164,6 @@ namespace AvernesTreiner.Modules
  ConfigManager.SetBool("Player", "FastSwim", _fastSwim); };
             playerMenu.AddItem(swimItem);
 
-            // No Ragdoll
-            var ragItem = new UIMenuCheckboxItem(Localization.Get("Player", "NoRagdoll", "No Ragdoll"), _noRagdoll, Localization.Get("Player", "NoRagdollDesc", "Never fall to the ground"));
-            ragItem.CheckboxEvent += (sender, state) =>
-            {
-                _noRagdoll = state;
-
-                ConfigManager.SetBool("Player", "NoRagdoll", _noRagdoll);
-                if (Game.Player.Character.Exists())
-                {
-                    ApplyNoRagdollState(Game.Player.Character, _noRagdoll);
-                }
-            };
-            playerMenu.AddItem(ragItem);
-
             // Unlimited Stamina
             var stamItem = new UIMenuCheckboxItem(Localization.Get("Player", "UnlimitedStamina", "Infinite Stamina"), _unlimitedStamina, Localization.Get("Player", "UnlimitedStaminaDesc", "Never get tired"));
             stamItem.CheckboxEvent += (sender, state) => { _unlimitedStamina = state;
@@ -312,21 +297,40 @@ namespace AvernesTreiner.Modules
         {
             _maxStatsEnabled = true;
             ConfigManager.SetBool("Player", "MaxAllStatsEnabled", true);
+            EnsureCharacterModelHashes();
 
-            int updated = 0;
-            int verified = 0;
+            int[] updatedByCharacter = new int[CharacterStatPrefixes.Length];
+            int[] verifiedByCharacter = new int[CharacterStatPrefixes.Length];
             for (int characterIndex = 0; characterIndex < CharacterStatPrefixes.Length; characterIndex++)
-                ApplyStatsForPrefix(CharacterStatPrefixes[characterIndex], ref updated, ref verified);
+            {
+                ApplyStatsForPrefix(CharacterStatPrefixes[characterIndex],
+                    ref updatedByCharacter[characterIndex], ref verifiedByCharacter[characterIndex]);
+            }
 
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
             _lastAllStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
+
+            // The meter native addresses the currently active player. The eight saved
+            // skill stats above are written and read back independently for all three heroes.
             bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
             bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
             if (!abilityActive && !meterFull)
                 Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
-            UI.Notify("~g~Max stats applied. Verified skills: " + verified + "/24.");
+
+            string[] names = new string[] { "Michael", "Franklin", "Trevor" };
+            string result = "Max Stats readback";
+            for (int i = 0; i < CharacterStatPrefixes.Length; i++)
+            {
+                result += "; " + names[i] + ": " + verifiedByCharacter[i] + "/8";
+                DiagnosticsManager.LogInfo("PlayerStats", names[i] + " stats verified: " +
+                    verifiedByCharacter[i] + "/8; writes accepted: " + updatedByCharacter[i] + "/8.");
+            }
+            DiagnosticsManager.LogInfo("PlayerStats", result +
+                "; special ability meter refill applies to the active protagonist only.");
+            UI.Notify("~g~Max Stats: M " + verifiedByCharacter[0] + "/8, F " +
+                verifiedByCharacter[1] + "/8, T " + verifiedByCharacter[2] + "/8.");
         }
 
         private void ApplyGodModeProtection(Ped player, bool enabled)
@@ -337,14 +341,6 @@ namespace AvernesTreiner.Modules
             // ordinary invincibility flag during high-speed motorcycle impacts.
             Function.Call((Hash)0xFAEE099C6F890BB8, player.Handle,
                 enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
-        }
-
-        private void ApplyNoRagdollState(Ped player, bool enabled)
-        {
-            if (player == null || !player.Exists()) return;
-            player.CanRagdoll = !enabled;
-            Function.Call((Hash)0xDF993EE5E90ABA25, player.Handle, !enabled);
-            Function.Call((Hash)0xF0A4F1BBF4FA7497, player.Handle, !enabled);
         }
 
         private void AddCashOption(UIMenu menu, string label, int amount)
@@ -396,7 +392,6 @@ namespace AvernesTreiner.Modules
             _superJump = ConfigManager.GetBool("Player", "SuperJump", false);
             _fastRun = ConfigManager.GetBool("Player", "FastRun", false);
             _fastSwim = ConfigManager.GetBool("Player", "FastSwim", false);
-            _noRagdoll = ConfigManager.GetBool("Player", "NoRagdoll", false);
             _unlimitedStamina = ConfigManager.GetBool("Player", "UnlimitedStamina", false);
             _unlimitedOxygen = ConfigManager.GetBool("Player", "UnlimitedOxygen", false);
             _infiniteSpecialAbility = ConfigManager.GetBool("Player", "InfiniteSpecialAbility", false);
@@ -415,7 +410,6 @@ namespace AvernesTreiner.Modules
             {
                 ApplyGodModeProtection(player, _isGodModeActive);
                 if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
-                ApplyNoRagdollState(player, _noRagdoll);
                 if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
                 if (!_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
@@ -513,7 +507,6 @@ namespace AvernesTreiner.Modules
             if (IsGodModeActive) ApplyGodModeProtection(player, true);
             if (_isInvisible) player.IsVisible = false;
             if (_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.49f);
-            if (_noRagdoll) ApplyNoRagdollState(player, true);
             if (_unlimitedStamina) Function.Call(Hash.RESET_PLAYER_STAMINA, Game.Player);
             if (_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
             if (_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, true);
