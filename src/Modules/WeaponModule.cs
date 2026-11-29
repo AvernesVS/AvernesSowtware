@@ -30,6 +30,7 @@ namespace AvernesTreiner.Modules
         private const int FireRateRefreshIntervalMs = 50;
         private int _lastFireRateRefreshTime = 0;
         private uint _lastRecommendedAttachmentWeaponHash;
+        private int _lastRecommendedAttachmentPedHandle;
         private int _lastAmmoRefreshTime = 0;
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
@@ -763,12 +764,21 @@ namespace AvernesTreiner.Modules
             if (inventoryPlayer != null && inventoryPlayer.Exists())
                 MaintainStoryModeWeaponInventory(inventoryPlayer, Game.GameTime);
 
+            Ped player = Game.Player.Character;
+            if (player == null || !player.Exists()) return;
+
+            uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
+            if (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
+                player.Handle != _lastRecommendedAttachmentPedHandle)
+            {
+                _lastRecommendedAttachmentWeaponHash = selectedWeaponHash;
+                _lastRecommendedAttachmentPedHandle = player.Handle;
+                EnsureRecommendedWeaponComponents(player, selectedWeaponHash);
+            }
+
             bool needsUpdate = _infiniteAmmo || _infiniteClip || _explosiveAmmo || _fireAmmo || _superDamage ||
                                _teleportGun || _forceGun || _rpgAmmo || _antiRecoil || _increasedFireRate;
             if (!needsUpdate) return;
-
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
 
             int now = Game.GameTime;
             bool characterChanged = player.Handle != _lastWeaponPedHandle;
@@ -787,12 +797,6 @@ namespace AvernesTreiner.Modules
                 _lastClipRefreshTime = now;
             }
 
-            uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
-            if (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash)
-            {
-                _lastRecommendedAttachmentWeaponHash = selectedWeaponHash;
-                EnsureRecommendedWeaponComponents(player, selectedWeaponHash);
-            }
             if (_increasedFireRate)
             {
                 bool firing = player.IsShooting;
