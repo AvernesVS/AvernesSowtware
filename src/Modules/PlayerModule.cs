@@ -35,6 +35,7 @@ namespace AvernesTreiner.Modules
         private int _lastStatsPedHandle = 0;
         private int _lastStatsModelHash = 0;
         private int _lastAllStatsRefreshTime = 0;
+        private int _lastMaxStatsAbilityRefillTime = 0;
         private static bool _characterModelHashesInitialized = false;
         private static int _michaelModelHash = 0;
         private static int _franklinModelHash = 0;
@@ -69,7 +70,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "GodMode", _isGodModeActive);
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.IsInvincible = _isGodModeActive;
+                    ApplyGodModeProtection(Game.Player.Character, _isGodModeActive);
                 }
             };
             playerMenu.AddItem(godItem);
@@ -173,7 +174,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "NoRagdoll", _noRagdoll);
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.CanRagdoll = !_noRagdoll;
+                    ApplyNoRagdollState(Game.Player.Character, _noRagdoll);
                 }
             };
             playerMenu.AddItem(ragItem);
@@ -320,7 +321,27 @@ namespace AvernesTreiner.Modules
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
             _lastAllStatsRefreshTime = 0;
+            _lastMaxStatsAbilityRefillTime = 0;
+            Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             UI.Notify("~g~Max stats applied. Verified skills: " + verified + "/24.");
+        }
+
+        private void ApplyGodModeProtection(Ped player, bool enabled)
+        {
+            if (player == null || !player.Exists()) return;
+            player.IsInvincible = enabled;
+            // SET_ENTITY_PROOFS includes collision damage, which may bypass the
+            // ordinary invincibility flag during high-speed motorcycle impacts.
+            Function.Call((Hash)0xFAEE099C6F890BB8, player.Handle,
+                enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
+        }
+
+        private void ApplyNoRagdollState(Ped player, bool enabled)
+        {
+            if (player == null || !player.Exists()) return;
+            player.CanRagdoll = !enabled;
+            Function.Call((Hash)0xDF993EE5E90ABA25, player.Handle, !enabled);
+            Function.Call((Hash)0xF0A4F1BBF4FA7497, player.Handle, !enabled);
         }
 
         private void AddCashOption(UIMenu menu, string label, int amount)
@@ -390,9 +411,9 @@ namespace AvernesTreiner.Modules
 
             if (player != null && player.Exists())
             {
-                if (wasGodMode != _isGodModeActive) player.IsInvincible = _isGodModeActive;
+                ApplyGodModeProtection(player, _isGodModeActive);
                 if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
-                if (!_noRagdoll) player.CanRagdoll = true;
+                ApplyNoRagdollState(player, _noRagdoll);
                 if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
                 if (!_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
@@ -439,6 +460,15 @@ namespace AvernesTreiner.Modules
 
             // Reapply all three protagonist stat slots once per second. Values are written
             // unconditionally so stale stat reads cannot suppress a required correction.
+            if (_maxStatsEnabled && now - _lastMaxStatsAbilityRefillTime >= 500)
+            {
+                _lastMaxStatsAbilityRefillTime = now;
+                bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
+                bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
+                if (!abilityActive && !meterFull)
+                    Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            }
+
             if (_maxStatsEnabled && now - _lastAllStatsRefreshTime >= 1000)
             {
                 _lastAllStatsRefreshTime = now;
@@ -478,10 +508,10 @@ namespace AvernesTreiner.Modules
             if (now - _lastMaintenanceTime < 250) return;
             _lastMaintenanceTime = now;
 
-            if (IsGodModeActive) player.IsInvincible = true;
+            if (IsGodModeActive) ApplyGodModeProtection(player, true);
             if (_isInvisible) player.IsVisible = false;
             if (_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.49f);
-            if (_noRagdoll) player.CanRagdoll = false;
+            if (_noRagdoll) ApplyNoRagdollState(player, true);
             if (_unlimitedStamina) Function.Call(Hash.RESET_PLAYER_STAMINA, Game.Player);
             if (_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
             if (_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, true);
