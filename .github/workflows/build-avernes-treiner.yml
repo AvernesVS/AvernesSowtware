@@ -116,7 +116,7 @@ jobs:
           if ($savedVehicleSource -notmatch 'shouldMoveBefore') { throw 'Legacy saved-vehicle migration must preserve stable chronological ordering.' }
           $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
           foreach ($spawnToken in @('quickSpawnItem','_categorySelectionByName','OnMenuOpen','IS_MODEL_A_VEHICLE','VehicleSpawner','model.Request(5000)','DELETE_VEHICLE')) { if ($vehicleSource -notmatch [regex]::Escape($spawnToken)) { throw "Vehicle menu memory or guarded spawn check missing: $spawnToken" } }
-          if ($vehicleSource -notmatch '_quickSpawnItem\\.Enabled = !string\\.IsNullOrWhiteSpace\\(_lastSpawnedVehicleModel\\)') { throw 'Quick spawn availability must survive a trainer menu rebuild.' }
+          if ($vehicleSource -notmatch '_quickSpawnItem\.Enabled = !string\.IsNullOrWhiteSpace\(_lastSpawnedVehicleModel\)') { throw 'Quick spawn availability must survive a trainer menu rebuild.' }
           $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
           if ($vehicleSource -match 'AddonManager\.Load|SpawnAddonMenu|NoVehicles|AddonModel' -or $settingsSource -match 'ReloadAddons|AddonManager\.Load') { throw 'Removed My Add-On Vehicles UI or reload action remains.' }
           $categoriesIndex = $vehicleSource.IndexOf('var origCatsMenu')
