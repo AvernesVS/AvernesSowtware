@@ -202,14 +202,6 @@ namespace AvernesTreiner.Modules
             };
             cmdMenu.AddItem(followItem);
 
-            // 5. Gang War Simulator
-            var warItem = new UIMenuItem(Localization.Get("Bodyguards", "GangWar", "Start Gang War (Combat Simulation)"), Localization.Get("Bodyguards", "GangWarDesc", "Starts a local gang shootout"));
-            warItem.Activated += (sender, selected) =>
-            {
-                StartGangWar();
-            };
-            bgMenu.AddItem(warItem);
-
             // Dismiss All
             var dismissItem = new UIMenuItem(
                 Localization.Get("Bodyguards", "DismissAll", "Dismiss All Bodyguards"),
@@ -329,51 +321,6 @@ namespace AvernesTreiner.Modules
             {
                 DiagnosticsManager.LogException("Bodyguards.Spawn", ex);
                 UI.Notify("~r~Could not spawn bodyguard: " + ex.Message);
-            }
-        }
-
-        private void StartGangWar()
-        {
-            try
-            {
-                Ped player = Game.Player.Character;
-                Model ballaModel = new Model("g_m_y_ballaorig_01");
-                Model famModel = new Model("g_m_y_famdnf_01");
-                ballaModel.Request(2000);
-                famModel.Request(2000);
-
-                int ballaRel = World.AddRelationshipGroup("BALLAS_GANG");
-                int famRel = World.AddRelationshipGroup("FAMILIES_GANG");
-
-                World.SetRelationshipBetweenGroups(Relationship.Hate, ballaRel, famRel);
-                World.SetRelationshipBetweenGroups(Relationship.Hate, famRel, ballaRel);
-
-                for (int i = 0; i < 4; i++)
-                {
-                    Vector3 bPos = player.Position + player.ForwardVector * 15.0f + player.RightVector * (i * 3.0f - 4.5f);
-                    Ped b = World.CreatePed(ballaModel, bPos);
-                    if (b != null)
-                    {
-                        b.RelationshipGroup = ballaRel;
-                        b.Weapons.Give(WeaponHash.MicroSMG, 9999, true, true);
-                        b.Armor = 50;
-                    }
-
-                    Vector3 fPos = player.Position + player.ForwardVector * 35.0f + player.RightVector * (i * 3.0f - 4.5f);
-                    Ped f = World.CreatePed(famModel, fPos);
-                    if (f != null)
-                    {
-                        f.RelationshipGroup = famRel;
-                        f.Weapons.Give(WeaponHash.PumpShotgun, 9999, true, true);
-                        f.Armor = 50;
-                    }
-                }
-
-                UI.Notify("~r~Gang War started! Ballas vs Families!");
-            }
-            catch (Exception ex)
-            {
-                UI.Notify("~r~Gang War error: " + ex.Message);
             }
         }
 

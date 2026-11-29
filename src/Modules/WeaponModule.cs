@@ -27,8 +27,10 @@ namespace AvernesTreiner.Modules
         private bool _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
         private bool _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
         private bool _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
-        private const int FireRateRefreshIntervalMs = 250;
+        private const int FireRateRefreshIntervalMs = 50;
         private int _lastFireRateRefreshTime = 0;
+        private uint _lastRecommendedAttachmentWeaponHash;
+        private int _lastRecommendedAttachmentPedHandle;
         private int _lastAmmoRefreshTime = 0;
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
@@ -521,6 +523,33 @@ namespace AvernesTreiner.Modules
             return snapshot;
         }
 
+        private void EnsureRecommendedWeaponComponents(Ped player, uint weaponHash)
+        {
+            if (player == null || !player.Exists() || weaponHash == 0) return;
+            uint heavySniper = Function.Call<uint>(Hash.GET_HASH_KEY, "WEAPON_HEAVYSNIPER");
+            uint heavySniperMk2 = Function.Call<uint>(Hash.GET_HASH_KEY, "WEAPON_HEAVYSNIPER_MK2");
+            bool isHeavySniper = weaponHash == heavySniper;
+            bool isHeavySniperMk2 = weaponHash == heavySniperMk2;
+            if (!isHeavySniper && !isHeavySniperMk2) return;
+
+            // The base Heavy Sniper has no suppressor slot; Mk II supports the SR suppressor.
+            List<string> recommendedComponents = new List<string> { "COMPONENT_AT_SCOPE_MAX" };
+            if (isHeavySniperMk2) recommendedComponents.Add("COMPONENT_AT_SR_SUPP_03");
+            for (int i = 0; i < recommendedComponents.Count; i++)
+            {
+                uint componentHash = Function.Call<uint>(Hash.GET_HASH_KEY, recommendedComponents[i]);
+                if (componentHash == 0 || !Function.Call<bool>(Hash.DOES_WEAPON_TAKE_WEAPON_COMPONENT, weaponHash, componentHash))
+                    continue;
+                if (Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash))
+                    continue;
+                Function.Call(Hash.GIVE_WEAPON_COMPONENT_TO_PED, player.Handle, weaponHash, componentHash);
+                if (Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash))
+                    DiagnosticsManager.LogInfo("Weapons", "Applied supported recommended attachment " + recommendedComponents[i] + " to weapon " + weaponHash + ".");
+                else
+                    DiagnosticsManager.LogWarning("Weapons", "Game rejected recommended attachment " + recommendedComponents[i] + " for weapon " + weaponHash + ".");
+            }
+        }
+
         private void RestoreWeaponInventory(Ped player, WeaponInventoryData snapshot)
         {
             if (snapshot == null || snapshot.Weapons == null) return;
@@ -735,12 +764,21 @@ namespace AvernesTreiner.Modules
             if (inventoryPlayer != null && inventoryPlayer.Exists())
                 MaintainStoryModeWeaponInventory(inventoryPlayer, Game.GameTime);
 
+            Ped player = Game.Player.Character;
+            if (player == null || !player.Exists()) return;
+
+            uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
+            if (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
+                player.Handle != _lastRecommendedAttachmentPedHandle)
+            {
+                _lastRecommendedAttachmentWeaponHash = selectedWeaponHash;
+                _lastRecommendedAttachmentPedHandle = player.Handle;
+                EnsureRecommendedWeaponComponents(player, selectedWeaponHash);
+            }
+
             bool needsUpdate = _infiniteAmmo || _infiniteClip || _explosiveAmmo || _fireAmmo || _superDamage ||
                                _teleportGun || _forceGun || _rpgAmmo || _antiRecoil || _increasedFireRate;
             if (!needsUpdate) return;
-
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
 
             int now = Game.GameTime;
             bool characterChanged = player.Handle != _lastWeaponPedHandle;
@@ -761,10 +799,9 @@ namespace AvernesTreiner.Modules
 
             if (_increasedFireRate)
             {
-                ApplyFireRateBoost(player, now, false);
-                // Frame-sensitive native: request the no-delay override only while firing.
-                if (player.IsShooting)
-                    Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
+                bool firing = player.IsShooting;
+                ApplyFireRateBoost(player, now, firing);
+                if (firing) Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
             }
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))

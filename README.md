@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.15
+# AvernesTreiner v0.9.16
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -64,6 +64,14 @@ For a local build, open a command prompt in `src`, set `SHVDN2_DLL` and `NATIVEU
 Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes these files in that permanent location; existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
 
 Default menu key: **F10**.
+
+## v0.9.16 — release-preparation overhaul
+- Permanently remove Gang War from the bodyguard menu, implementation and both shipped localizations.
+- Reapply maximum player ped shoot-rate every firing frame and refresh it more frequently between shots. Weapon cooldowns and per-weapon data may still cap the result; verify in GTA V.
+- On first selecting Heavy Sniper, request its advanced scope only when the game reports compatibility. Heavy Sniper Mk II additionally requests its supported SR suppressor; the base Heavy Sniper has no suppressor slot. Verify each native application.
+- Cache the player's ped-group handle once per Aim Bot scan instead of querying it for every candidate, preserving hostile/friendly filtering and the 500 ms scan budget.
+- Preserve the tested deferred Saved Vehicles menu refresh and audit bodyguard follow/hold/assault, automatic regroup, vehicle entry, diagnostics and bounded Aim Bot scans.
+- Update version metadata, installer notes and CI regression checks. Build success does not replace in-game validation on GTA V Legacy 1.0.2245.0.
 
 ## v0.9.15 — saved vehicles, bodyguard regroup and weapon fire-rate update
 - Defer saved-vehicle submenu cleanup until after NativeUI finishes processing the active menu pool; release stale parent bindings before rebuilding to keep the menu usable after bulk deletion.
