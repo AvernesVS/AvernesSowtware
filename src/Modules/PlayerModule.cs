@@ -322,7 +322,10 @@ namespace AvernesTreiner.Modules
             _lastStatsModelHash = 0;
             _lastAllStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
-            Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
+            bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
+            if (!abilityActive && !meterFull)
+                Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             UI.Notify("~g~Max stats applied. Verified skills: " + verified + "/24.");
         }
 
@@ -385,7 +388,6 @@ namespace AvernesTreiner.Modules
         public void ReloadSettings()
         {
             Ped player = Game.Player.Character;
-            bool wasGodMode = _isGodModeActive;
             bool wasNeverWanted = _neverWanted;
             bool wasInvisible = _isInvisible;
 
