@@ -21,6 +21,7 @@ namespace AvernesTreiner.Modules
         private readonly Dictionary<int, int> _lastVehicleEntryOrderTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, Vector3> _lastBodyguardPositions = new Dictionary<int, Vector3>();
         private readonly Dictionary<int, int> _lastBodyguardProgressTimes = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _lastBodyguardFollowTaskTimes = new Dictionary<int, int>();
         private const float BodyguardTeleportDistanceSquared = 3600.0f;
         private const int BodyguardTeleportIntervalMilliseconds = 1200;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
@@ -210,6 +211,9 @@ namespace AvernesTreiner.Modules
                 _followOrdersActive = true;
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
+                _lastBodyguardPositions.Clear();
+                _lastBodyguardProgressTimes.Clear();
+                _lastBodyguardFollowTaskTimes.Clear();
                 Ped player = Game.Player.Character;
                 foreach (var bg in _bodyguards)
                 {
@@ -389,6 +393,7 @@ namespace AvernesTreiner.Modules
                 _lastVehicleEntryOrderTimes.Clear();
                 _lastBodyguardPositions.Clear();
                 _lastBodyguardProgressTimes.Clear();
+                _lastBodyguardFollowTaskTimes.Clear();
                 _nextRegroupGuardIndex = 0;
                 int count = 0;
                 for (int i = _bodyguards.Count - 1; i >= 0; i--)
@@ -620,8 +625,14 @@ namespace AvernesTreiner.Modules
             {
                 int i = (startIndex + scan) % count;
                 Ped guard = _bodyguards[i];
-                if (guard == null || !guard.Exists() || guard.IsDead || guard.IsInVehicle() || guard.IsGettingIntoAVehicle)
+                if (guard == null || !guard.Exists() || guard.IsDead) continue;
+                if (guard.IsInVehicle() || guard.IsGettingIntoAVehicle)
+                {
+                    _lastBodyguardPositions.Remove(guard.Handle);
+                    _lastBodyguardProgressTimes.Remove(guard.Handle);
+                    _lastBodyguardFollowTaskTimes.Remove(guard.Handle);
                     continue;
+                }
                 float dx = guard.Position.X - player.Position.X, dy = guard.Position.Y - player.Position.Y,
                     dz = guard.Position.Z - player.Position.Z;
                 float distanceSquared = dx * dx + dy * dy + dz * dz;
@@ -636,6 +647,7 @@ namespace AvernesTreiner.Modules
                     {
                         _lastBodyguardPositions.Remove(guard.Handle);
                         _lastBodyguardProgressTimes.Remove(guard.Handle);
+                        _lastBodyguardFollowTaskTimes.Remove(guard.Handle);
                     }
                     return;
                 }
@@ -647,15 +659,20 @@ namespace AvernesTreiner.Modules
                         recoveryOffset.X, recoveryOffset.Y, recoveryOffset.Z, 2.5f, -1, 5.0f, true);
                     _lastBodyguardPositions[guard.Handle] = guard.Position;
                     _lastBodyguardProgressTimes[guard.Handle] = now;
+                    _lastBodyguardFollowTaskTimes[guard.Handle] = now;
                     DiagnosticsManager.LogInfo("Bodyguards", "Follow task refreshed for stalled bodyguard. Handle: " +
                         guard.Handle + "; distance: " + Math.Sqrt(distanceSquared).ToString("0.0") + "m.");
                     continue;
                 }
                 if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0)) continue;
                 if (!force && distanceSquared < 100.0f) continue;
+                int lastOrderTime;
+                if (!force && _lastBodyguardFollowTaskTimes.TryGetValue(guard.Handle, out lastOrderTime) &&
+                    now - lastOrderTime < 3000) continue;
                 Vector3 offset = GetBodyguardFormationOffset(i);
                 Function.Call((Hash)0x304AE42E357B8C7E, guard.Handle, player.Handle,
                     offset.X, offset.Y, offset.Z, 2.5f, -1, 5.0f, true);
+                _lastBodyguardFollowTaskTimes[guard.Handle] = now;
             }
         }
 
@@ -718,6 +735,7 @@ namespace AvernesTreiner.Modules
                         _lastVehicleEntryOrderTimes.Remove(handle);
                         _lastBodyguardPositions.Remove(handle);
                         _lastBodyguardProgressTimes.Remove(handle);
+                        _lastBodyguardFollowTaskTimes.Remove(handle);
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard removed from active tracking. Entity handle: " +
                         handle + "; reason: " + reason + "; active count: " + _bodyguards.Count + ".");
