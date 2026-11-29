@@ -192,7 +192,7 @@ namespace AvernesTreiner.Modules
                     options, selectedIndex,
                     Localization.Get("Customization", "UpgradeLevelDesc",
                         "Only levels supported by the current vehicle are shown."));
-                selector.OnListChanged += (sender, index) =>
+                selector.OnListChanged += (listSender, index) =>
                 {
                     Vehicle activeVehicle = GetPlayerVehicle();
                     if (activeVehicle == null) return;
