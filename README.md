@@ -66,6 +66,8 @@ Extract the archive to any folder and run `INSTALL.bat`. If the archive is not b
 Default menu key: **F10**.
 
 ## v0.9.15 — saved vehicles, bodyguard regroup and weapon fire-rate update
+- Defer saved-vehicle submenu cleanup until after NativeUI finishes processing the active menu pool; release stale parent bindings before rebuilding to keep the menu usable after bulk deletion.
+- Keep runtime configuration version metadata aligned with the 0.9.15 build.
 - Add **Quick Spawn Last Saved Vehicle**, using a new optional timestamp; older catalogs remain untouched and are not guessed.
 - Add a separately confirmed **Delete All Saved Vehicles** action; failed writes restore the previous in-memory list.
 - Remove Drive on Water completely after repeated unsuccessful gameplay tests.
