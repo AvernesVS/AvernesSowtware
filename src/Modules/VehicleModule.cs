@@ -197,7 +197,6 @@ namespace AvernesTreiner.Modules
             };
             vehMenu.AddItem(driftItem);
 
-            // Drive on Water (Jesus Car)
             // Spawn Instant Stunt Ramp
             var rampItem = new UIMenuItem(Localization.Get("Vehicle", "CreateRamp", "Create Stunt Ramp Ahead"), Localization.Get("Vehicle", "CreateRampDesc", "Spawns a jump ramp ahead"));
             rampItem.Activated += (sender, selected) =>
