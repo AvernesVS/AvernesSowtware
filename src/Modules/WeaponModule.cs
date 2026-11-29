@@ -27,8 +27,6 @@ namespace AvernesTreiner.Modules
         private bool _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
         private bool _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
         private bool _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
-        private const int FireRateRefreshIntervalMs = 50;
-        private int _lastFireRateRefreshTime = 0;
         private uint _lastRecommendedAttachmentWeaponHash;
         private int _lastRecommendedAttachmentPedHandle;
         private int _lastAmmoRefreshTime = 0;
@@ -39,6 +37,28 @@ namespace AvernesTreiner.Modules
             new Dictionary<string, WeaponInventoryData>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<uint, List<uint>> CompatibleWeaponComponentsCache =
             new Dictionary<uint, List<uint>>();
+        private static readonly string[] PreferredExtendedMagazineComponentNames = new string[]
+        {
+            "COMPONENT_PISTOL_CLIP_02", "COMPONENT_COMBATPISTOL_CLIP_02",
+            "COMPONENT_APPISTOL_CLIP_02", "COMPONENT_PISTOL50_CLIP_02",
+            "COMPONENT_MICROSMG_CLIP_02", "COMPONENT_SMG_CLIP_02",
+            "COMPONENT_ASSAULTSMG_CLIP_02", "COMPONENT_ASSAULTRIFLE_CLIP_02",
+            "COMPONENT_CARBINERIFLE_CLIP_02", "COMPONENT_ADVANCEDRIFLE_CLIP_02",
+            "COMPONENT_MG_CLIP_02", "COMPONENT_COMBATMG_CLIP_02",
+            "COMPONENT_ASSAULTSHOTGUN_CLIP_02", "COMPONENT_BULLPUPSHOTGUN_CLIP_02",
+            "COMPONENT_HEAVYSHOTGUN_CLIP_02", "COMPONENT_SNSPISTOL_CLIP_02",
+            "COMPONENT_HEAVYPISTOL_CLIP_02", "COMPONENT_BULLPUPRIFLE_CLIP_02",
+            "COMPONENT_SPECIALCARBINE_CLIP_02", "COMPONENT_MARKSMANRIFLE_CLIP_02",
+            "COMPONENT_COMBATPDW_CLIP_02", "COMPONENT_MACHINEPISTOL_CLIP_02",
+            "COMPONENT_COMPACTRIFLE_CLIP_02", "COMPONENT_MINISMG_CLIP_02",
+            "COMPONENT_SNSPISTOL_MK2_CLIP_02", "COMPONENT_PISTOL_MK2_CLIP_02",
+            "COMPONENT_REVOLVER_MK2_CLIP_02", "COMPONENT_SMG_MK2_CLIP_02",
+            "COMPONENT_ASSAULTRIFLE_MK2_CLIP_02", "COMPONENT_CARBINERIFLE_MK2_CLIP_02",
+            "COMPONENT_COMBATMG_MK2_CLIP_02", "COMPONENT_BULLPUPRIFLE_MK2_CLIP_02",
+            "COMPONENT_SPECIALCARBINE_MK2_CLIP_02", "COMPONENT_PUMPSHOTGUN_MK2_CLIP_02",
+            "COMPONENT_MARKSMANRIFLE_MK2_CLIP_02", "COMPONENT_HEAVYSNIPER_MK2_CLIP_02",
+            "COMPONENT_TECPISTOL_CLIP_02"
+        };
         private string _lastInventoryJson = string.Empty;
         private int _lastInventoryPedHandle;
         private int _lastInventoryModelHash;
@@ -183,36 +203,53 @@ namespace AvernesTreiner.Modules
             LoadWeaponInventories();
             var weapMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuWeapons", "Weapons & Ammo"));
 
-            // Give All Weapons
+            // Give all weapons, verify components, then prioritize extended magazines.
             var giveAll = new UIMenuItem(Localization.Get("Weapons", "GiveAllWeapons", "Get All Weapons"), Localization.Get("Weapons", "GiveAllWeaponsDesc", "Gives you all weapons"));
             giveAll.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
+                if (player == null || !player.Exists()) return;
+                int grantedWeapons = 0;
                 int attachedComponents = 0;
-                foreach (WeaponHash w in Enum.GetValues(typeof(WeaponHash)))
+                int extendedMagazines = 0;
+                foreach (WeaponHash weapon in Enum.GetValues(typeof(WeaponHash)))
                 {
+                    uint weaponHash = (uint)weapon;
                     try
                     {
-                        player.Weapons.Give(w, 9999, false, true);
-                        foreach (WeaponComponent component in Enum.GetValues(typeof(WeaponComponent)))
+                        player.Weapons.Give(weapon, 9999, false, true);
+                        if (!Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON, player.Handle, weaponHash, false))
                         {
+                            DiagnosticsManager.LogWarning("Weapons", "Give All Weapons could not verify weapon " + weaponHash + ".");
+                            continue;
+                        }
+                        grantedWeapons++;
+                        List<uint> compatibleComponents = GetCompatibleWeaponComponents(weaponHash);
+                        for (int i = 0; i < compatibleComponents.Count; i++)
+                        {
+                            uint componentHash = compatibleComponents[i];
                             try
                             {
-                                if (Function.Call<bool>(Hash.DOES_WEAPON_TAKE_WEAPON_COMPONENT,
-                                    (uint)w, (uint)component))
-                                {
-                                    Function.Call(Hash.GIVE_WEAPON_COMPONENT_TO_PED,
-                                        player.Handle, (uint)w, (uint)component);
+                                if (Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash))
+                                    continue;
+                                Function.Call(Hash.GIVE_WEAPON_COMPONENT_TO_PED, player.Handle, weaponHash, componentHash);
+                                if (Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash))
                                     attachedComponents++;
-                                }
                             }
-                            catch { }
+                            catch (Exception ex)
+                            {
+                                DiagnosticsManager.LogWarning("Weapons", "Attachment check failed for weapon " + weaponHash + ", component " + componentHash + ": " + ex.Message);
+                            }
                         }
+                        if (EnsurePreferredExtendedMagazine(player, weaponHash)) extendedMagazines++;
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsManager.LogWarning("Weapons", "Could not grant weapon " + weaponHash + ": " + ex.Message);
+                    }
                 }
-                UI.Notify("~g~All available weapons and compatible attachments granted! (" +
-                    attachedComponents + " attachments)");
+                DiagnosticsManager.LogInfo("Weapons", "Give All Weapons completed: " + grantedWeapons + " weapons, " + attachedComponents + " verified attachments, " + extendedMagazines + " verified extended magazines.");
+                UI.Notify("~g~Weapons: " + grantedWeapons + " | Attachments: " + attachedComponents + " | Extended mags: " + extendedMagazines);
             };
             weapMenu.AddItem(giveAll);
 
@@ -321,7 +358,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Weapons", "IncreasedFireRate", _increasedFireRate);
                 Ped current = Game.Player.Character;
                 if (current != null && current.Exists())
-                    ApplyFireRateBoost(current, Game.GameTime, true);
+                    ApplyFireRateBoost(current);
             };
             weapMenu.AddItem(fireRateItem);
         }
@@ -463,8 +500,39 @@ namespace AvernesTreiner.Modules
                     components.Add(componentHash);
             }
 
+            // Supplement the older SHVDN2 enum with game-resolved magazine hashes.
+            for (int i = 0; i < PreferredExtendedMagazineComponentNames.Length; i++)
+            {
+                uint componentHash = Function.Call<uint>(Hash.GET_HASH_KEY, PreferredExtendedMagazineComponentNames[i]);
+                if (componentHash == 0 || !seen.Add(componentHash)) continue;
+                if (Function.Call<bool>(Hash.DOES_WEAPON_TAKE_WEAPON_COMPONENT, weaponHash, componentHash))
+                    components.Add(componentHash);
+            }
+
             CompatibleWeaponComponentsCache[weaponHash] = components;
             return components;
+        }
+
+        private static bool EnsurePreferredExtendedMagazine(Ped player, uint weaponHash)
+        {
+            if (player == null || !player.Exists() || weaponHash == 0) return false;
+            for (int i = 0; i < PreferredExtendedMagazineComponentNames.Length; i++)
+            {
+                string componentName = PreferredExtendedMagazineComponentNames[i];
+                uint componentHash = Function.Call<uint>(Hash.GET_HASH_KEY, componentName);
+                if (componentHash == 0 || !Function.Call<bool>(Hash.DOES_WEAPON_TAKE_WEAPON_COMPONENT, weaponHash, componentHash))
+                    continue;
+                if (!Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash))
+                    Function.Call(Hash.GIVE_WEAPON_COMPONENT_TO_PED, player.Handle, weaponHash, componentHash);
+                bool installed = Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON_COMPONENT, player.Handle, weaponHash, componentHash);
+                if (installed)
+                {
+                    DiagnosticsManager.LogInfo("Weapons", "Verified extended magazine " + componentName + " on weapon " + weaponHash + ".");
+                    return true;
+                }
+                DiagnosticsManager.LogWarning("Weapons", "Game did not install extended magazine " + componentName + " on weapon " + weaponHash + ".");
+            }
+            return false;
         }
 
         private WeaponInventoryData CaptureWeaponInventory(Ped player)
@@ -685,27 +753,15 @@ namespace AvernesTreiner.Modules
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
             Ped current = Game.Player.Character;
             if (current != null && current.Exists())
-                ApplyFireRateBoost(current, Game.GameTime, true);
+                ApplyFireRateBoost(current);
             _lastAmmoRefreshTime = 0;
             _lastForcedReloadTime = 0;
         }
 
-        private void ApplyFireRateBoost(Ped player, int now, bool force)
+        private void ApplyFireRateBoost(Ped player)
         {
             if (player == null || !player.Exists()) return;
-
-            if (!_increasedFireRate)
-            {
-                Function.Call((Hash)0x614DA022990752DC, player.Handle, 100);
-                _lastFireRateRefreshTime = 0;
-                return;
-            }
-
-            if (force || now - _lastFireRateRefreshTime >= FireRateRefreshIntervalMs)
-            {
-                Function.Call((Hash)0x614DA022990752DC, player.Handle, 1000);
-                _lastFireRateRefreshTime = now;
-            }
+            Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
         }
 
         private void RefreshInfiniteAmmoForCurrentWeapon(Ped player, int now)
@@ -787,7 +843,7 @@ namespace AvernesTreiner.Modules
                 _lastWeaponPedHandle = player.Handle;
                 // Player-specific weapon flags are not inherited when Story Mode swaps characters.
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
-                ApplyFireRateBoost(player, now, true);
+                ApplyFireRateBoost(player);
                 _lastClipRefreshTime = now;
                 _lastAmmoRefreshTime = 0;
             }
@@ -799,9 +855,9 @@ namespace AvernesTreiner.Modules
 
             if (_increasedFireRate)
             {
-                bool firing = player.IsShooting;
-                ApplyFireRateBoost(player, now, firing);
-                if (firing) Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
+                // Refresh both ped-scoped controls every script tick, including between shots.
+                ApplyFireRateBoost(player);
+                Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
             }
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))
