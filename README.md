@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.17
+# AvernesTreiner v0.9.18
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -64,6 +64,15 @@ For a local build, open a command prompt in `src`, set `SHVDN2_DLL` and `NATIVEU
 Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes supported files in that permanent location; the legacy `addons.json` is retained during migration for compatibility but is no longer read by the trainer. Existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
 
 Default menu key: **F10**.
+
+## v0.9.18 — vehicle menu memory and spawn safety
+- Remember the last selected built-in vehicle category and model-list position when navigating away and returning; restore the remembered selection when the menu is reopened.
+- Add Quick Spawn Last Vehicle to the vehicle spawner after the first successful spawn in the current game session.
+- Validate vehicle model hashes and vehicle classification before streaming/creation; flush spawn-stage diagnostics and clean up partially configured entities after managed failures.
+- Give saved vehicles stable numeric IDs, migrate legacy entries in their original save-time order, and sort by ID rather than mutable names/list positions. Add saved-vehicle rename while retaining existing JSON fields and vehicle customization.
+- Prevent the trainer from consuming mouse-wheel navigation while GTA's weapon wheel is active.
+- Prioritize 100-round drum magazine components for Assault Rifle and Assault Rifle Mk II when the game reports them as compatible; retain fallback magazine handling for other weapons.
+- Automated build/resource checks are required. GTA V Legacy 1.0.2245.0 gameplay testing remains mandatory. Managed validation and cleanup reduce common spawn failures but cannot intercept every native-level fatal crash.
 
 ## v0.9.17 — weapon customization and vehicle spawner cleanup
 - Give All Weapons verifies that each weapon was actually granted and checks installed components with the game's ownership native.
