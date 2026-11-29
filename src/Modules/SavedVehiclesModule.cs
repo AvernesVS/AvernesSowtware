@@ -75,16 +75,26 @@ namespace AvernesTreiner.Modules
                     return;
                 }
                 // Legacy catalogs were alphabetically sorted. Their original creation order
-                // is recoverable from SavedAtUtcTicks, so assign stable IDs chronologically.
-                loaded.Sort(delegate(SavedVehicleData left, SavedVehicleData right)
+                // is recoverable from SavedAtUtcTicks, so use a stable insertion sort. Records
+                // without timestamps retain their original file order at the end of the catalog.
+                for (int i = 1; i < loaded.Count; i++)
                 {
-                    long leftTicks = left == null ? 0 : left.SavedAtUtcTicks;
-                    long rightTicks = right == null ? 0 : right.SavedAtUtcTicks;
-                    if (leftTicks <= 0 && rightTicks <= 0) return 0;
-                    if (leftTicks <= 0) return 1;
-                    if (rightTicks <= 0) return -1;
-                    return leftTicks.CompareTo(rightTicks);
-                });
+                    SavedVehicleData current = loaded[i];
+                    long currentTicks = current == null ? 0 : current.SavedAtUtcTicks;
+                    int insertAt = i;
+                    while (insertAt > 0)
+                    {
+                        SavedVehicleData previous = loaded[insertAt - 1];
+                        long previousTicks = previous == null ? 0 : previous.SavedAtUtcTicks;
+                        bool currentHasTime = currentTicks > 0;
+                        bool previousHasTime = previousTicks > 0;
+                        bool shouldMoveBefore = currentHasTime && (!previousHasTime || currentTicks < previousTicks);
+                        if (!shouldMoveBefore) break;
+                        loaded[insertAt] = previous;
+                        insertAt--;
+                    }
+                    loaded[insertAt] = current;
+                }
 
                 bool normalized = false;
                 HashSet<long> usedIds = new HashSet<long>();
