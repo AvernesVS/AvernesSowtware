@@ -39,8 +39,12 @@ namespace AvernesTreiner.Modules
             new Dictionary<uint, List<uint>>();
         private static readonly string[] PreferredExtendedMagazineComponentNames = new string[]
         {
-            // Drum magazines provide 100 rounds; prioritize them over 60-round extended clips.
-            "COMPONENT_ASSAULTRIFLE_CLIP_03", "COMPONENT_ASSAULTRIFLE_MK2_CLIP_03",
+            // Real 100-round drums/box magazines available to compatible base-game weapons.
+            // Mk II rifles and weapons without a 100-round component fall back to their
+            // highest compatible extended magazine instead of receiving a fake drum.
+            "COMPONENT_ASSAULTRIFLE_CLIP_03", "COMPONENT_CARBINERIFLE_CLIP_03",
+            "COMPONENT_SPECIALCARBINE_CLIP_03", "COMPONENT_COMPACTRIFLE_CLIP_03",
+            "COMPONENT_SMG_CLIP_03", "COMPONENT_COMBATPDW_CLIP_03",
             "COMPONENT_PISTOL_CLIP_02", "COMPONENT_COMBATPISTOL_CLIP_02",
             "COMPONENT_APPISTOL_CLIP_02", "COMPONENT_PISTOL50_CLIP_02",
             "COMPONENT_MICROSMG_CLIP_02", "COMPONENT_SMG_CLIP_02",
