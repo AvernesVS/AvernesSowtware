@@ -28,8 +28,13 @@ namespace AvernesTreiner
         private static readonly GTA.Control[] MenuNavigationControls = new GTA.Control[]
         {
             GTA.Control.PhoneUp, GTA.Control.PhoneDown, GTA.Control.PhoneLeft, GTA.Control.PhoneRight,
-            GTA.Control.CursorScrollUp, GTA.Control.CursorScrollDown,
             GTA.Control.FrontendAccept, GTA.Control.PhoneCancel, GTA.Control.FrontendPause
+        };
+
+        // Mouse-wheel navigation is suppressed only while the GTA weapon wheel is closed.
+        private static readonly GTA.Control[] MenuMouseWheelControls = new GTA.Control[]
+        {
+            GTA.Control.CursorScrollUp, GTA.Control.CursorScrollDown
         };
 
         // PC phone-open input is separate from the phone navigation axes.
@@ -60,7 +65,7 @@ namespace AvernesTreiner
 
                 Interval = 0;
 
-                UI.Notify("~b~AvernesTreiner v0.9.17 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
+                UI.Notify("~b~AvernesTreiner v0.9.18 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
             }
             catch (Exception ex)
             {
@@ -76,7 +81,7 @@ namespace AvernesTreiner
             _menuPool.ControlDisablingEnabled = false;
 
             string title = Localization.Get("General", "MenuTitle", "AvernesTreiner");
-            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.17");
+            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.18");
             _mainMenu = new UIMenu(title, subtitle);
             _menuPool.Add(_mainMenu);
 
@@ -139,12 +144,13 @@ namespace AvernesTreiner
 
             if (menuOpen && _menuPool != null)
             {
-                // NativeUI consumes its navigation inputs first. Restore gameplay controls
-                // afterwards so movement, aiming, weapon selection and radio remain available.
-                _menuPool.ProcessControl();
+                // Do not process NativeUI navigation while GTA's weapon wheel is open:
+                // its mouse-wheel input must remain exclusively available to the game.
+                bool weaponWheelActive = Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, 37);
+                if (!weaponWheelActive) _menuPool.ProcessControl();
                 _menuPool.Draw();
                 EnableGameplayControls();
-                DisableMenuNavigationControls();
+                DisableMenuNavigationControls(!weaponWheelActive);
             }
 
             if (_rebuildMenuRequested)
@@ -193,7 +199,7 @@ namespace AvernesTreiner
                 Function.Call(Hash.DISABLE_CONTROL_ACTION, inputGroup, (int)GTA.Control.FrontendPause);
         }
 
-        private void DisableMenuNavigationControls()
+        private void DisableMenuNavigationControls(bool disableMouseWheel)
         {
             for (int i = 0; i < MenuNavigationControls.Length; i++)
             {
@@ -201,6 +207,16 @@ namespace AvernesTreiner
                 Function.Call(Hash.DISABLE_CONTROL_ACTION, 0, control);
                 Function.Call(Hash.DISABLE_CONTROL_ACTION, 1, control);
                 Function.Call(Hash.DISABLE_CONTROL_ACTION, 2, control);
+            }
+            if (disableMouseWheel)
+            {
+                for (int i = 0; i < MenuMouseWheelControls.Length; i++)
+                {
+                    int control = (int)MenuMouseWheelControls[i];
+                    Function.Call(Hash.DISABLE_CONTROL_ACTION, 0, control);
+                    Function.Call(Hash.DISABLE_CONTROL_ACTION, 1, control);
+                    Function.Call(Hash.DISABLE_CONTROL_ACTION, 2, control);
+                }
             }
             for (int i = 0; i < PhoneOpenControls.Length; i++)
             {

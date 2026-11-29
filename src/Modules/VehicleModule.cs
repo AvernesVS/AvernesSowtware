@@ -31,6 +31,10 @@ namespace AvernesTreiner.Modules
         private int _lastEnteredVehicleHandle;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
         private bool _autoFlip = ConfigManager.GetBool("Vehicle", "AutoFlip", false);
+        private readonly Dictionary<string, int> _categorySelectionByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private int _lastCategorySelection;
+        private string _lastSpawnedVehicleModel;
+        private UIMenuItem _quickSpawnItem;
 
         // Autopilot State
         private bool _autopilotActive = false;
@@ -381,7 +385,25 @@ namespace AvernesTreiner.Modules
             // -------------------------------------------------------------
             var spawnerMenu = menuPool.AddSubMenu(vehMenu, Localization.Get("Vehicle", "SpawnVehicle", "Spawn Vehicle"));
 
+            _quickSpawnItem = new UIMenuItem(
+                Localization.Get("Vehicle", "QuickSpawnLastVehicle", "Quick Spawn Last Vehicle"),
+                Localization.Get("Vehicle", "QuickSpawnLastVehicleDesc", "Immediately spawn the last vehicle created from the vehicle spawner."));
+            _quickSpawnItem.Enabled = !string.IsNullOrWhiteSpace(_lastSpawnedVehicleModel);
+            _quickSpawnItem.Activated += (sender, selected) =>
+            {
+                if (!string.IsNullOrWhiteSpace(_lastSpawnedVehicleModel))
+                    SpawnVehicle(_lastSpawnedVehicleModel);
+            };
+            spawnerMenu.AddItem(_quickSpawnItem);
+
             var origCatsMenu = menuPool.AddSubMenu(spawnerMenu, Localization.Get("Vehicle", "SpawnCategories", "Original GTA V Categories"));
+            origCatsMenu.OnIndexChange += (sender, newIndex) => { _lastCategorySelection = newIndex; };
+            origCatsMenu.OnMenuOpen += (sender) =>
+            {
+                if (origCatsMenu.MenuItems.Count > 0)
+                    origCatsMenu.CurrentSelection = Math.Max(0, Math.Min(_lastCategorySelection, origCatsMenu.MenuItems.Count - 1));
+            };
+            origCatsMenu.OnMenuClose += (sender) => { _lastCategorySelection = origCatsMenu.CurrentSelection; };
 
             AddCategoryMenu(origCatsMenu, menuPool, Localization.Get("Vehicle", "CategorySuper", "Super"), new[]
             {
@@ -576,6 +598,16 @@ namespace AvernesTreiner.Modules
         private void AddCategoryMenu(UIMenu parent, MenuPool pool, string title, string[] models)
         {
             var catMenu = pool.AddSubMenu(parent, title);
+            string selectionKey = models != null && models.Length > 0 ? models[0] : title;
+            catMenu.OnIndexChange += (sender, newIndex) => { _categorySelectionByName[selectionKey] = newIndex; };
+            catMenu.OnMenuOpen += (sender) =>
+            {
+                int rememberedIndex;
+                if (_categorySelectionByName.TryGetValue(selectionKey, out rememberedIndex) && catMenu.MenuItems.Count > 0)
+                    catMenu.CurrentSelection = Math.Max(0, Math.Min(rememberedIndex, catMenu.MenuItems.Count - 1));
+            };
+            catMenu.OnMenuClose += (sender) => { _categorySelectionByName[selectionKey] = catMenu.CurrentSelection; };
+
             foreach (var modelName in models)
             {
                 string m = modelName;
@@ -600,52 +632,87 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Model model = new Model(modelName.Trim());
+            string cleanModelName = modelName.Trim();
+            int modelHash = Function.Call<int>(Hash.GET_HASH_KEY, cleanModelName);
+            Model model = new Model(modelHash);
+            Vehicle createdVehicle = null;
+            DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn requested: model=" + cleanModelName + ", hash=" + modelHash + ".");
+            DiagnosticsManager.Flush();
             try
             {
-                if (!model.IsInCdImage || !model.IsValid)
+                // Reject invalid hashes and non-vehicle models before requesting assets.
+                if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
+                    !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
                 {
-                    UI.Notify("~r~Vehicle not found: " + modelName);
+                    UI.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
+                    DiagnosticsManager.Flush();
                     return;
                 }
 
-                // A valid model must also finish streaming before CreateVehicle is called.
-                if (!model.Request(2500) || !model.IsLoaded)
+                // Do not call CreateVehicle until the validated model is fully streamed.
+                if (!model.Request(5000) || !model.IsLoaded)
                 {
-                    UI.Notify("~r~Vehicle not found or could not be loaded: " + modelName);
+                    UI.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out: " + cleanModelName + ".");
+                    DiagnosticsManager.Flush();
                     return;
                 }
 
                 Vector3 spawnPos = player.Position + player.ForwardVector * 4.0f;
-                Vehicle v = World.CreateVehicle(model, spawnPos, player.Heading);
-                if (v == null || !v.Exists())
+                DiagnosticsManager.LogInfo("VehicleSpawner", "Model loaded; creating entity for " + cleanModelName + ".");
+                DiagnosticsManager.Flush();
+                createdVehicle = World.CreateVehicle(model, spawnPos, player.Heading);
+                if (createdVehicle == null || !createdVehicle.Exists())
                 {
-                    UI.Notify("~r~Vehicle not found or could not be created: " + modelName);
+                    createdVehicle = null;
+                    UI.Notify("~r~Vehicle could not be created: " + cleanModelName);
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + cleanModelName + ".");
+                    DiagnosticsManager.Flush();
                     return;
                 }
 
-                Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, v.Handle, true, true);
-                v.IsPersistent = true;
-                TrackSpawnedVehicle(v);
-                Function.Call(Hash.SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER, v.Handle, true);
-                v.NeedsToBeHotwired = false;
+                Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, createdVehicle.Handle, true, true);
+                createdVehicle.IsPersistent = true;
+                TrackSpawnedVehicle(createdVehicle);
+                Function.Call(Hash.SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER, createdVehicle.Handle, true);
+                createdVehicle.NeedsToBeHotwired = false;
 
                 if (!Function.Call<bool>(Hash.DECOR_IS_REGISTERED_AS_TYPE, "Player_Vehicle", 3))
-                {
                     Function.Call(Hash.DECOR_REGISTER, "Player_Vehicle", 3);
-                }
-                Function.Call(Hash.DECOR_SET_INT, v.Handle, "Player_Vehicle", Game.Player.Handle);
+                Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
-                player.SetIntoVehicle(v, VehicleSeat.Driver);
-                v.PlaceOnGround();
-                ActivateVehicleRadio(v);
-                if (_vehicleGodMode)
-                    ApplyVehicleGodMode(v, true);
-                UI.Notify("~g~Vehicle " + modelName.ToUpper() + " created!");
+                player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
+                createdVehicle.PlaceOnGround();
+                ActivateVehicleRadio(createdVehicle);
+                if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
+
+                _lastSpawnedVehicleModel = cleanModelName;
+                if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
+                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + cleanModelName + ", handle=" + createdVehicle.Handle + ".");
+                DiagnosticsManager.Flush();
+                UI.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
             }
             catch (Exception ex)
             {
-                UI.Notify("~r~Vehicle not found or spawn failed: " + modelName + " (" + ex.Message + ")");
+                DiagnosticsManager.LogException("VehicleSpawner", ex);
+                DiagnosticsManager.Flush();
+                // Remove a partially configured entity only if the player has not entered it.
+                try
+                {
+                    if (createdVehicle != null && createdVehicle.Exists() &&
+                        (!player.IsInVehicle() || player.CurrentVehicle.Handle != createdVehicle.Handle))
+                    {
+                        int failedHandle = createdVehicle.Handle;
+                        Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, failedHandle, true, true);
+                        Function.Call(Hash.DELETE_VEHICLE, failedHandle);
+                    }
+                }
+                catch (Exception cleanupException)
+                {
+                    DiagnosticsManager.LogException("VehicleSpawner.Cleanup", cleanupException);
+                }
+                UI.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
             }
             finally
             {

@@ -39,6 +39,8 @@ namespace AvernesTreiner.Modules
             new Dictionary<uint, List<uint>>();
         private static readonly string[] PreferredExtendedMagazineComponentNames = new string[]
         {
+            // Drum magazines provide 100 rounds; prioritize them over 60-round extended clips.
+            "COMPONENT_ASSAULTRIFLE_CLIP_03", "COMPONENT_ASSAULTRIFLE_MK2_CLIP_03",
             "COMPONENT_PISTOL_CLIP_02", "COMPONENT_COMBATPISTOL_CLIP_02",
             "COMPONENT_APPISTOL_CLIP_02", "COMPONENT_PISTOL50_CLIP_02",
             "COMPONENT_MICROSMG_CLIP_02", "COMPONENT_SMG_CLIP_02",
