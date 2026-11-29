@@ -113,8 +113,10 @@ jobs:
           foreach ($requiredToken in @('IS_MODEL_A_VEHICLE','GET_NUM_VEHICLE_MODS','GET_VEHICLE_LIVERY_COUNT','SavedVehicles.Spawn','DiagnosticsManager.Flush()')) { if ($savedVehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Saved vehicle safety/diagnostics check missing: $requiredToken" } }
           if ($savedVehicleSource -notmatch 'vehicle\.PlaceOnGround\(\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization started' -or $savedVehicleSource -notmatch 'ApplyCustomization\(vehicle, data\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization completed') { throw 'Saved vehicle placement/customization sequence is missing.' }
           foreach ($savedToken in @('public long Id','item.Id <= 0','left.Id.CompareTo(right.Id)','SavedVehicleRenameAction','RenameSavedVehicle')) { if ($savedVehicleSource -notmatch [regex]::Escape($savedToken)) { throw "Stable saved-vehicle identity or rename check missing: $savedToken" } }
+          if ($savedVehicleSource -notmatch 'shouldMoveBefore') { throw 'Legacy saved-vehicle migration must preserve stable chronological ordering.' }
           $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
           foreach ($spawnToken in @('quickSpawnItem','_categorySelectionByName','OnMenuOpen','IS_MODEL_A_VEHICLE','VehicleSpawner','model.Request(5000)','DELETE_VEHICLE')) { if ($vehicleSource -notmatch [regex]::Escape($spawnToken)) { throw "Vehicle menu memory or guarded spawn check missing: $spawnToken" } }
+          if ($vehicleSource -notmatch '_quickSpawnItem\\.Enabled = !string\\.IsNullOrWhiteSpace\\(_lastSpawnedVehicleModel\\)') { throw 'Quick spawn availability must survive a trainer menu rebuild.' }
           $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
           if ($vehicleSource -match 'AddonManager\.Load|SpawnAddonMenu|NoVehicles|AddonModel' -or $settingsSource -match 'ReloadAddons|AddonManager\.Load') { throw 'Removed My Add-On Vehicles UI or reload action remains.' }
           $categoriesIndex = $vehicleSource.IndexOf('var origCatsMenu')
