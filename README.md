@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.16
+# AvernesTreiner v0.9.17
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -61,9 +61,16 @@ The single GitHub Actions workflow `.github/workflows/build-avernes-treiner.yml`
 For a local build, open a command prompt in `src`, set `SHVDN2_DLL` and `NATIVEUI_DLL` to the full paths of the dependency DLLs, then run `build.bat`. The compiled DLL is written to the repository's `build/` directory.
 
 ## Install
-Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes these files in that permanent location; existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
+Extract the archive to any folder and run `INSTALL.bat`. If the archive is not beside `GTA5.exe`, enter the GTA V Legacy folder path when prompted. The installer backs up current data and migrates `Config.ini`, `SavedVehicles.json`, `WeaponInventory.json` and `addons.json` into `Documents\\AvernesTreiner`. The trainer reads and writes supported files in that permanent location; the legacy `addons.json` is retained during migration for compatibility but is no longer read by the trainer. Existing Documents data is never overwritten by older game-local files. The uninstaller does not remove user data. Run `UNINSTALL.bat` to remove only the trainer DLL and its two shipped language files; user data is retained.
 
 Default menu key: **F10**.
+
+## v0.9.17 — weapon customization and vehicle spawner cleanup
+- Give All Weapons verifies that each weapon was actually granted and checks installed components with the game's ownership native.
+- Supplement the older ScriptHookVDotNet component enum with runtime-resolved extended-magazine hashes; apply the preferred extended magazine after generic attachments so the standard clip cannot overwrite it.
+- Refresh the player shoot-rate and no-time-delay controls every script tick while Increased Fire Rate is enabled; actual weapon-specific game limits still require gameplay confirmation.
+- Remove the My Add-On Vehicles JSON submenu and its Settings reload action. Standard GTA V categories are listed first; manual vehicle-model input appears below them.
+- Preserve legacy addons.json user data during installer migration, but the trainer no longer reads or displays it.
 
 ## v0.9.16 — release-preparation overhaul
 - Permanently remove Gang War from the bodyguard menu, implementation and both shipped localizations.

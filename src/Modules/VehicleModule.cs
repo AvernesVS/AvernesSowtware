@@ -381,35 +381,6 @@ namespace AvernesTreiner.Modules
             // -------------------------------------------------------------
             var spawnerMenu = menuPool.AddSubMenu(vehMenu, Localization.Get("Vehicle", "SpawnVehicle", "Spawn Vehicle"));
 
-            AddonManager.Load();
-            var addonMenu = menuPool.AddSubMenu(spawnerMenu, Localization.Get("Vehicle", "SpawnAddonMenu", "My Add-On Vehicles (JSON)"));
-            if (AddonManager.Addons.Count > 0)
-            {
-                foreach (var addon in AddonManager.Addons)
-                {
-                    string m = addon.model;
-                    string label = string.IsNullOrEmpty(addon.name) ? m.ToUpper() : addon.name;
-                    var item = new UIMenuItem(label, Localization.Get("Vehicle", "AddonModel", "Model: ") + m + " (" + addon.category + ")");
-                    item.Activated += (sender, selected) => { SpawnVehicle(m); };
-                    addonMenu.AddItem(item);
-                }
-            }
-            else
-            {
-                addonMenu.AddItem(new UIMenuItem(Localization.Get("Vehicle", "NoVehicles", "No vehicles in addons.json"), Localization.Get("Vehicle", "NoVehiclesDesc", "Add models to Documents/AvernesTreiner/addons.json")));
-            }
-
-            var addonInputItem = new UIMenuItem(Localization.Get("Vehicle", "SpawnAddonInput", "Enter Add-On Model"), Localization.Get("Vehicle", "SpawnAddonInputDesc", "Enter any model name"));
-            addonInputItem.Activated += (sender, selected) =>
-            {
-                string input = Game.GetUserInput(30);
-                if (!string.IsNullOrEmpty(input))
-                {
-                    SpawnVehicle(input.Trim());
-                }
-            };
-            spawnerMenu.AddItem(addonInputItem);
-
             var origCatsMenu = menuPool.AddSubMenu(spawnerMenu, Localization.Get("Vehicle", "SpawnCategories", "Original GTA V Categories"));
 
             AddCategoryMenu(origCatsMenu, menuPool, Localization.Get("Vehicle", "CategorySuper", "Super"), new[]
@@ -502,6 +473,17 @@ namespace AvernesTreiner.Modules
             });
 
             AddCategoryMenu(origCatsMenu, menuPool, Localization.Get("Vehicle", "CategoryAdditional", "Additional Vehicles (Build 2245)"), VehicleDatabase.AdditionalModels);
+
+            // Manual model entry follows all built-in GTA V categories.
+            var modelInputItem = new UIMenuItem(
+                Localization.Get("Vehicle", "SpawnModelInput", "Enter Vehicle Model"),
+                Localization.Get("Vehicle", "SpawnModelInputDesc", "Enter a GTA V or add-on model name"));
+            modelInputItem.Activated += (sender, selected) =>
+            {
+                string input = Game.GetUserInput(30);
+                if (!string.IsNullOrWhiteSpace(input)) SpawnVehicle(input.Trim());
+            };
+            spawnerMenu.AddItem(modelInputItem);
         }
 
         private void StartAutopilot()

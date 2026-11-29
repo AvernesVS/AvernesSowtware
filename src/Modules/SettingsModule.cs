@@ -88,16 +88,6 @@ namespace AvernesTreiner.Modules
             };
             settingsMenu.AddItem(loadItem);
 
-            var reloadAddonsItem = new UIMenuItem(
-                Localization.Get("Settings", "ReloadAddons", "Reload addons.json"),
-                Localization.Get("Settings", "ReloadAddonsDesc", "Refreshes the vehicle list from Documents/AvernesTreiner/addons.json"));
-            reloadAddonsItem.Activated += (sender, selected) =>
-            {
-                AddonManager.Load();
-                UI.Notify("~g~addons.json reloaded! " + AddonManager.Addons.Count + " vehicles found.");
-            };
-            settingsMenu.AddItem(reloadAddonsItem);
-
             var verItem = new UIMenuItem(
                 Localization.Get("Settings", "VersionLabel", "Version: v0.9.0"),
                 Localization.Get("Settings", "VersionDesc", "Official AvernesTreiner version"));

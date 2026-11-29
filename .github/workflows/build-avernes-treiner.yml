@@ -1,4 +1,4 @@
-name: Build AvernesTreiner v0.9.16 (.NET Framework 4.8)
+name: Build AvernesTreiner v0.9.17 (.NET Framework 4.8)
 on:
   pull_request:
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', '.github/workflows/build-avernes-treiner.yml']
@@ -63,7 +63,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Compilation failed: exit code $LASTEXITCODE." }
           if (-not (Test-Path $dll) -or (Get-Item $dll).Length -lt 10000) { throw 'Compiled DLL is missing or unexpectedly small.' }
           Get-FileHash $dll -Algorithm SHA256 | Format-List | Out-String | Write-Host
-      - name: Validate resources and build v0.9.16 installer ZIP
+      - name: Validate resources and build v0.9.17 installer ZIP
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -72,7 +72,7 @@ jobs:
           $payload = Join-Path $stage 'files'
           $runtime = Join-Path $payload 'scripts\AvernesTreiner'
           $scripts = Join-Path $payload 'scripts'
-          $zip = Join-Path $PWD 'AvernesTreiner-0.9.16-GTA5-Legacy.zip'
+          $zip = Join-Path $PWD 'AvernesTreiner-0.9.17-GTA5-Legacy.zip'
           New-Item -ItemType Directory -Path $runtime -Force | Out-Null
           New-Item -ItemType Directory -Path $scripts -Force | Out-Null
           Copy-Item -Path (Join-Path $root 'resources\*') -Destination $runtime -Recurse
@@ -88,7 +88,7 @@ jobs:
           foreach ($f in $required) { if (-not (Test-Path (Join-Path $stage $f))) { throw "Missing installer file: $f" } }
           $english = Get-Content (Join-Path $runtime 'Languages\en-US.ini') -Raw
           $russian = Get-Content (Join-Path $runtime 'Languages\ru-RU.ini') -Raw
-          if ($english -notmatch 'MenuSubtitle=v0.9.16' -or $russian -notmatch 'MenuSubtitle=v0.9.16') { throw 'Both language files must identify v0.9.16.' }
+          if ($english -notmatch 'MenuSubtitle=v0.9.17' -or $russian -notmatch 'MenuSubtitle=v0.9.17') { throw 'Both language files must identify v0.9.17.' }
           $englishKeys = [regex]::Matches($english, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
           $russianKeys = [regex]::Matches($russian, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
           $missingRussian = @($englishKeys | Where-Object { $_ -notin $russianKeys })
@@ -103,7 +103,7 @@ jobs:
           # Audit guard: the localization parser must preserve intentional suffix spaces.
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           if ($configSource -notmatch 'rawLine\.TrimStart' -or $configSource -notmatch 'Substring\(separator \+ 1\)\.TrimStart\(\)') { throw 'Localization parser must preserve intentional trailing spaces in values.' }
-          if ($configSource -notmatch 'Version=v0.9.16' -or $configSource -notmatch 'ResolveUserDataDirectory' -or $configSource -notmatch 'UserDataDirectoryPath' -or $configSource -notmatch 'Persist feature toggles immediately' -or $configSource -notmatch '\.bak' -or $configSource -notmatch 'File.Copy\(backupPath, _configPath, true\)') { throw 'Persistent settings, immediate saves or missing-config backup recovery are missing.' }
+          if ($configSource -notmatch 'Version=v0.9.17' -or $configSource -notmatch 'ResolveUserDataDirectory' -or $configSource -notmatch 'UserDataDirectoryPath' -or $configSource -notmatch 'Persist feature toggles immediately' -or $configSource -notmatch '\.bak' -or $configSource -notmatch 'File.Copy\(backupPath, _configPath, true\)') { throw 'Persistent settings, immediate saves or missing-config backup recovery are missing.' }
           $core = Get-Content (Join-Path $root 'src\Core\AvernesTreiner.cs') -Raw
           if ($core -notmatch 'ControlDisablingEnabled = false' -or $core -notmatch 'Keys\.Escape' -or $core -notmatch 'CloseAllMenus') { throw 'Menu control/Escape behavior is missing.' }
           if ($core -notmatch 'MouseControlsEnabled = false' -or $core -match 'UseCursor = false|_SHOW_CURSOR_THIS_FRAME') { throw 'NativeUI cursor must remain disabled.' }
@@ -111,6 +111,11 @@ jobs:
           foreach ($requiredToken in @('IS_MODEL_A_VEHICLE','GET_NUM_VEHICLE_MODS','GET_VEHICLE_LIVERY_COUNT','SavedVehicles.Spawn','DiagnosticsManager.Flush()')) { if ($savedVehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Saved vehicle safety/diagnostics check missing: $requiredToken" } }
           if ($savedVehicleSource -notmatch 'vehicle\.PlaceOnGround\(\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization started' -or $savedVehicleSource -notmatch 'ApplyCustomization\(vehicle, data\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization completed') { throw 'Saved vehicle placement/customization sequence is missing.' }
           $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
+          $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
+          if ($vehicleSource -match 'AddonManager\.Load|SpawnAddonMenu|NoVehicles|AddonModel' -or $settingsSource -match 'ReloadAddons|AddonManager\.Load') { throw 'Removed My Add-On Vehicles UI or reload action remains.' }
+          $categoriesIndex = $vehicleSource.IndexOf('var origCatsMenu')
+          $modelInputIndex = $vehicleSource.IndexOf('var modelInputItem')
+          if ($categoriesIndex -lt 0 -or $modelInputIndex -le $categoriesIndex) { throw 'Manual vehicle-model input must appear after the standard GTA V categories.' }
           foreach ($requiredToken in @('RestoreDriftMode','SET_ENTITY_PROOFS','SET_VEHICLE_TYRES_CAN_BURST','SET_VEHICLE_DEFORMATION_FIXED','SET_VEHICLE_STRONG','SET_VEHICLE_FIXED','SET_VEHICLE_ENGINE_HEALTH','SET_VEHICLE_BODY_HEALTH','Auto Repair on Entry','Keys.NumPad0','GET_MISSION_FLAG','DELETE_VEHICLE')) {
             if ($vehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Vehicle behavior check missing: $requiredToken" }
           }
@@ -164,7 +169,9 @@ jobs:
           $weaponSource = Get-Content (Join-Path $root 'src\Modules\WeaponModule.cs') -Raw
           if ($weaponSource -notmatch 'DOES_WEAPON_TAKE_WEAPON_COMPONENT' -or $weaponSource -notmatch 'GIVE_WEAPON_COMPONENT_TO_PED' -or $weaponSource -notmatch 'HAS_PED_GOT_WEAPON_COMPONENT' -or $weaponSource -notmatch 'GetCompatibleWeaponComponents' -or $weaponSource -notmatch 'ComponentTints' -or $weaponSource -notmatch '0xF0A60040BE558F2D' -or $weaponSource -notmatch '0x9FE5633880ECD8ED') { throw 'Weapon attachments, extended magazines or component camo colors are not persisted.' }
           if ($weaponSource -notmatch '_infiniteAmmo \|\| _infiniteClip' -or $weaponSource -notmatch 'characterChanged' -or $weaponSource -notmatch 'SET_PED_INFINITE_AMMO_CLIP') { throw 'Weapon ammo options must be reapplied to the active character.' }
-          if ($weaponSource -notmatch 'AntiRecoil' -or $weaponSource -notmatch 'IncreasedFireRate' -or $weaponSource -notmatch '0x614DA022990752DC' -or $weaponSource -notmatch '0xA52D5247A4227E14' -or $weaponSource -notmatch 'FireRateRefreshIntervalMs' -or $weaponSource -notmatch 'ApplyFireRateBoost' -or $weaponSource -notmatch 'EnsureRecommendedWeaponComponents' -or $weaponSource -notmatch 'COMPONENT_AT_SCOPE_MAX' -or $weaponSource -notmatch 'COMPONENT_AT_SR_SUPP_03' -or $weaponSource -notmatch 'STOP_GAMEPLAY_CAM_SHAKING' -or $weaponSource -notmatch 'now - _lastInventorySnapshotTime >= 2500') { throw 'Anti-recoil, frame-refreshed rapid-fire, compatible sniper attachments or reduced inventory snapshot cadence is missing.' }
+          if ($weaponSource -notmatch 'AntiRecoil' -or $weaponSource -notmatch 'IncreasedFireRate' -or $weaponSource -notmatch '0x614DA022990752DC' -or $weaponSource -notmatch '0xA52D5247A4227E14' -or $weaponSource -notmatch 'ApplyFireRateBoost' -or $weaponSource -notmatch 'EnsureRecommendedWeaponComponents' -or $weaponSource -notmatch 'COMPONENT_AT_SCOPE_MAX' -or $weaponSource -notmatch 'COMPONENT_AT_SR_SUPP_03' -or $weaponSource -notmatch 'STOP_GAMEPLAY_CAM_SHAKING' -or $weaponSource -notmatch 'now - _lastInventorySnapshotTime >= 2500') { throw 'Anti-recoil, per-tick rapid-fire, compatible sniper attachments or reduced inventory snapshot cadence is missing.' }
+          foreach ($componentToken in @('PreferredExtendedMagazineComponentNames','COMPONENT_PISTOL_CLIP_02','COMPONENT_ASSAULTSHOTGUN_CLIP_02','EnsurePreferredExtendedMagazine','HAS_PED_GOT_WEAPON_COMPONENT','Verified extended magazine')) { if ($weaponSource -notmatch [regex]::Escape($componentToken)) { throw "Weapon component verification missing: $componentToken" } }
+          if ($weaponSource -match 'FireRateRefreshIntervalMs' -or $weaponSource -match 'if \(firing\) Function.Call\(\(Hash\)0xA52D5247A4227E14') { throw 'Increased Fire Rate must refresh the no-delay control every script tick.' }
           foreach ($ammoToken in @('GET_SELECTED_PED_WEAPON','GET_PED_AMMO_TYPE_FROM_WEAPON','GET_PED_AMMO_BY_TYPE','ADD_PED_AMMO_BY_TYPE','SET_PED_AMMO_BY_TYPE','0x585847C5E4E11709','GET_AMMO_IN_CLIP','MAKE_PED_RELOAD','REFILL_AMMO_INSTANTLY')) { if ($weaponSource -notmatch [regex]::Escape($ammoToken)) { throw "DLC/Mk II infinite ammo type handling missing: $ammoToken" } }
           if ($weaponSource -match 'player\.Weapons\.Current\.Ammo\s*=') { throw 'Infinite ammo must use the active ammo-type pool, not the base weapon ammo setter.' }
           foreach ($inventoryToken in @('WeaponInventory.json','KnownWeaponHashes','MaintainStoryModeWeaponInventory','CaptureWeaponInventory','RestoreWeaponInventory','GIVE_WEAPON_TO_PED','HAS_PED_GOT_WEAPON','SET_PED_WEAPON_TINT_INDEX','SET_AMMO_IN_CLIP','ComponentTints','SP0','SP1','SP2')) { if ($weaponSource -notmatch [regex]::Escape($inventoryToken)) { throw "Story Mode weapon persistence check missing: $inventoryToken" } }
@@ -199,7 +206,7 @@ jobs:
           if ((Get-Item $zip).Length -lt 10000) { throw 'Install ZIP is unexpectedly small.' }
       - uses: actions/upload-artifact@v4
         with:
-          name: AvernesTreiner-0.9.16-GTA5-Legacy
-          path: AvernesTreiner-0.9.16-GTA5-Legacy.zip
+          name: AvernesTreiner-0.9.17-GTA5-Legacy
+          path: AvernesTreiner-0.9.17-GTA5-Legacy.zip
           if-no-files-found: error
           retention-days: 30
