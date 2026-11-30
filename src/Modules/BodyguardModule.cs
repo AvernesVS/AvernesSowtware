@@ -192,11 +192,17 @@ namespace AvernesTreiner.Modules
             var holdItem = new UIMenuItem(Localization.Get("Bodyguards", "HoldPosition", "Hold Position (Stay Put)"), Localization.Get("Bodyguards", "HoldPositionDesc", "Members defend the current area"));
             holdItem.Activated += (sender, selected) =>
             {
+                Ped holdPlayer = Game.Player.Character;
+                if (holdPlayer == null || !holdPlayer.Exists())
+                {
+                    UI.Notify("~y~Cannot hold position while the player character is unavailable.");
+                    return;
+                }
                 _followOrdersActive = false;
                 _attackTargetHandle = 0;
                 _defendPositionActive = true;
                 _defenseGuardPositions.Clear();
-                _defensePosition = Game.Player.Character.Position;
+                _defensePosition = holdPlayer.Position;
                 _lastDefenseScanTime = 0;
                 _defenseTargetHandle = 0;
                 foreach (var bg in _bodyguards)
@@ -452,6 +458,7 @@ namespace AvernesTreiner.Modules
                 }
             }
             _bodyguards.Clear();
+            _defenseGuardPositions.Clear();
             ClearTrackingState();
             UI.Notify("~y~" + count + " members dismissed.");
             DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
@@ -463,7 +470,6 @@ namespace AvernesTreiner.Modules
             _lastBodyguardPositions.Clear();
             _lastBodyguardProgressTimes.Clear();
             _lastBodyguardFollowTaskTimes.Clear();
-            _defenseGuardPositions.Clear();
             _nextRegroupGuardIndex = 0;
             _lastRegroupTeleportTime = 0;
             _lastFollowMaintenanceTime = 0;
@@ -511,6 +517,7 @@ namespace AvernesTreiner.Modules
                 }
             }
             _bodyguards.Clear();
+            _defenseGuardPositions.Clear();
             ClearTrackingState();
         }
 
