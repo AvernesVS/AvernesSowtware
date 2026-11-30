@@ -923,8 +923,8 @@ namespace AvernesTreiner.Modules
 
                 // Only inspect entities explicitly registered as trainer-spawned.
                 float engineHealth = Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle);
-                if (engineHealth <= 0.0f && Function.Call<bool>(Hash.IS_ENTITY_IN_WATER, handle)) _waterDisabledSpawnedVehicles.Add(handle);
-                if (_waterDisabledSpawnedVehicles.Contains(handle))
+                if (!_protectedSavedVehicles.Contains(handle) && engineHealth <= 0.0f && Function.Call<bool>(Hash.IS_ENTITY_IN_WATER, handle)) _waterDisabledSpawnedVehicles.Add(handle);
+                if (_waterDisabledSpawnedVehicles.Contains(handle) && !_protectedSavedVehicles.Contains(handle))
                 {
                     int driverHandle = Function.Call<int>(Hash.GET_PED_IN_VEHICLE_SEAT, handle, -1);
                     int passengerCount = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_OF_PASSENGERS, handle);
