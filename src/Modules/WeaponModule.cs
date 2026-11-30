@@ -959,16 +959,18 @@ namespace AvernesTreiner.Modules
             // Avoid querying the impact coordinate unless a shot-triggered feature is enabled.
             if ((_teleportGun || _forceGun || _rpgAmmo) && player.IsShooting)
             {
-                OutputArgument outCoord = new OutputArgument();
-                bool hit = Function.Call<bool>(Hash.GET_PED_LAST_WEAPON_IMPACT_COORD, player.Handle, outCoord);
-                if (hit)
+                using (OutputArgument outCoord = new OutputArgument())
                 {
-                    Vector3 hitPos = outCoord.GetResult<Vector3>();
-                    if (hitPos != Vector3.Zero)
+                    bool hit = Function.Call<bool>(Hash.GET_PED_LAST_WEAPON_IMPACT_COORD, player.Handle, outCoord);
+                    if (hit)
                     {
-                        if (_teleportGun) player.Position = hitPos + new Vector3(0, 0, 1.0f);
-                        if (_forceGun) World.AddExplosion(hitPos, ExplosionType.Extinguisher, 6.0f, 0.0f, false, true);
-                        if (_rpgAmmo) World.AddExplosion(hitPos, ExplosionType.GrenadeL, 3.5f, 1.0f, true, false);
+                        Vector3 hitPos = outCoord.GetResult<Vector3>();
+                        if (hitPos != Vector3.Zero)
+                        {
+                            if (_teleportGun) player.Position = hitPos + new Vector3(0, 0, 1.0f);
+                            if (_forceGun) World.AddExplosion(hitPos, ExplosionType.Extinguisher, 6.0f, 0.0f, false, true);
+                            if (_rpgAmmo) World.AddExplosion(hitPos, ExplosionType.GrenadeL, 3.5f, 1.0f, true, false);
+                        }
                     }
                 }
             }
