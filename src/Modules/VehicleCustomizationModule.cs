@@ -64,10 +64,25 @@ namespace AvernesTreiner.Modules
                 }
             };
             neonMenu.AddItem(toggleNeons);
+            neonMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle == null) return;
+                bool allEnabled = true;
+                for (int neon = 0; neon < 4; neon++)
+                {
+                    if (!Function.Call<bool>((Hash)0x8C4B92553E4766A5, currentVehicle.Handle, neon))
+                    {
+                        allEnabled = false;
+                        break;
+                    }
+                }
+                toggleNeons.Checked = allEnabled;
+            };
 
             var neonColorList = new List<dynamic> { Localization.Get("Customization", "ColorBlue", "Blue"), Localization.Get("Customization", "ColorRed", "Red"), Localization.Get("Customization", "ColorGreen", "Green"), Localization.Get("Customization", "ColorYellow", "Yellow"), Localization.Get("Customization", "ColorPurple", "Purple"), Localization.Get("Customization", "ColorOrange", "Orange"), Localization.Get("Customization", "ColorWhite", "White"), Localization.Get("Customization", "ColorPink", "Pink"), Localization.Get("Customization", "ColorCyan", "Cyan") };
             var neonColors = new[] { Color.DeepSkyBlue, Color.Red, Color.LimeGreen, Color.Yellow, Color.Purple, Color.Orange, Color.White, Color.HotPink, Color.Cyan };
-            var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 0, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
+            var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 6, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
             neonColorItem.OnListChanged += (sender, index) =>
             {
                 Vehicle v = GetPlayerVehicle();
@@ -90,6 +105,19 @@ namespace AvernesTreiner.Modules
                 {
                     v.WindowTint = tintValues[index];
                 }
+            };
+            tintItem.OnListChanged += (sender, index) =>
+            {
+                Vehicle v = GetPlayerVehicle();
+                if (v != null) v.WindowTint = tintValues[index];
+            };
+            tintMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle == null) return;
+                VehicleWindowTint currentTint = (VehicleWindowTint)Function.Call<int>(Hash.GET_VEHICLE_WINDOW_TINT, currentVehicle.Handle);
+                int selected = Array.IndexOf(tintValues, currentTint);
+                if (selected >= 0) tintItem.Index = selected;
             };
             tintMenu.AddItem(tintItem);
 
@@ -180,10 +208,16 @@ namespace AvernesTreiner.Modules
                 }
             };
             wheelsMenu.AddItem(bpTires);
+            wheelsMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle != null)
+                    bpTires.Checked = !Function.Call<bool>((Hash)0x678B9BB8C3F58FEB, currentVehicle.Handle);
+            };
 
             // 7. License Plates
             var plateMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "PlateMenu", "Vehicle License Plate"));
-            var plateStyles = new List<dynamic> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton"), Localization.Get("Customization", "PlateSanAndreas", "San Andreas Black") };
+            var plateStyles = new List<dynamic> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White 1"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateBlueWhite3", "Blue on White 3 (SA Exempt)"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton") };
             var plateItem = new UIMenuListItem(Localization.Get("Customization", "PlateStyle", "Plate Style"), plateStyles, 0, Localization.Get("Customization", "PlateStyleDesc", "Changes the license plate style"));
             plateItem.OnListChanged += (sender, index) =>
             {
@@ -192,6 +226,14 @@ namespace AvernesTreiner.Modules
                 {
                     v.NumberPlateType = (NumberPlateType)index;
                 }
+            };
+            plateMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle == null) return;
+                int currentPlate = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT_INDEX, currentVehicle.Handle);
+                if (currentPlate >= 0 && currentPlate < plateStyles.Count)
+                    plateItem.Index = currentPlate;
             };
             plateMenu.AddItem(plateItem);
 
@@ -212,17 +254,22 @@ namespace AvernesTreiner.Modules
             plateMenu.AddItem(plateTextItem);
         }
 
-        private Vehicle GetPlayerVehicle()
+        private Vehicle TryGetPlayerVehicle()
         {
             Ped player = Game.Player.Character;
-            if (player.IsInVehicle())
-            {
-                Vehicle v = player.CurrentVehicle;
-                v.InstallModKit();
-                return v;
-            }
-            ConfigManager.Notify("~r~" + Localization.Get("Customization", "NoVehicleMsg", "You must be inside a vehicle!"));
-            return null;
+            if (player == null || !player.Exists() || !player.IsInVehicle()) return null;
+            Vehicle vehicle = player.CurrentVehicle;
+            if (vehicle == null || !vehicle.Exists()) return null;
+            vehicle.InstallModKit();
+            return vehicle;
+        }
+
+        private Vehicle GetPlayerVehicle()
+        {
+            Vehicle vehicle = TryGetPlayerVehicle();
+            if (vehicle == null)
+                ConfigManager.Notify("~r~" + Localization.Get("Customization", "NoVehicleMsg", "You must be inside a vehicle!"));
+            return vehicle;
         }
 
         private void AddModLevelMenu(MenuPool menuPool, UIMenu parent, string label, VehicleMod mod)
@@ -237,6 +284,7 @@ namespace AvernesTreiner.Modules
                 {
                     modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoVehicleMsg",
                         "You must be inside a vehicle to customize!")));
+                    menuPool.RefreshIndex();
                     return;
                 }
 
@@ -245,6 +293,7 @@ namespace AvernesTreiner.Modules
                 {
                     modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoVehicleMsg",
                         "You must be inside a vehicle to customize!")));
+                    menuPool.RefreshIndex();
                     return;
                 }
 
@@ -287,6 +336,7 @@ namespace AvernesTreiner.Modules
                 if (availableLevels == 0)
                     modMenu.AddItem(new UIMenuItem(Localization.Get("Customization", "NoUpgrades",
                         "No upgrades available for this vehicle.")));
+                menuPool.RefreshIndex();
             };
         }
 
@@ -296,10 +346,14 @@ namespace AvernesTreiner.Modules
             item.CheckboxEvent += (sender, state) =>
             {
                 Vehicle v = GetPlayerVehicle();
-                if (v != null)
-                {
-                    v.ToggleMod(toggleMod, state);
-                }
+                if (v != null) v.ToggleMod(toggleMod, state);
+            };
+            menu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle != null)
+                    item.Checked = Function.Call<bool>((Hash)0x84B233A8C8FC8AE7,
+                        currentVehicle.Handle, (int)toggleMod);
             };
             menu.AddItem(item);
         }
@@ -307,7 +361,7 @@ namespace AvernesTreiner.Modules
         private void AddColorSelector(UIMenu menu, string label, bool isPrimary)
         {
             var colorNames = new List<dynamic> { Localization.Get("Customization", "PaintBlack", "Black"), Localization.Get("Customization", "PaintWhite", "White"), Localization.Get("Customization", "PaintRed", "Red"), Localization.Get("Customization", "PaintBlue", "Blue"), Localization.Get("Customization", "PaintYellow", "Yellow"), Localization.Get("Customization", "PaintLime", "Lime Green"), Localization.Get("Customization", "PaintOrange", "Orange"), Localization.Get("Customization", "PaintGold", "Pure Gold"), Localization.Get("Customization", "PaintSilver", "Silver"), Localization.Get("Customization", "PaintPurple", "Purple") };
-            var colorValues = new[] { VehicleColor.MetallicBlack, VehicleColor.PureWhite, VehicleColor.MetallicFormulaRed, VehicleColor.MetallicBlue, VehicleColor.MetallicTaxiYellow, VehicleColor.MatteLimeGreen, VehicleColor.MetallicOrange, VehicleColor.PureGold, VehicleColor.MetallicSilver, VehicleColor.MetallicSpinnakerBlue };
+            var colorValues = new[] { VehicleColor.MetallicBlack, VehicleColor.PureWhite, VehicleColor.MetallicFormulaRed, VehicleColor.MetallicBlue, VehicleColor.MetallicTaxiYellow, VehicleColor.MatteLimeGreen, VehicleColor.MetallicOrange, VehicleColor.PureGold, VehicleColor.MetallicSilver, VehicleColor.MetallicPurple };
 
             var item = new UIMenuListItem(label, colorNames, 0, Localization.Get("Customization", "PaintColorDesc", "Changes the selected paint color"));
             item.OnListChanged += (sender, index) =>

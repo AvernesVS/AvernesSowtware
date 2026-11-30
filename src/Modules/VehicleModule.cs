@@ -675,6 +675,22 @@ namespace AvernesTreiner.Modules
             {
                 try { vehicle.ToggleMod(toggle, true); } catch { }
             }
+
+            // Visual max-tuning defaults: full blackout tint, yellow plate with black lettering,
+            // and all four neon positions enabled in white.
+            try { vehicle.WindowTint = VehicleWindowTint.PureBlack; }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.WindowTint", ex); }
+            try { vehicle.NumberPlateType = (NumberPlateType)1; }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Plate", ex); }
+            try
+            {
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Left, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Right, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Front, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Back, true);
+                vehicle.NeonLightsColor = Color.White;
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Neons", ex); }
         }
 
         private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
