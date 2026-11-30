@@ -37,6 +37,26 @@ namespace AvernesTreiner.Modules
         private int _lastObservedPlayerHandle;
         private int _attackTargetHandle;
 
+        private sealed class SpawnBatch
+        {
+            public string Label;
+            public int Expected;
+            public int Completed;
+            public int Spawned;
+        }
+
+        private sealed class PendingBodyguardSpawn
+        {
+            public Model Model;
+            public string ModelName;
+            public WeaponHash Weapon;
+            public string DisplayName;
+            public SpawnBatch Batch;
+            public int RequestedAt;
+        }
+
+        private const int ModelStreamingTimeoutMilliseconds = 10000;
+        private readonly Queue<PendingBodyguardSpawn> _pendingBodyguardSpawns = new Queue<PendingBodyguardSpawn>();
         private List<Ped> _bodyguards = new List<Ped>();
         private bool _godModeSquad = false;
 
@@ -268,7 +288,7 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, string.Format(Localization.Get("Bodyguards", "SpawnBodyguardDesc", "Spawns {0}"), label));
             item.Activated += (sender, selected) =>
             {
-                SpawnBodyguard(modelName, weapon, label);
+                QueueBodyguardSpawn(modelName, weapon, label, null);
             };
             menu.AddItem(item);
         }
@@ -278,12 +298,9 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, string.Format(Localization.Get("Bodyguards", "SpawnSquadDesc", "Spawns {0} members at once"), count));
             item.Activated += (sender, selected) =>
             {
-                int spawned = 0;
+                SpawnBatch batch = new SpawnBatch { Label = label, Expected = count };
                 for (int i = 0; i < count; i++)
-                {
-                    if (SpawnBodyguard(modelName, weapon, label)) spawned++;
-                }
-                UI.Notify(spawned == count ? string.Format(Localization.Get("Bodyguards", "SquadSpawnSuccess", "~g~{0} spawned: {1}."), label, spawned) : string.Format(Localization.Get("Bodyguards", "SquadSpawnPartial", "~y~{0}: spawned {1} of {2}."), label, spawned, count));
+                    QueueBodyguardSpawn(modelName, weapon, label, batch);
             };
             menu.AddItem(item);
         }
@@ -322,9 +339,125 @@ namespace AvernesTreiner.Modules
             menu.AddItem(item);
         }
 
-        private bool SpawnBodyguard(string modelName, WeaponHash weapon, string displayName)
+        private void CompleteSpawnBatch(SpawnBatch batch, bool spawned, bool notify = true)
+        {
+            if (batch == null) return;
+            batch.Completed++;
+            if (spawned) batch.Spawned++;
+            if (!notify || batch.Completed < batch.Expected) return;
+
+            UI.Notify(batch.Spawned == batch.Expected
+                ? string.Format(Localization.Get("Bodyguards", "SquadSpawnSuccess", "~g~{0} spawned: {1}."), batch.Label, batch.Spawned)
+                : string.Format(Localization.Get("Bodyguards", "SquadSpawnPartial", "~y~{0}: spawned {1} of {2}."), batch.Label, batch.Spawned, batch.Expected));
+        }
+
+        private void QueueBodyguardSpawn(string modelName, WeaponHash weapon, string displayName, SpawnBatch batch)
         {
             Model model = new Model(modelName);
+            try
+            {
+                Ped player = Game.Player.Character;
+                if (player == null || !player.Exists())
+                {
+                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    CompleteSpawnBatch(batch, false);
+                    return;
+                }
+
+                PedGroup playerGroup = GetPlayerGroup(player);
+                if (playerGroup == null)
+                {
+                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    CompleteSpawnBatch(batch, false);
+                    return;
+                }
+
+                if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 7)
+                {
+                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
+                    CompleteSpawnBatch(batch, false);
+                    return;
+                }
+
+                if (!model.IsInCdImage || !model.IsValid)
+                {
+                    if (batch == null)
+                        if (notifyFailure) UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
+                    DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
+                    CompleteSpawnBatch(batch, false);
+                    return;
+                }
+
+                // REQUEST_MODEL is asynchronous. Never block a script tick waiting for streaming.
+                Function.Call(Hash.REQUEST_MODEL, model.Hash);
+                _pendingBodyguardSpawns.Enqueue(new PendingBodyguardSpawn
+                {
+                    Model = model,
+                    ModelName = modelName,
+                    Weapon = weapon,
+                    DisplayName = displayName,
+                    Batch = batch,
+                    RequestedAt = Game.GameTime
+                });
+
+                if (batch == null)
+                    UI.Notify(Localization.Get("Bodyguards", "SpawnQueued", "~b~Loading bodyguard model..."));
+            }
+            catch (Exception ex)
+            {
+                try { model.MarkAsNoLongerNeeded(); } catch { }
+                DiagnosticsManager.LogException("Bodyguards.Spawn.Queue", ex);
+                if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                CompleteSpawnBatch(batch, false);
+            }
+        }
+
+        private void ProcessPendingBodyguardSpawn()
+        {
+            if (_pendingBodyguardSpawns.Count == 0) return;
+            PendingBodyguardSpawn pending = _pendingBodyguardSpawns.Peek();
+            bool loaded = false;
+            try { loaded = pending.Model.IsLoaded; }
+            catch (Exception ex)
+            {
+                _pendingBodyguardSpawns.Dequeue();
+                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
+                DiagnosticsManager.LogException("Bodyguards.Spawn.Streaming", ex);
+                if (pending.Batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                CompleteSpawnBatch(pending.Batch, false);
+                return;
+            }
+
+            if (!loaded)
+            {
+                if (Game.GameTime - pending.RequestedAt < ModelStreamingTimeoutMilliseconds) return;
+                _pendingBodyguardSpawns.Dequeue();
+                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
+                DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + pending.ModelName + ".");
+                if (pending.Batch == null)
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), pending.ModelName));
+                CompleteSpawnBatch(pending.Batch, false);
+                return;
+            }
+
+            _pendingBodyguardSpawns.Dequeue();
+            bool spawned = SpawnBodyguard(pending.Model, pending.ModelName, pending.Weapon,
+                pending.DisplayName, pending.Batch == null);
+            CompleteSpawnBatch(pending.Batch, spawned);
+        }
+
+        private void CancelPendingBodyguardSpawns()
+        {
+            while (_pendingBodyguardSpawns.Count > 0)
+            {
+                PendingBodyguardSpawn pending = _pendingBodyguardSpawns.Dequeue();
+                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
+                CompleteSpawnBatch(pending.Batch, false, false);
+            }
+        }
+
+        private bool SpawnBodyguard(Model model, string modelName, WeaponHash weapon, string displayName, bool notifyFailure)
+        {
             Ped createdBodyguard = null;
             try
             {
@@ -333,12 +466,12 @@ namespace AvernesTreiner.Modules
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
                 if (playerGroup.MemberCount >= 7)
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
+                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
                 }
 
@@ -348,10 +481,10 @@ namespace AvernesTreiner.Modules
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     return false;
                 }
-                if (!model.Request(5000) || !model.IsLoaded)
+                if (!model.IsLoaded)
                 {
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), modelName));
-                    DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + modelName + ".");
+                    if (notifyFailure)
+                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), modelName));
                     return false;
                 }
 
@@ -362,7 +495,7 @@ namespace AvernesTreiner.Modules
                 Ped bg = createdBodyguard;
                 if (bg == null || !bg.Exists())
                 {
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnCreateFailed", "~r~Could not create bodyguard: {0}"), displayName));
+                    if (notifyFailure) UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnCreateFailed", "~r~Could not create bodyguard: {0}"), displayName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "World.CreatePed returned no entity for " + modelName + ".");
                     return false;
                 }
@@ -424,7 +557,7 @@ namespace AvernesTreiner.Modules
                         DiagnosticsManager.LogException("Bodyguards.Spawn.CleanupFallback", fallbackException);
                     }
                 }
-                UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 return false;
             }
             finally
@@ -435,6 +568,7 @@ namespace AvernesTreiner.Modules
 
         private void DismissAllBodyguards()
         {
+            CancelPendingBodyguardSpawns();
             _followOrdersActive = false;
             _defendPositionActive = false;
             _attackTargetHandle = 0;
@@ -505,6 +639,7 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
+            CancelPendingBodyguardSpawns();
             _followOrdersActive = false;
             _defendPositionActive = false;
             _attackTargetHandle = 0;
@@ -850,6 +985,7 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
+            ProcessPendingBodyguardSpawn();
             int now = Game.GameTime;
             if (now - _lastCleanupTime < 1000) return;
             _lastCleanupTime = now;
