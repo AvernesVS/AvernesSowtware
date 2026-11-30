@@ -123,7 +123,7 @@ jobs:
           $categoriesIndex = $vehicleSource.IndexOf('var origCatsMenu')
           $modelInputIndex = $vehicleSource.IndexOf('var modelInputItem')
           if ($categoriesIndex -lt 0 -or $modelInputIndex -le $categoriesIndex) { throw 'Manual vehicle-model input must appear after the standard GTA V categories.' }
-          foreach ($requiredToken in @('RestoreDriftMode','SET_ENTITY_PROOFS','SET_VEHICLE_TYRES_CAN_BURST','SET_VEHICLE_DEFORMATION_FIXED','SET_VEHICLE_STRONG','SET_VEHICLE_FIXED','SET_VEHICLE_ENGINE_HEALTH','SET_VEHICLE_BODY_HEALTH','Auto Repair on Entry','Keys.NumPad0','GET_MISSION_FLAG','DELETE_VEHICLE')) {
+          foreach ($requiredToken in @('RestoreDriftMode','0xFAEE099C6F890BB8','SET_VEHICLE_TYRES_CAN_BURST','SET_VEHICLE_DEFORMATION_FIXED','SET_VEHICLE_STRONG','SET_VEHICLE_FIXED','SET_VEHICLE_ENGINE_HEALTH','SET_VEHICLE_BODY_HEALTH','Auto Repair on Entry','Keys.NumPad0','GET_MISSION_FLAG','DELETE_VEHICLE')) {
             if ($vehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Vehicle behavior check missing: $requiredToken" }
           }
           if ($vehicleSource -match 'SET_DONT_PROCESS_VEHICLE_GLASS|0x1087BC8EC540DAEB|IsPersistent\s*=\s*false\s*;\s*vehicle\.Delete') { throw 'Unsafe or obsolete vehicle protection/cleanup code found.' }
