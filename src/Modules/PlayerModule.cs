@@ -401,6 +401,8 @@ namespace AvernesTreiner.Modules
             if (!_neverWantedApplied)
             {
                 _originalMaxWantedLevel = Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL);
+                if (_originalMaxWantedLevel < 0 || _originalMaxWantedLevel > 5)
+                    _originalMaxWantedLevel = 5;
                 _neverWantedApplied = true;
             }
 
