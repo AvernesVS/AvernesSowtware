@@ -206,9 +206,9 @@ namespace AvernesTreiner.Modules
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _attackTargetHandle = target.Handle;
-                    _attackTargetModelHash = target.Model.Hash;
+                _attackTargetModelHash = target.Model.Hash;
                 _defenseTargetHandle = 0;
-                    _defenseTargetModelHash = 0;
+                _defenseTargetModelHash = 0;
                 _lastVehicleEntryOrderTimes.Clear();
                 _lastVehicleEntryTargetHandles.Clear();
                 int ordered = 0;
@@ -239,14 +239,14 @@ namespace AvernesTreiner.Modules
                 }
                 _followOrdersActive = false;
                 _attackTargetHandle = 0;
-            _attackTargetModelHash = 0;
+                _attackTargetModelHash = 0;
                 _defendPositionActive = true;
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _defensePosition = holdPlayer.Position;
                 _lastDefenseScanTime = 0;
                 _defenseTargetHandle = 0;
-                    _defenseTargetModelHash = 0;
+                _defenseTargetModelHash = 0;
                 foreach (var bg in _bodyguards)
                 {
                     if (bg != null && bg.Exists() && !bg.IsDead)
@@ -268,10 +268,10 @@ namespace AvernesTreiner.Modules
             {
                 _followOrdersActive = true;
                 _attackTargetHandle = 0;
-            _attackTargetModelHash = 0;
+                _attackTargetModelHash = 0;
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
-                    _defenseTargetModelHash = 0;
+                _defenseTargetModelHash = 0;
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _lastBodyguardPositions.Clear();
@@ -592,7 +592,7 @@ namespace AvernesTreiner.Modules
                 playerGroup.Add(bg, false);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
-                    if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
+                if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
 
                 _bodyguards.Add(bg);
                 DiagnosticsManager.LogInfo("Bodyguards", (sniper ? "Sniper bodyguard" : "Bodyguard") +
@@ -645,7 +645,7 @@ namespace AvernesTreiner.Modules
             _attackTargetHandle = 0;
             _attackTargetModelHash = 0;
             _defenseTargetHandle = 0;
-                    _defenseTargetModelHash = 0;
+            _defenseTargetModelHash = 0;
             int count = 0;
             for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
@@ -1221,7 +1221,7 @@ namespace AvernesTreiner.Modules
                 if (!target.Exists() || target.IsDead || target.Model.Hash != _attackTargetModelHash)
                 {
                     _attackTargetHandle = 0;
-            _attackTargetModelHash = 0;
+                    _attackTargetModelHash = 0;
                     _followOrdersActive = true;
                     for (int a = 0; a < _bodyguards.Count; a++)
                     {
