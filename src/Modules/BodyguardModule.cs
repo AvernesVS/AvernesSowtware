@@ -932,6 +932,7 @@ namespace AvernesTreiner.Modules
             {
                 Vehicle playerVehicle = player.CurrentVehicle;
                 if (playerVehicle != null && playerVehicle.Exists()) MaintainBodyguardVehicleEntry(playerVehicle);
+                else ResetVehicleSeatCache();
                 return;
             }
             ResetVehicleSeatCache();
