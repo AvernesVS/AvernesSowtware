@@ -13,6 +13,11 @@ using System;
 
 namespace AvernesTreiner.Core
 {
+    public interface IAvernesAbortableModule
+    {
+        void OnAborted();
+    }
+
     public interface IAvernesModule
     {
         string Name { get; }
