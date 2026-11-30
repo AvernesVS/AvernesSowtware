@@ -29,6 +29,8 @@ namespace AvernesTreiner.Modules
         private Vehicle _driftVehicle;
         private Vehicle _godModeVehicle;
         private int _lastEnteredVehicleHandle;
+        private int _lastRadioControlVehicleHandle;
+        private int _lastRadioControlTime;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
         private bool _autoFlip = ConfigManager.GetBool("Vehicle", "AutoFlip", false);
         private readonly Dictionary<string, int> _categorySelectionByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -52,6 +54,11 @@ namespace AvernesTreiner.Modules
         private int _lastAutopilotReissueTime = 0;
         private bool _trafficRammer = ConfigManager.GetBool("Vehicle", "TrafficRammer", false);
         private readonly List<Prop> _spawnedRamps = new List<Prop>();
+        private static readonly string[] KnownDriftVehicleModels = new string[]
+        {
+            "futo", "futo2", "zr350", "jester3", "remus", "rt3000",
+            "euros", "tampa", "yosemite", "faction", "nebula", "sentinel3"
+        };
         private static readonly Dictionary<int, Vehicle> _trackedSpawnedVehicles = new Dictionary<int, Vehicle>();
         // GTA can recycle entity handles. Retain a model fingerprint to avoid treating
         // a different vehicle that inherited a handle as a trainer-spawned vehicle.
@@ -93,11 +100,11 @@ namespace AvernesTreiner.Modules
                     Vehicle v = player.CurrentVehicle;
                     v.Repair();
                     v.Wash();
-                    UI.Notify("~g~Vehicle repaired and cleaned!");
+                    ConfigManager.Notify("~g~Vehicle repaired and cleaned!");
                 }
                 else
                 {
-                    UI.Notify("~r~Repair & Wash requires you to be inside a vehicle. Drive on Water is a separate toggle.");
+                    ConfigManager.Notify("~r~Repair & Wash requires you to be inside a vehicle. Drive on Water is a separate toggle.");
                 }
             };
             vehMenu.AddItem(fixItem);
@@ -145,26 +152,12 @@ namespace AvernesTreiner.Modules
                 if (player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
-                    v.InstallModKit();
-                    foreach (VehicleMod mod in Enum.GetValues(typeof(VehicleMod)))
-                    {
-                        try
-                        {
-                            int count = v.GetModCount(mod);
-                            if (count > 0) v.SetMod(mod, count - 1, false);
-                        }
-                        catch { }
-                    }
-                    foreach (VehicleToggleMod toggle in Enum.GetValues(typeof(VehicleToggleMod)))
-                    {
-                        try { v.ToggleMod(toggle, true); } catch { }
-                    }
-                    v.WindowTint = VehicleWindowTint.PureBlack;
-                    UI.Notify("~g~Vehicle fully upgraded!");
+                    ApplyMaximumVehicleTuning(v);
+                    ConfigManager.Notify("~g~Vehicle fully upgraded. Existing horn sound preserved.");
                 }
                 else
                 {
-                    UI.Notify("~r~Get in a vehicle first!");
+                    ConfigManager.Notify("~r~Get in a vehicle first!");
                 }
             };
             vehMenu.AddItem(tuneItem);
@@ -218,7 +211,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (!player.IsInVehicle())
                 {
-                    UI.Notify("~r~You must be in a vehicle!");
+                    ConfigManager.Notify("~r~You must be in a vehicle!");
                     return;
                 }
                 Vehicle v = player.CurrentVehicle;
@@ -233,7 +226,7 @@ namespace AvernesTreiner.Modules
                         Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
                         ramp.HasCollision = true;
                         _spawnedRamps.Add(ramp);
-                        UI.Notify("~g~Jump ramp created! Accelerate!");
+                        ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
                     }
                 }
                 rampModel.MarkAsNoLongerNeeded();
@@ -249,7 +242,7 @@ namespace AvernesTreiner.Modules
                     if (r != null && r.Exists()) { r.Delete(); count++; }
                 }
                 _spawnedRamps.Clear();
-                UI.Notify("~y~" + count + " ramp(s) removed.");
+                ConfigManager.Notify("~y~" + count + " ramp(s) removed.");
             };
             vehMenu.AddItem(clearRamps);
 
@@ -272,8 +265,8 @@ namespace AvernesTreiner.Modules
             };
             autoMenu.AddItem(autoCancel);
 
-            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe / Legal (Follows Rules)"), Localization.Get("Vehicle", "StyleFast", "Fast / Avoids Traffic"), Localization.Get("Vehicle", "StyleAggressive", "Escape / Aggressive (Insane / No Stops)") };
-            var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Driving Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
+            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
+            var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
             styleItem.OnListChanged += (sender, index) =>
             {
                 if (index == 0)
@@ -298,7 +291,7 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, p.Handle, _autopilotAggressiveness);
                     Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, p.Handle, _autopilotStyle);
                 }
-                UI.Notify("~b~Autopilot Style: ~w~" + styleList[index]);
+                ConfigManager.Notify("~b~Autopilot Style: ~w~" + styleList[index]);
             };
             autoMenu.AddItem(styleItem);
 
@@ -309,11 +302,11 @@ namespace AvernesTreiner.Modules
 
             var speedList = new List<dynamic> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
             var speedVals = new[] { 17.0f, 25.0f, 36.0f, 50.0f };
-            var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise Speed"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
+            var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
             speedItem.OnListChanged += (sender, index) =>
             {
                 _autopilotSpeed = speedVals[index];
-                UI.Notify("~b~Autopilot Speed: ~w~" + speedList[index]);
+                ConfigManager.Notify("~b~Autopilot Speed: ~w~" + speedList[index]);
             };
             autoMenu.AddItem(speedItem);
 
@@ -331,7 +324,7 @@ namespace AvernesTreiner.Modules
             {
                 ConfigManager.SpeedUnit = (index == 1) ? "MPH" : "KM/H";
                 ConfigManager.Save();
-                UI.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
+                ConfigManager.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
             };
             vehMenu.AddItem(speedUnitItem);
 
@@ -345,7 +338,7 @@ namespace AvernesTreiner.Modules
                     Vehicle v = player.CurrentVehicle;
                     v.Rotation = new Vector3(0.0f, 0.0f, v.Rotation.Z);
                     v.PlaceOnGround();
-                    UI.Notify("~b~Vehicle flipped upright!");
+                    ConfigManager.Notify("~b~Vehicle flipped upright!");
                 }
             };
             vehMenu.AddItem(flipItem);
@@ -385,7 +378,7 @@ namespace AvernesTreiner.Modules
                     CancelAutopilot(true);
                     Vehicle v = player.CurrentVehicle;
                     v.Delete();
-                    UI.Notify("~y~Vehicle deleted.");
+                    ConfigManager.Notify("~y~Vehicle deleted.");
                 }
             };
             vehMenu.AddItem(delItem);
@@ -523,13 +516,13 @@ namespace AvernesTreiner.Modules
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
-                UI.Notify("~r~You must be in a vehicle to activate autopilot!");
+                ConfigManager.Notify("~r~You must be in a vehicle to activate autopilot!");
                 return;
             }
 
             if (!Game.IsWaypointActive)
             {
-                UI.Notify("~r~Set a destination waypoint on the map first!");
+                ConfigManager.Notify("~r~Set a destination waypoint on the map first!");
                 return;
             }
 
@@ -577,7 +570,7 @@ namespace AvernesTreiner.Modules
             }
 
             int dist = (int)World.GetDistance(v.Position, wp);
-            UI.Notify("~g~Autopilot activated!\n~w~Destination: ~y~" + dist + "m\n~w~Hold ~r~BRAKE (S) ~w~or honk to cancel.");
+            ConfigManager.Notify("~g~Autopilot activated!\n~w~Destination: ~y~" + dist + "m\n~w~Hold ~r~BRAKE (S) ~w~or honk to cancel.");
         }
 
         private void CancelAutopilot(bool clearTask, string notifyMsg = null)
@@ -601,7 +594,7 @@ namespace AvernesTreiner.Modules
 
             if (!string.IsNullOrEmpty(notifyMsg))
             {
-                UI.Notify(notifyMsg);
+                ConfigManager.Notify(notifyMsg);
             }
         }
 
@@ -627,18 +620,107 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private static bool IsKnownDriftVehicle(int modelHash)
+        {
+            for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+            {
+                if (Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]) == modelHash)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ApplyMaximumVehicleTuning(Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists()) return;
+
+            vehicle.InstallModKit();
+
+            // GTA vehicle classes: 4=muscle, 5=sports classics, 6=sports,
+            // 7=super, 9=off-road. Wheel type indices follow GTA's native enum.
+            int vehicleClass = Function.Call<int>(Hash.GET_VEHICLE_CLASS, vehicle.Handle);
+            int wheelType = 0; // Sport is the safe general-purpose default.
+            if (IsKnownDriftVehicle(vehicle.Model.Hash)) wheelType = 5; // Tuner / drift style
+            else if (vehicleClass == 9) wheelType = 4;     // Off-road
+            else if (vehicleClass == 2) wheelType = 3;     // SUV
+            else if (vehicleClass == 4) wheelType = 1;     // Muscle
+            else if (vehicleClass == 5 || vehicleClass == 7) wheelType = 7; // High End
+            else if (vehicleClass == 6) wheelType = 0;     // Sport
+            else if (vehicleClass == 8 || vehicleClass == 13) wheelType = 6; // Bike
+
+            // Set wheel category before installing the best compatible rim.
+            try { Function.Call((Hash)0x487EB21CC7295BA1, vehicle.Handle, wheelType); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Wheels", ex); }
+
+            foreach (VehicleMod mod in Enum.GetValues(typeof(VehicleMod)))
+            {
+                // VehicleMod.Horns is slot 14. Never read or write it: preserving
+                // the player's current horn is a hard requirement of max tuning.
+                if ((int)mod == 14) continue;
+                try
+                {
+                    int count = vehicle.GetModCount(mod);
+                    if (count > 0) vehicle.SetMod(mod, count - 1, false);
+                }
+                catch { }
+            }
+
+            foreach (VehicleToggleMod toggle in Enum.GetValues(typeof(VehicleToggleMod)))
+            {
+                try { vehicle.ToggleMod(toggle, true); } catch { }
+            }
+        }
+
+        private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
+        {
+            spawnPosition = Vector3.Zero;
+            if (player == null || !player.Exists()) return false;
+
+            // Probe progressively farther positions. The player may already be
+            // inside a previously spawned car, so the first point is deliberately
+            // beyond normal vehicle length. Reject any point with a nearby vehicle.
+            float[] forwardOffsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
+            for (int i = 0; i < forwardOffsets.Length; i++)
+            {
+                Vector3 candidate = player.Position + player.ForwardVector * forwardOffsets[i];
+                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 10.0f);
+                bool blocked = false;
+                if (nearby != null)
+                {
+                    for (int j = 0; j < nearby.Length; j++)
+                    {
+                        Vehicle other = nearby[j];
+                        if (other == null || !other.Exists()) continue;
+                        if (World.GetDistance(candidate, other.Position) < 10.0f)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!blocked)
+                {
+                    spawnPosition = candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void SpawnVehicle(string modelName)
         {
             if (string.IsNullOrWhiteSpace(modelName))
             {
-                UI.Notify("~r~Vehicle not found: empty model name.");
+                ConfigManager.Notify("~r~Vehicle not found: empty model name.");
                 return;
             }
 
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists())
             {
-                UI.Notify("~r~Vehicle spawn unavailable: player not found.");
+                ConfigManager.Notify("~r~Vehicle spawn unavailable: player not found.");
                 return;
             }
 
@@ -654,7 +736,7 @@ namespace AvernesTreiner.Modules
                 if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
                     !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
                 {
-                    UI.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
+                    ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
@@ -663,20 +745,26 @@ namespace AvernesTreiner.Modules
                 // Do not call CreateVehicle until the validated model is fully streamed.
                 if (!model.Request(5000) || !model.IsLoaded)
                 {
-                    UI.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
+                    ConfigManager.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out: " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
                 }
 
-                Vector3 spawnPos = player.Position + player.ForwardVector * 4.0f;
+                Vector3 spawnPos;
+                if (!TryFindVehicleSpawnPosition(player, out spawnPos))
+                {
+                    ConfigManager.Notify("~y~No clear space nearby. Move to an open area and try again.");
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "No collision-free spawn position was found.");
+                    return;
+                }
                 DiagnosticsManager.LogInfo("VehicleSpawner", "Model loaded; creating entity for " + cleanModelName + ".");
                 DiagnosticsManager.Flush();
                 createdVehicle = World.CreateVehicle(model, spawnPos, player.Heading);
                 if (createdVehicle == null || !createdVehicle.Exists())
                 {
                     createdVehicle = null;
-                    UI.Notify("~r~Vehicle could not be created: " + cleanModelName);
+                    ConfigManager.Notify("~r~Vehicle could not be created: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
@@ -701,7 +789,7 @@ namespace AvernesTreiner.Modules
                 if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
                 DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + cleanModelName + ", handle=" + createdVehicle.Handle + ".");
                 DiagnosticsManager.Flush();
-                UI.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
+                ConfigManager.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
             }
             catch (Exception ex)
             {
@@ -722,7 +810,7 @@ namespace AvernesTreiner.Modules
                 {
                     DiagnosticsManager.LogException("VehicleSpawner.Cleanup", cleanupException);
                 }
-                UI.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
+                ConfigManager.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
             }
             finally
             {
@@ -1067,6 +1155,20 @@ namespace AvernesTreiner.Modules
             _pendingVehicleDeletion.Remove(handle);
         }
 
+        private void RepairVehicleWindows(Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists()) return;
+
+            // FIX_VEHICLE_WINDOW repairs only the indexed glass; it does not
+            // force the window to roll up. Recheck on the existing 250 ms
+            // maintenance cadence while God Mode is enabled.
+            for (int windowIndex = 0; windowIndex < 8; windowIndex++)
+            {
+                try { Function.Call((Hash)0x772282EBEB95E682, vehicle.Handle, windowIndex); }
+                catch { }
+            }
+        }
+
         private void ApplyVehicleGodMode(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists()) return;
@@ -1078,6 +1180,10 @@ namespace AvernesTreiner.Modules
             if (enabled && newTarget)
                 Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, vehicle.Handle);
 
+            // Prevent detachable vehicle parts from breaking during high-speed
+            // impacts. This complements entity collision proofs; it is not the
+            // glass-processing native, which is intentionally not used.
+            Function.Call((Hash)0x59BF8C3D52C92F66, vehicle.Handle, !enabled);
             vehicle.IsInvincible = enabled;
             vehicle.CanBeVisiblyDamaged = !enabled;
             Function.Call(Hash.SET_ENTITY_PROOFS, vehicle.Handle,
@@ -1094,6 +1200,7 @@ namespace AvernesTreiner.Modules
         {
             if (_godModeVehicle != null && _godModeVehicle.Exists())
             {
+                Function.Call((Hash)0x59BF8C3D52C92F66, _godModeVehicle.Handle, true);
                 _godModeVehicle.IsInvincible = false;
                 _godModeVehicle.CanBeVisiblyDamaged = true;
                 Function.Call(Hash.SET_ENTITY_PROOFS, _godModeVehicle.Handle,
@@ -1226,16 +1333,30 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 1);
             }
 
+            if (!player.IsInVehicle())
+                _lastRadioControlVehicleHandle = 0;
+
             if (player.IsInVehicle())
             {
                 Vehicle v = player.CurrentVehicle;
                 if (v != null && v.Exists())
                 {
+                    if (v.Handle != _lastRadioControlVehicleHandle ||
+                        currentTime - _lastRadioControlTime >= 1000)
+                    {
+                        // Re-enable user radio controls without selecting a new station.
+                        Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, v.Handle, true);
+                        Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+                        _lastRadioControlVehicleHandle = v.Handle;
+                        _lastRadioControlTime = currentTime;
+                    }
+
                     if (_vehicleGodMode)
                     {
                         if (maintenanceTick)
                         {
                             ApplyVehicleGodMode(v, true);
+                            RepairVehicleWindows(v);
                         }
                         // Collision deformation can be applied between maintenance ticks.
                         // Reapply the deformation fix each script tick without using
@@ -1258,7 +1379,7 @@ namespace AvernesTreiner.Modules
                         Function.Call(Hash.SET_VEHICLE_ENGINE_HEALTH, v.Handle, 1000.0f);
                         Function.Call(Hash.SET_VEHICLE_BODY_HEALTH, v.Handle, 1000.0f);
                         Function.Call(Hash.SET_VEHICLE_PETROL_TANK_HEALTH, v.Handle, 1000.0f);
-                        UI.Notify("~g~Vehicle repaired on entry.");
+                        ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
                     // Nitro is bound to the dedicated numeric keypad 0 key.

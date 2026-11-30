@@ -117,7 +117,7 @@ namespace AvernesTreiner.Modules
                         count++;
                     }
                 }
-                UI.Notify(string.Format(Localization.Get("Bodyguards", "FullGangArmorApplied", "~g~{0} members received full armor!"), count));
+                ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "FullGangArmorApplied", "~g~{0} members received full armor!"), count));
             };
             armoryMenu.AddItem(armorAllItem);
 
@@ -134,7 +134,7 @@ namespace AvernesTreiner.Modules
                         ApplyBodyguardInvincibility(bg, _godModeSquad);
                     }
                 }
-                UI.Notify(Localization.Get("Bodyguards", _godModeSquad ? "GangInvincibleEnabled" : "GangInvincibleDisabled", _godModeSquad ? "~g~The gang is now invincible!" : "~y~Gang invincibility disabled."));
+                ConfigManager.Notify(Localization.Get("Bodyguards", _godModeSquad ? "GangInvincibleEnabled" : "GangInvincibleDisabled", _godModeSquad ? "~g~The gang is now invincible!" : "~y~Gang invincibility disabled."));
             };
             armoryMenu.AddItem(godSquadItem);
 
@@ -179,11 +179,11 @@ namespace AvernesTreiner.Modules
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Aimed hostile attack order issued. Target: " +
                         target.Handle + "; guards: " + ordered + ".");
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "AttackTargetSuccess", "~r~Bodyguards attacking hostile target! ({0})"), ordered));
+                    ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "AttackTargetSuccess", "~r~Bodyguards attacking hostile target! ({0})"), ordered));
                 }
                 else
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "AimAtHostileFirst", "~y~Aim at a hostile NPC first. Friends and squad members are ignored."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "AimAtHostileFirst", "~y~Aim at a hostile NPC first. Friends and squad members are ignored."));
                 }
             };
             cmdMenu.AddItem(attackTargetItem);
@@ -198,7 +198,7 @@ namespace AvernesTreiner.Modules
                     FindNearestHostile(player.Position, player, 120.0f);
                 if (target == null)
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "NoHostileFound", "~y~No hostile NPC found nearby."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "NoHostileFound", "~y~No hostile NPC found nearby."));
                     return;
                 }
                 _followOrdersActive = false;
@@ -222,7 +222,7 @@ namespace AvernesTreiner.Modules
                         ordered++;
                     }
                 }
-                UI.Notify(Localization.Get("Bodyguards", "AssaultNearestSuccess", "~r~Bodyguards assaulting nearest hostile!"));
+                ConfigManager.Notify(Localization.Get("Bodyguards", "AssaultNearestSuccess", "~r~Bodyguards assaulting nearest hostile!"));
                 DiagnosticsManager.LogInfo("Bodyguards", "Assault nearest hostile order issued. Target: " +
                     target.Handle + "; guards: " + ordered + ".");
             };
@@ -234,7 +234,7 @@ namespace AvernesTreiner.Modules
                 Ped holdPlayer = Game.Player.Character;
                 if (holdPlayer == null || !holdPlayer.Exists())
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "CannotHoldPosition", "~y~Cannot hold position while the player character is unavailable."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "CannotHoldPosition", "~y~Cannot hold position while the player character is unavailable."));
                     return;
                 }
                 _followOrdersActive = false;
@@ -259,7 +259,7 @@ namespace AvernesTreiner.Modules
                         bg.Task.StandStill(-1);
                     }
                 }
-                UI.Notify(Localization.Get("Bodyguards", "MembersHoldingPosition", "~y~Members holding position."));
+                ConfigManager.Notify(Localization.Get("Bodyguards", "MembersHoldingPosition", "~y~Members holding position."));
             };
             cmdMenu.AddItem(holdItem);
 
@@ -280,7 +280,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player == null || !player.Exists() || GetPlayerGroup(player) == null)
                 {
-                    UI.Notify(Localization.Get("Bodyguards", "CannotRegroup", "~y~Cannot regroup: the player group is unavailable."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "CannotRegroup", "~y~Cannot regroup: the player group is unavailable."));
                     return;
                 }
                 foreach (var bg in _bodyguards)
@@ -294,7 +294,7 @@ namespace AvernesTreiner.Modules
                     }
                 }
                 MaintainBodyguardFollow(player, true);
-                UI.Notify(Localization.Get("Bodyguards", "GangRegrouped", "~g~Gang regrouped with the player."));
+                ConfigManager.Notify(Localization.Get("Bodyguards", "GangRegrouped", "~g~Gang regrouped with the player."));
             };
             cmdMenu.AddItem(followItem);
 
@@ -361,7 +361,7 @@ namespace AvernesTreiner.Modules
                 }
                 DiagnosticsManager.LogInfo("Bodyguards", "Armory command " + label +
                     " completed. Equipped: " + count + "; failed: " + failed + ".");
-                UI.Notify(string.Format(Localization.Get("Bodyguards", "WeaponEquipResult", "~g~{0} members equipped; ~r~{1} failed."), count, failed));
+                ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "WeaponEquipResult", "~g~{0} members equipped; ~r~{1} failed."), count, failed));
             };
             menu.AddItem(item);
         }
@@ -373,7 +373,7 @@ namespace AvernesTreiner.Modules
             if (spawned) batch.Spawned++;
             if (!notify || batch.Completed < batch.Expected) return;
 
-            UI.Notify(batch.Spawned == batch.Expected
+            ConfigManager.Notify(batch.Spawned == batch.Expected
                 ? string.Format(Localization.Get("Bodyguards", "SquadSpawnSuccess", "~g~{0} spawned: {1}."), batch.Label, batch.Spawned)
                 : string.Format(Localization.Get("Bodyguards", "SquadSpawnPartial", "~y~{0}: spawned {1} of {2}."), batch.Label, batch.Spawned, batch.Expected));
         }
@@ -395,7 +395,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player == null || !player.Exists())
                 {
-                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     CompleteSpawnBatch(batch, false);
                     return;
                 }
@@ -403,7 +403,7 @@ namespace AvernesTreiner.Modules
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
-                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     CompleteSpawnBatch(batch, false);
                     return;
                 }
@@ -411,7 +411,7 @@ namespace AvernesTreiner.Modules
                 // MemberCount excludes the player leader; the eight-ped total allows seven bodyguards.
                 if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 7)
                 {
-                    if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
+                    if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     CompleteSpawnBatch(batch, false);
                     return;
                 }
@@ -419,7 +419,7 @@ namespace AvernesTreiner.Modules
                 if (!model.IsInCdImage || !model.IsValid)
                 {
                     if (batch == null)
-                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
+                        ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     CompleteSpawnBatch(batch, false);
                     return;
@@ -438,7 +438,7 @@ namespace AvernesTreiner.Modules
                 };
 
                 if (batch == null)
-                    UI.Notify(Localization.Get("Bodyguards", "SpawnQueued", "~b~Loading bodyguard model..."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnQueued", "~b~Loading bodyguard model..."));
                 // Enqueue last so a failed notification cannot leave a released model queued.
                 _pendingBodyguardSpawns.Enqueue(pending);
             }
@@ -446,7 +446,7 @@ namespace AvernesTreiner.Modules
             {
                 try { model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogException("Bodyguards.Spawn.Queue", ex);
-                if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 CompleteSpawnBatch(batch, false);
             }
         }
@@ -491,7 +491,7 @@ namespace AvernesTreiner.Modules
             {
                 try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogException("Bodyguards.Spawn.Streaming", streamingException);
-                if (ready.Batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                if (ready.Batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 CompleteSpawnBatch(ready.Batch, false);
                 return;
             }
@@ -501,7 +501,7 @@ namespace AvernesTreiner.Modules
                 try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + ready.ModelName + ".");
                 if (ready.Batch == null)
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), ready.ModelName));
+                    ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), ready.ModelName));
                 CompleteSpawnBatch(ready.Batch, false);
                 return;
             }
@@ -529,33 +529,33 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player == null || !player.Exists())
                 {
-                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
-                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
                 // Recheck the eight-ped total limit immediately before joining.
                 if (playerGroup.MemberCount >= 7)
                 {
-                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
+                    if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
                 }
 
                 if (!model.IsInCdImage || !model.IsValid)
                 {
                     if (notifyFailure)
-                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
+                        ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     return false;
                 }
                 if (!model.IsLoaded)
                 {
                     if (notifyFailure)
-                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), modelName));
+                        ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), modelName));
                     return false;
                 }
 
@@ -566,7 +566,7 @@ namespace AvernesTreiner.Modules
                 Ped bg = createdBodyguard;
                 if (bg == null || !bg.Exists())
                 {
-                    if (notifyFailure) UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnCreateFailed", "~r~Could not create bodyguard: {0}"), displayName));
+                    if (notifyFailure) ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnCreateFailed", "~r~Could not create bodyguard: {0}"), displayName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "World.CreatePed returned no entity for " + modelName + ".");
                     return false;
                 }
@@ -628,7 +628,7 @@ namespace AvernesTreiner.Modules
                         DiagnosticsManager.LogException("Bodyguards.Spawn.CleanupFallback", fallbackException);
                     }
                 }
-                if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 return false;
             }
             finally
@@ -677,7 +677,7 @@ namespace AvernesTreiner.Modules
             _defenseGuardPositions.Clear();
             _wasGuardInCombat.Clear();
             ClearTrackingState();
-            UI.Notify(string.Format(Localization.Get("Bodyguards", "MembersDismissed", "~y~{0} members dismissed."), count));
+            ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "MembersDismissed", "~y~{0} members dismissed."), count));
             DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
         }
 

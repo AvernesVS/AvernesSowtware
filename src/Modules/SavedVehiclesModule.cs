@@ -184,20 +184,20 @@ namespace AvernesTreiner.Modules
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
-                UI.Notify("~r~Get inside the vehicle you want to save first.");
+                ConfigManager.Notify("~r~Get inside the vehicle you want to save first.");
                 return;
             }
 
             string name = Game.GetUserInput(30);
             if (string.IsNullOrWhiteSpace(name))
             {
-                UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameEmpty", "Vehicle name cannot be empty."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleNameEmpty", "Vehicle name cannot be empty."));
                 return;
             }
             name = name.Trim();
             if (ContainsSavedName(name))
             {
-                UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameDuplicate", "A saved vehicle with this name already exists."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleNameDuplicate", "A saved vehicle with this name already exists."));
                 return;
             }
 
@@ -211,7 +211,7 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex)
             {
-                UI.Notify("~r~Could not read vehicle customization: " + ex.Message);
+                ConfigManager.Notify("~r~Could not read vehicle customization: " + ex.Message);
                 return;
             }
 
@@ -221,13 +221,13 @@ namespace AvernesTreiner.Modules
             if (!SaveToDisk())
             {
                 _saved.RemoveAt(_saved.Count - 1);
-                UI.Notify("~r~Could not save SavedVehicles.json.");
+                ConfigManager.Notify("~r~Could not save SavedVehicles.json.");
                 return;
             }
 
             SortSavedVehicles();
             RequestSavedVehicleMenuRefresh();
-            UI.Notify("~g~Saved vehicle: ~w~" + data.Name);
+            ConfigManager.Notify("~g~Saved vehicle: ~w~" + data.Name);
         }
 
         private SavedVehicleData CaptureVehicle(Vehicle vehicle, string name)
@@ -409,7 +409,7 @@ namespace AvernesTreiner.Modules
             SavedVehicleData latest = FindMostRecentlySavedVehicle();
             if (latest == null)
             {
-                UI.Notify(Localization.Get("Vehicle", "NoSavedVehicleForQuickSpawn", "There is no saved vehicle to spawn."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "NoSavedVehicleForQuickSpawn", "There is no saved vehicle to spawn."));
                 return;
             }
             SpawnSavedVehicle(latest);
@@ -453,7 +453,7 @@ namespace AvernesTreiner.Modules
             string name = Game.GetUserInput(30);
             if (string.IsNullOrWhiteSpace(name))
             {
-                UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameEmpty", "Vehicle name cannot be empty."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleNameEmpty", "Vehicle name cannot be empty."));
                 return;
             }
             name = name.Trim();
@@ -462,7 +462,7 @@ namespace AvernesTreiner.Modules
                 if (!ReferenceEquals(_saved[i], data) &&
                     string.Equals(_saved[i].Name, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    UI.Notify(Localization.Get("Vehicle", "SavedVehicleNameDuplicate", "A saved vehicle with this name already exists."));
+                    ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleNameDuplicate", "A saved vehicle with this name already exists."));
                     return;
                 }
             }
@@ -472,12 +472,12 @@ namespace AvernesTreiner.Modules
             if (!SaveToDisk())
             {
                 data.Name = previousName;
-                UI.Notify("~r~Could not rename saved vehicle. The previous name was restored.");
+                ConfigManager.Notify("~r~Could not rename saved vehicle. The previous name was restored.");
                 return;
             }
             RequestSavedVehicleMenuRefresh();
             _savedMenu.Visible = true;
-            UI.Notify("~g~Saved vehicle renamed: ~w~" + name);
+            ConfigManager.Notify("~g~Saved vehicle renamed: ~w~" + name);
         }
 
         private void ConfirmDeleteSavedVehicle(SavedVehicleData data)
@@ -485,11 +485,11 @@ namespace AvernesTreiner.Modules
             int index = _saved.IndexOf(data);
             if (index < 0) return;
 
-            UI.Notify(Localization.Get("Vehicle", "DeleteSavedVehiclePrompt", "Type DELETE to confirm the deletion."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "DeleteSavedVehiclePrompt", "Type DELETE to confirm the deletion."));
             string confirmation = Game.GetUserInput(10);
             if (!string.Equals(confirmation == null ? string.Empty : confirmation.Trim(), "DELETE", StringComparison.OrdinalIgnoreCase))
             {
-                UI.Notify(Localization.Get("Vehicle", "DeleteSavedVehicleCancelled", "Deletion cancelled."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "DeleteSavedVehicleCancelled", "Deletion cancelled."));
                 return;
             }
 
@@ -499,25 +499,25 @@ namespace AvernesTreiner.Modules
             {
                 _saved.Insert(index, data);
                 SortSavedVehicles();
-                UI.Notify(Localization.Get("Vehicle", "DeleteSavedVehicleFailed", "Could not update SavedVehicles.json. Vehicle was kept."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "DeleteSavedVehicleFailed", "Could not update SavedVehicles.json. Vehicle was kept."));
                 return;
             }
 
             RequestSavedVehicleMenuRefresh();
             // Return to the catalog now; rebuild its list after NativeUI finishes this frame.
             _savedMenu.Visible = true;
-            UI.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
         }
 
         private void ConfirmDeleteAllSavedVehicles()
         {
             if (_saved.Count == 0) return;
 
-            UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesPrompt", "Type DELETE ALL to permanently clear every saved vehicle."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesPrompt", "Type DELETE ALL to permanently clear every saved vehicle."));
             string confirmation = Game.GetUserInput(10);
             if (!string.Equals(confirmation == null ? string.Empty : confirmation.Trim(), "DELETE ALL", StringComparison.OrdinalIgnoreCase))
             {
-                UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesCancelled", "Bulk deletion cancelled."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesCancelled", "Bulk deletion cancelled."));
                 return;
             }
 
@@ -526,13 +526,13 @@ namespace AvernesTreiner.Modules
             if (!SaveToDisk())
             {
                 _saved.AddRange(previous);
-                UI.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesFailed", "Could not update SavedVehicles.json. All saved vehicles were restored."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "DeleteAllSavedVehiclesFailed", "Could not update SavedVehicles.json. All saved vehicles were restored."));
                 return;
             }
 
             RequestSavedVehicleMenuRefresh();
             _savedMenu.Visible = true;
-            UI.Notify(Localization.Get("Vehicle", "AllSavedVehiclesDeleted", "All saved vehicles have been deleted."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "AllSavedVehiclesDeleted", "All saved vehicles have been deleted."));
         }
 
         private void SpawnSavedVehicle(SavedVehicleData data)
@@ -540,12 +540,12 @@ namespace AvernesTreiner.Modules
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists())
             {
-                UI.Notify("~r~Player not found.");
+                ConfigManager.Notify("~r~Player not found.");
                 return;
             }
             if (data == null || data.ModelHash == 0)
             {
-                UI.Notify("~r~Saved vehicle data is invalid.");
+                ConfigManager.Notify("~r~Saved vehicle data is invalid.");
                 return;
             }
 
@@ -560,7 +560,7 @@ namespace AvernesTreiner.Modules
                     !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, data.ModelHash) ||
                     !model.Request(5000) || !model.IsLoaded)
                 {
-                    UI.Notify("~r~Saved vehicle model is unavailable or invalid.");
+                    ConfigManager.Notify("~r~Saved vehicle model is unavailable or invalid.");
                     return;
                 }
 
@@ -571,7 +571,7 @@ namespace AvernesTreiner.Modules
                 if (vehicle == null || !vehicle.Exists())
                 {
                     vehicle = null;
-                    UI.Notify("~r~Could not create saved vehicle.");
+                    ConfigManager.Notify("~r~Could not create saved vehicle.");
                     return;
                 }
 
@@ -590,7 +590,7 @@ namespace AvernesTreiner.Modules
                 VehicleModule.TrackSpawnedVehicle(vehicle, true);
                 player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
                 VehicleModule.ActivateVehicleRadio(vehicle);
-                UI.Notify("~g~Saved vehicle loaded: ~w~" + data.Name);
+                ConfigManager.Notify("~g~Saved vehicle loaded: ~w~" + data.Name);
             }
             catch (Exception ex)
             {
@@ -606,7 +606,7 @@ namespace AvernesTreiner.Modules
                     }
                 }
                 catch { }
-                UI.Notify("~r~Could not load saved vehicle: " + ex.Message);
+                ConfigManager.Notify("~r~Could not load saved vehicle: " + ex.Message);
             }
             finally
             {

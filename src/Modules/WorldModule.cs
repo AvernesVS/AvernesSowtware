@@ -55,7 +55,7 @@ namespace AvernesTreiner.Modules
             resetFilterItem.Activated += (sender, selected) =>
             {
                 Function.Call(Hash.CLEAR_TIMECYCLE_MODIFIER);
-                UI.Notify("~g~Normal visuals restored.");
+                ConfigManager.Notify("~g~Normal visuals restored.");
             };
             filterMenu.AddItem(resetFilterItem);
 
@@ -84,7 +84,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 Function.Call(Hash.CLEAR_AREA_OF_PEDS, player.Position.X, player.Position.Y, player.Position.Z, 150.0f, 1);
                 Function.Call(Hash.CLEAR_AREA_OF_VEHICLES, player.Position.X, player.Position.Y, player.Position.Z, 150.0f, false, false, false, false, false);
-                UI.Notify("~g~Nearby area cleared!");
+                ConfigManager.Notify("~g~Nearby area cleared!");
             };
             worldMenu.AddItem(clearItem);
 
@@ -111,7 +111,7 @@ namespace AvernesTreiner.Modules
             {
                 Game.TimeScale = scale;
                 Function.Call(Hash.SET_TIME_SCALE, scale);
-                UI.Notify("~b~Slow Motion: ~w~" + label);
+                ConfigManager.Notify("~b~Slow Motion: ~w~" + label);
             };
             menu.AddItem(item);
         }
@@ -122,7 +122,7 @@ namespace AvernesTreiner.Modules
             item.Activated += (sender, selected) =>
             {
                 Function.Call(Hash.SET_TIMECYCLE_MODIFIER, modifierName);
-                UI.Notify("~b~Filter applied: ~w~" + label);
+                ConfigManager.Notify("~b~Filter applied: ~w~" + label);
             };
             menu.AddItem(item);
         }
@@ -133,7 +133,7 @@ namespace AvernesTreiner.Modules
             item.Activated += (sender, selected) =>
             {
                 World.Weather = weather;
-                UI.Notify("~b~Weather changed to: ~w~" + label);
+                ConfigManager.Notify("~b~Weather changed to: ~w~" + label);
             };
             menu.AddItem(item);
         }
@@ -144,7 +144,7 @@ namespace AvernesTreiner.Modules
             item.Activated += (sender, selected) =>
             {
                 World.CurrentDayTime = new TimeSpan(hours, minutes, 0);
-                UI.Notify("~b~Time set to: ~w~" + label);
+                ConfigManager.Notify("~b~Time set to: ~w~" + label);
             };
             menu.AddItem(item);
         }

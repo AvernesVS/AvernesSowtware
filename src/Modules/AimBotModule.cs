@@ -89,7 +89,7 @@ namespace AvernesTreiner.Modules
                     if (_aimBotItem != null) _aimBotItem.Checked = false;
                     ConfigManager.SetBool("Combat", "AimBotEnabled", false);
                     DiagnosticsManager.LogWarning("AimBot", "Aim Bot was automatically disabled after five errors within ten seconds.");
-                    UI.Notify(Localization.Get("Diagnostics", "AimBotAutoDisabled",
+                    ConfigManager.Notify(Localization.Get("Diagnostics", "AimBotAutoDisabled",
                         "~r~Aim Bot disabled after repeated errors. Check the diagnostics report."));
                 }
             }

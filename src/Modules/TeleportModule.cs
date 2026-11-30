@@ -61,11 +61,11 @@ namespace AvernesTreiner.Modules
                         _waypointX, _waypointY, 500.0f,
                         0.0f, 0.0f, 0.0f, 300.0f, 0);
                     RequestWaypointCollision();
-                    UI.Notify("~b~Loading waypoint area and finding ground...");
+                    ConfigManager.Notify("~b~Loading waypoint area and finding ground...");
                 }
                 else
                 {
-                    UI.Notify("~r~Set a waypoint on the map first!");
+                    ConfigManager.Notify("~r~Set a waypoint on the map first!");
                 }
             };
             teleMenu.AddItem(wpItem);
@@ -98,7 +98,7 @@ namespace AvernesTreiner.Modules
             item.Activated += (sender, selected) =>
             {
                 Teleport(coords);
-                UI.Notify("~b~Teleported: " + label);
+                ConfigManager.Notify("~b~Teleported: " + label);
             };
             menu.AddItem(item);
         }
@@ -200,7 +200,7 @@ namespace AvernesTreiner.Modules
             if (elapsed > 20000 || _waypointAttempts > 1200)
             {
                 CancelWaypointTeleport();
-                UI.Notify("~r~Could not resolve a safe surface at this waypoint. No teleport was made.");
+                ConfigManager.Notify("~r~Could not resolve a safe surface at this waypoint. No teleport was made.");
             }
         }
 
@@ -223,12 +223,12 @@ namespace AvernesTreiner.Modules
             {
                 TeleportEntity(_waypointTargetHandle, destination, settleLandVehicle);
                 StopWaypointStreaming();
-                UI.Notify(message);
+                ConfigManager.Notify(message);
             }
             else
             {
                 StopWaypointStreaming();
-                UI.Notify("~r~Teleport cancelled: the original player/vehicle no longer exists.");
+                ConfigManager.Notify("~r~Teleport cancelled: the original player/vehicle no longer exists.");
             }
             _waypointTargetHandle = 0;
         }

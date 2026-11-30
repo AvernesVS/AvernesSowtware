@@ -33,7 +33,7 @@ namespace AvernesTreiner.Modules
                     p.Task.ClearAllImmediately();
                     p.Task.ClearAll();
                     Function.Call(Hash.CLEAR_PED_TASKS_IMMEDIATELY, p.Handle);
-                    UI.Notify("~y~Animation cancelled.");
+                    ConfigManager.Notify("~y~Animation cancelled.");
                 }
             };
             animMenu.AddItem(stopItem);
@@ -62,7 +62,7 @@ namespace AvernesTreiner.Modules
                 {
                     p.Task.ClearAllImmediately();
                     Function.Call(Hash.TASK_START_SCENARIO_IN_PLACE, p.Handle, scenarioName, 0, true);
-                    UI.Notify("~g~" + Localization.Get("Animations", "ScenarioStarted", "Scenario started:") + " ~w~" + label);
+                    ConfigManager.Notify("~g~" + Localization.Get("Animations", "ScenarioStarted", "Scenario started:") + " ~w~" + label);
                 }
             };
             menu.AddItem(item);

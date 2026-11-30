@@ -65,11 +65,11 @@ namespace AvernesTreiner
 
                 Interval = 0;
 
-                UI.Notify("~b~AvernesTreiner v0.9.26 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
+                ConfigManager.Notify("~b~AvernesTreiner v0.9.27 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
             }
             catch (Exception ex)
             {
-                UI.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
+                ConfigManager.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
             }
         }
 
@@ -81,7 +81,7 @@ namespace AvernesTreiner
             _menuPool.ControlDisablingEnabled = false;
 
             string title = Localization.Get("General", "MenuTitle", "AvernesTreiner");
-            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.26");
+            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.27");
             _mainMenu = new UIMenu(title, subtitle);
             _menuPool.Add(_mainMenu);
 
