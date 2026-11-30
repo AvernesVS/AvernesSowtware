@@ -785,6 +785,7 @@ namespace AvernesTreiner.Modules
             _trackedSpawnedVehicleModelHashes[handle] = vehicle.Model.Hash;
             if (protectFromCleanup) _protectedSavedVehicles.Add(handle);
             else _protectedSavedVehicles.Remove(handle);
+            _missionSpawnedVehicles.Remove(handle);
             if (Function.Call<bool>(Hash.GET_MISSION_FLAG))
                 _missionSpawnedVehicles.Add(handle);
             _abandonedSince.Remove(handle);
