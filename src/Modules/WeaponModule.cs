@@ -255,7 +255,7 @@ namespace AvernesTreiner.Modules
                     }
                 }
                 DiagnosticsManager.LogInfo("Weapons", "Give All Weapons completed: " + grantedWeapons + " weapons, " + attachedComponents + " verified attachments, " + extendedMagazines + " verified extended magazines.");
-                UI.Notify("~g~Weapons: " + grantedWeapons + " | Attachments: " + attachedComponents + " | Extended mags: " + extendedMagazines);
+                ConfigManager.Notify("~g~Weapons: " + grantedWeapons + " | Attachments: " + attachedComponents + " | Extended mags: " + extendedMagazines);
             };
             weapMenu.AddItem(giveAll);
 
@@ -264,7 +264,7 @@ namespace AvernesTreiner.Modules
             removeAll.Activated += (sender, selected) =>
             {
                 Game.Player.Character.Weapons.RemoveAll();
-                UI.Notify("~y~All weapons removed.");
+                ConfigManager.Notify("~y~All weapons removed.");
             };
             weapMenu.AddItem(removeAll);
 
@@ -739,7 +739,7 @@ namespace AvernesTreiner.Modules
                 else if (!_inventorySaveErrorNotified)
                 {
                     _inventorySaveErrorNotified = true;
-                    UI.Notify("~r~Weapon inventory could not be saved. Check Documents\\AvernesTreiner.");
+                    ConfigManager.Notify("~r~Weapon inventory could not be saved. Check Documents\\AvernesTreiner.");
                 }
             }
         }
