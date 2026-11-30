@@ -432,7 +432,8 @@ namespace AvernesTreiner.Modules
                 if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
                 if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
-                if (!_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
+                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
+                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
             }
 
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
@@ -442,14 +443,6 @@ namespace AvernesTreiner.Modules
         public void OnTick()
         {
             Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
-
-            // These natives are explicitly frame-scoped and must run every frame.
-            if (_superJump) Game.Player.SetSuperJumpThisFrame();
-            if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
-
-            // Never Wanted is enforced every frame to prevent transient stars and
-            // the wanted-level flash between slower maintenance checks.
             if (_neverWanted)
             {
                 Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
@@ -459,6 +452,11 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
+            if (player == null || !player.Exists()) return;
+
+            // These natives are explicitly frame-scoped and must run every frame.
+            if (_superJump) Game.Player.SetSuperJumpThisFrame();
+            if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
 
             // Persistent states and maintenance do not need per-frame native calls.
             int now = Game.GameTime;
