@@ -21,15 +21,310 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $packages = Join-Path $env:RUNNER_TEMP 'avernes-packages'
           New-Item -ItemType Directory -Path $packages -Force | Out-Null
-          nuget install ScriptHookVDotNet2 -Version 2.10.13 -OutputDirectory $packages -NonInteractive
+          nuget install ScriptHookVDotNet2 -Version 2.10.13 -Source https://api.nuget.org/v3/index.json -OutputDirectory $packages -NonInteractive
           if ($LASTEXITCODE -ne 0) { throw 'ScriptHookVDotNet2 restore failed.' }
-          nuget install NativeUI -Version 1.9.0 -DependencyVersion Ignore -OutputDirectory $packages -NonInteractive
+          nuget install NativeUI -Version 1.9.0 -DependencyVersion Ignore -Source https://api.nuget.org/v3/index.json -OutputDirectory $packages -NonInteractive
           if ($LASTEXITCODE -ne 0) { throw 'NativeUI restore failed.' }
           $shvdn = Get-ChildItem $packages -Filter ScriptHookVDotNet2.dll -Recurse -File | Select-Object -First 1
           $native = Get-ChildItem $packages -Filter NativeUI.dll -Recurse -File | Select-Object -First 1
           if (-not $shvdn -or -not $native) { throw 'Dependency DLLs were not found.' }
-          Write-Host "SHVDN2_DLL SHA256: $((Get-FileHash $shvdn.FullName -Algorithm SHA256).Hash)"
-          Write-Host "NativeUI.dll SHA256: $((Get-FileHash $native.FullName -Algorithm SHA256).Hash)"
+          $hashFile = Join-Path $PWD 'dependencies.sha256'
+          if (-not (Test-Path $hashFile)) { throw 'Pinned dependency hash manifest is missing.' }
+          $hashes = @{}
+          Get-Content $hashFile | ForEach-Object {
+            if ($_ -match '^([^#][^=]+)=([A-Fa-f0-9]{64})
+          "NATIVEUI_DLL=$($native.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compile against .NET Framework 4.8
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $PWD
+          $src = Join-Path $root 'src'
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $ref = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
+          if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
+          if (-not (Test-Path (Join-Path $ref 'mscorlib.dll'))) { throw ".NET Framework 4.8 reference assemblies not found." }
+          $build = Join-Path $root 'build'
+          New-Item -ItemType Directory -Path $build -Force | Out-Null
+          $dll = Join-Path $build 'AvernesTreiner.dll'
+          $sources = @(Get-ChildItem $src -Filter '*.cs' -Recurse -File | ForEach-Object { $_.FullName })
+          if ($sources.Count -ne 18) { throw "Expected 18 retained C# source files, found $($sources.Count)." }
+          $removedFeatureHits = Select-String -Path $sources -Pattern 'NoClip|No-Clip|SET_ENTITY_VELOCITY|SET_ENTITY_GRAVITY|SET_ENTITY_HAS_GRAVITY'
+          if ($removedFeatureHits) { throw 'NoClip/Power-Vision code or related entity velocity/gravity calls remain.' }
+          $references = @(
+            "/reference:$(Join-Path $ref 'mscorlib.dll')",
+            "/reference:$env:SHVDN2_DLL", "/reference:$env:NATIVEUI_DLL",
+            "/reference:$(Join-Path $ref 'System.dll')",
+            "/reference:$(Join-Path $ref 'System.Core.dll')",
+            "/reference:$(Join-Path $ref 'System.Drawing.dll')",
+            "/reference:$(Join-Path $ref 'System.Windows.Forms.dll')",
+            "/reference:$(Join-Path $ref 'System.Web.Extensions.dll')",
+            "/reference:$(Join-Path $ref 'System.IO.Compression.dll')",
+            "/reference:$(Join-Path $ref 'System.IO.Compression.FileSystem.dll')",
+            "/reference:$(Join-Path $ref 'Microsoft.CSharp.dll')"
+          )
+          & $csc /noconfig /nostdlib /target:library /platform:anycpu /optimize+ "/out:$dll" $references $sources
+          if ($LASTEXITCODE -ne 0) { throw "Compilation failed: exit code $LASTEXITCODE." }
+          if (-not (Test-Path $dll) -or (Get-Item $dll).Length -lt 10000) { throw 'Compiled DLL is missing or unexpectedly small.' }
+          Get-FileHash $dll -Algorithm SHA256 | Format-List | Out-String | Write-Host
+      - name: Validate resources and build v0.9.29 installer ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $PWD
+          $stage = Join-Path $env:RUNNER_TEMP 'AvernesTreiner-install'
+          $payload = Join-Path $stage 'files'
+          $runtime = Join-Path $payload 'scripts\AvernesTreiner'
+          $scripts = Join-Path $payload 'scripts'
+          $zip = Join-Path $PWD 'AvernesTreiner-0.9.29-GTA5-Legacy.zip'
+          New-Item -ItemType Directory -Path $runtime -Force | Out-Null
+          New-Item -ItemType Directory -Path $scripts -Force | Out-Null
+          Copy-Item -Path (Join-Path $root 'resources\*') -Destination $runtime -Recurse
+          foreach ($userFile in @('Config.ini','SavedVehicles.json','WeaponInventory.json','addons.json')) {
+            $userPath = Join-Path $runtime $userFile
+            if (Test-Path $userPath) { Remove-Item $userPath -Force }
+          }
+          Copy-Item (Join-Path $root 'build\AvernesTreiner.dll') -Destination $scripts
+          Copy-Item (Join-Path $root 'installer\INSTALL.bat') -Destination $stage
+          Copy-Item (Join-Path $root 'installer\UNINSTALL.bat') -Destination $stage
+          Copy-Item (Join-Path $root 'installer\README.txt') -Destination $stage
+          $required = @('INSTALL.bat','UNINSTALL.bat','README.txt','files\scripts\AvernesTreiner.dll','files\scripts\AvernesTreiner\Languages\en-US.ini','files\scripts\AvernesTreiner\Languages\ru-RU.ini')
+          foreach ($f in $required) { if (-not (Test-Path (Join-Path $stage $f))) { throw "Missing installer file: $f" } }
+          $english = Get-Content (Join-Path $runtime 'Languages\en-US.ini') -Raw
+          $russian = Get-Content (Join-Path $runtime 'Languages\ru-RU.ini') -Raw
+          if ($english -notmatch 'MenuSubtitle=v0.9.29' -or $russian -notmatch 'MenuSubtitle=v0.9.29') { throw 'Both language files must identify v0.9.29.' }
+          if ($english -notmatch 'VersionLabel=Version: v0.9.29' -or $russian -notmatch 'VersionLabel=Версия: v0.9.29') { throw 'Both language files must show the correct v0.9.29 version label.' }
+          $englishKeys = [regex]::Matches($english, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
+          $russianKeys = [regex]::Matches($russian, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
+          $missingRussian = @($englishKeys | Where-Object { $_ -notin $russianKeys })
+          if ($missingRussian.Count -gt 0) { throw ('Russian localization is missing keys: ' + ($missingRussian -join ', ')) }
+          $missingEnglish = @($russianKeys | Where-Object { $_ -notin $englishKeys })
+          if ($missingEnglish.Count -gt 0) { throw ('English localization is missing keys: ' + ($missingEnglish -join ', ')) }
+          foreach ($userFile in @('Config.ini','SavedVehicles.json','WeaponInventory.json','addons.json')) {
+            if (Test-Path (Join-Path $runtime $userFile)) { throw "User data must not be shipped: $userFile" }
+          }
+          $installerSource = Get-Content (Join-Path $root 'installer\INSTALL.bat') -Raw
+          if ($installerSource -notmatch 'AvernesTrainer_Backup' -or $installerSource -notmatch 'AvernesTreiner_Backup' -or $installerSource -notmatch 'USERDATA' -or $installerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $installerSource -notmatch 'WeaponInventory.json' -or $installerSource -notmatch 'AvernesBags' -or $installerSource -notmatch 'ScriptHookV.dll' -or $installerSource -notmatch 'ScriptHookVDotNet2.dll' -or $installerSource -notmatch 'NativeUI.dll' -or $installerSource -notmatch '528040' -or $installerSource -notmatch 'admin_required') { throw 'Installer dependency, elevation, legacy migration or Documents backup checks are missing.' }
+          $uninstallerSource = Get-Content (Join-Path $root 'installer\UNINSTALL.bat') -Raw
+          if ($uninstallerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $uninstallerSource -notmatch 'DocumentsData' -or $uninstallerSource -notmatch 'WeaponInventory.json' -or $uninstallerSource -notmatch 'LegacyGameData' -or $uninstallerSource -notmatch 'admin_required') { throw 'Uninstaller must back up Documents user data and legacy game-local data before removing files.' }
+          if ($installerSource -notmatch 'AvernesTreiner 0.9.29' -or $uninstallerSource -notmatch 'AvernesTreiner 0.9.29') { throw 'Installer and uninstaller version labels must match v0.9.29.' }
+          $buildScript = Get-Content (Join-Path $root 'src\build.bat') -Raw
+          if ($buildScript -notmatch 'v0.9.29') { throw 'Local build script version is not synchronized to v0.9.29.' }
+          $readmeSource = Get-Content (Join-Path $root 'README.md') -Raw
+          if ($readmeSource -notmatch '# AvernesTreiner v0.9.29' -or $readmeSource -notmatch 'QA-0.9.29.md') { throw 'README release metadata or regression checklist is missing.' }
+          # Audit guard: the localization parser must preserve intentional suffix spaces.
+          $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
+          if ($configSource -notmatch 'rawLine\.TrimStart' -or $configSource -notmatch 'Substring\(separator \+ 1\)\.TrimStart\(\)') { throw 'Localization parser must preserve intentional trailing spaces in values.' }
+          if ($configSource -notmatch 'Version=v0.9.29' -or $configSource -notmatch 'ResolveUserDataDirectory' -or $configSource -notmatch 'UserDataDirectoryPath' -or $configSource -notmatch 'Persist feature toggles immediately' -or $configSource -notmatch '\.bak' -or $configSource -notmatch 'File.Copy\(backupPath, _configPath, true\)') { throw 'Persistent settings, immediate saves or missing-config backup recovery are missing.' }
+          $core = Get-Content (Join-Path $root 'src\Core\AvernesTreiner.cs') -Raw
+          if ($core -notmatch 'ControlDisablingEnabled = false' -or $core -notmatch 'Keys\.Escape' -or $core -notmatch 'CloseAllMenus') { throw 'Menu control/Escape behavior is missing.' }
+          if ($core -notmatch 'MouseControlsEnabled = false' -or $core -match 'UseCursor = false|_SHOW_CURSOR_THIS_FRAME') { throw 'NativeUI cursor must remain disabled.' }
+          if ($core -notmatch 'MenuMouseWheelControls' -or $core -notmatch 'IS_CONTROL_PRESSED' -or $core -notmatch 'DisableMenuNavigationControls\(!weaponWheelActive\)') { throw 'Weapon-wheel mouse input must not be captured by trainer menu navigation.' }
+          if ($core -notmatch 'if \(!weaponWheelActive\) _menuPool.ProcessControl\(\)') { throw 'Trainer menu must suspend input processing while GTA weapon wheel is active.' }
+          $savedVehicleSource = Get-Content (Join-Path $root 'src\Modules\SavedVehiclesModule.cs') -Raw
+          foreach ($requiredToken in @('IS_MODEL_A_VEHICLE','GET_NUM_VEHICLE_MODS','GET_VEHICLE_LIVERY_COUNT','SavedVehicles.Spawn','DiagnosticsManager.Flush()')) { if ($savedVehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Saved vehicle safety/diagnostics check missing: $requiredToken" } }
+          if ($savedVehicleSource -notmatch 'vehicle\.PlaceOnGround\(\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization started' -or $savedVehicleSource -notmatch 'ApplyCustomization\(vehicle, data\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization completed') { throw 'Saved vehicle placement/customization sequence is missing.' }
+          foreach ($savedToken in @('public long Id','item.Id <= 0','left.Id.CompareTo(right.Id)','SavedVehicleRenameAction','RenameSavedVehicle')) { if ($savedVehicleSource -notmatch [regex]::Escape($savedToken)) { throw "Stable saved-vehicle identity or rename check missing: $savedToken" } }
+          if ($savedVehicleSource -notmatch 'shouldMoveBefore') { throw 'Legacy saved-vehicle migration must preserve stable chronological ordering.' }
+          $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
+          foreach ($spawnToken in @('quickSpawnItem','_categorySelectionByName','OnMenuOpen','IS_MODEL_A_VEHICLE','VehicleSpawner','model.Request(5000)','DELETE_VEHICLE')) { if ($vehicleSource -notmatch [regex]::Escape($spawnToken)) { throw "Vehicle menu memory or guarded spawn check missing: $spawnToken" } }
+          if ($vehicleSource -notmatch '_quickSpawnItem\.Enabled = !string\.IsNullOrWhiteSpace\(_lastSpawnedVehicleModel\)') { throw 'Quick spawn availability must survive a trainer menu rebuild.' }
+          $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
+          if ($vehicleSource -match 'AddonManager\.Load|SpawnAddonMenu|NoVehicles|AddonModel' -or $settingsSource -match 'ReloadAddons|AddonManager\.Load') { throw 'Removed My Add-On Vehicles UI or reload action remains.' }
+          $categoriesIndex = $vehicleSource.IndexOf('var origCatsMenu')
+          $modelInputIndex = $vehicleSource.IndexOf('var modelInputItem')
+          if ($categoriesIndex -lt 0 -or $modelInputIndex -le $categoriesIndex) { throw 'Manual vehicle-model input must appear after the standard GTA V categories.' }
+          foreach ($requiredToken in @('RestoreDriftMode','IAvernesAbortableModule','public void OnAborted()','Vehicle.Abort.RampCleanup','_spawnedRamps.Clear()','_vehicleDeletionQueue.Clear()','SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE','SET_ENTITY_PROOFS','SET_VEHICLE_TYRES_CAN_BURST','SET_VEHICLE_DEFORMATION_FIXED','SET_VEHICLE_STRONG','SET_VEHICLE_FIXED','SET_VEHICLE_ENGINE_HEALTH','SET_VEHICLE_BODY_HEALTH','Auto Repair on Entry','Keys.NumPad0','GET_MISSION_FLAG','DELETE_VEHICLE')) {
+            if ($vehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Vehicle behavior check missing: $requiredToken" }
+          }
+          if ($vehicleSource -match 'SET_DONT_PROCESS_VEHICLE_GLASS|0x1087BC8EC540DAEB|IsPersistent\s*=\s*false\s*;\s*vehicle\.Delete') { throw 'Unsafe or obsolete vehicle protection/cleanup code found.' }
+          if ($vehicleSource -notmatch '0x4E20D2A627011E8E' -or $vehicleSource -notmatch 'enabled \? 0\.0f : 1\.0f') { throw 'Vehicle God Mode damage-scale protection is missing.' }
+          if ($vehicleSource -match 'DriveOnWater|_driveOnWater|waterProbeResult|0x8974647ED222EA5F') { throw 'Drive on Water was removed and must not return to the vehicle module.' }
+          foreach ($cleanupToken in @('_vehicleDeletionQueue','ProcessNextVehicleDeletion','QueueVehicleDeletion','_protectedSavedVehicles','DOES_ENTITY_EXIST','GET_PED_IN_VEHICLE_SEAT','CleanupExplodedSpawnedVehicles','IS_ENTITY_DEAD','GET_VEHICLE_ENGINE_HEALTH','_trackedSpawnedVehicleModelHashes','_trackedVehicleGenerations','PendingVehicleDeletion','request.Generation','IsTrackedVehicleInstanceValid','GET_ENTITY_MODEL','GET_ENTITY_TYPE')) { if ($vehicleSource -notmatch [regex]::Escape($cleanupToken)) { throw "Spawned vehicle cleanup verification missing: $cleanupToken" } }
+          foreach ($radioToken in @('ActivateVehicleRadio','MaintainSpawnedVehicleRadio','SET_VEHICLE_RADIO_ENABLED','SET_VEH_RADIO_STATION','SET_VEHICLE_RADIO_LOUD','GET_PLAYER_RADIO_STATION_NAME')) { if ($vehicleSource -notmatch [regex]::Escape($radioToken)) { throw "Spawned vehicle radio initialization missing: $radioToken" } }
+          if ($vehicleSource -notmatch 'TryFindVehicleSpawnPosition' -or $vehicleSource -notmatch 'World.GetNearbyVehicles\(candidate, 10\.0f\)' -or $vehicleSource -notmatch 'forwardOffsets') { throw 'Vehicle spawn spacing and nearby-vehicle collision checks are missing.' }
+          if ($vehicleSource -notmatch 'ApplyMaximumVehicleTuning' -or $vehicleSource -notmatch 'if \(\(int\)mod == 14\) continue;' -or $vehicleSource -notmatch 'KnownDriftVehicleModels' -or $vehicleSource -notmatch 'GET_VEHICLE_CLASS') { throw 'Maximum tuning must classify vehicle wheels and must never alter the horn slot.' }
+          if ($vehicleSource -notmatch '0x59BF8C3D52C92F66' -or $vehicleSource -notmatch '_lastRadioControlVehicleHandle') { throw 'Vehicle part protection or radio control re-arming is missing.' }
+          if ($vehicleSource -notmatch 'RepairVehicleWindows' -or $vehicleSource -notmatch '0x772282EBEB95E682') { throw 'Vehicle God Mode must restore broken glass on its throttled maintenance cadence.' }
+          $aimBotSource = Get-Content (Join-Path $root 'src\Modules\AimBotModule.cs') -Raw
+          if ($aimBotSource -notmatch 'relationship >= 4 && relationship <= 5') { throw 'Aim Bot must reject invalid relationship sentinel values.' }
+          $worldSource = Get-Content (Join-Path $root 'src\Modules\WorldModule.cs') -Raw
+          if ($worldSource -notmatch 'blackNwhite' -or $worldSource -notmatch 'CAMERA_BW' -or $worldSource -notmatch 'Cinematic Film Look') { throw 'Visual filter names must match their displayed effects.' }
+          $customizationSource = Get-Content (Join-Path $root 'src\Modules\VehicleCustomizationModule.cs') -Raw
+          if ($customizationSource -notmatch 'VehicleColor.MetallicPurple' -or $customizationSource -notmatch 'PlateBlueWhite3' -or $customizationSource -notmatch 'RefreshIndex\(\)' -or $customizationSource -notmatch 'TryGetPlayerVehicle') { throw 'Vehicle customization palette, plate indices or menu synchronization checks failed.' }
+          $skinSource = Get-Content (Join-Path $root 'src\Modules\SkinChangerModule.cs') -Raw
+          if ($skinSource -match 'SET_PLAYER_MODEL|ChangeSkin\(' -or $skinSource -notmatch 'Story Mode-safe appearance mode' -or $skinSource -notmatch 'safeModeItem.Enabled = false') { throw 'Unsafe whole-ped model replacement must remain disabled until an appearance-only implementation exists.' }
+          $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
+          if ($configSource -notmatch 'public static void Notify\(string message\)' -or $configSource -notmatch 'GetBool\("General", "ActionNotifications", true\)' -or $configSource -notmatch 'ActionNotifications=true') { throw 'Configurable action notification routing is missing.' }
+          if ($settingsSource -notmatch 'ActionNotifications' -or $settingsSource -notmatch 'ConfigManager.SetBool\("General", "ActionNotifications", state\)') { throw 'Action notification toggle is missing from Settings.' }
+          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('ActionNotifications','ActionNotificationsDesc','SafeModeTitle','SafeModeDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing v0.9.29 localization key: $key" } } }
+          if ($core -notmatch 'DisableMenuNavigationControls' -or $core -notmatch 'DisableFrontendPauseControl' -or $core -notmatch 'FrontendPause' -or $core -notmatch 'inputGroup <= 2' -or $core -notmatch 'DISABLE_CONTROL_ACTION' -or $core -notmatch 'EnableGameplayControls' -or $core -notmatch 'ENABLE_ALL_CONTROL_ACTIONS') { throw 'Escape pause/map suppression or menu navigation controls regression checks failed.' }
+          $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
+          if ($settingsSource -notmatch 'languageItem' -or $settingsSource -notmatch 'ConfigManager.Save' -or $settingsSource -notmatch 'Localization.LoadLanguage' -or $settingsSource -notmatch '_requestMenuRebuild' -or $settingsSource -match 'languageItem.Index\s*=|unitItem.Index\s*=') { throw 'Live language switching or safe settings reload behavior is missing.' }
+          $teleportSource = Get-Content (Join-Path $root 'src\Modules\TeleportModule.cs') -Raw
+          if ($teleportSource -notmatch 'SafeCoordProbeHeights' -or $teleportSource -notmatch 'result, true, false' -or $teleportSource -notmatch 'TryGetGroundHeight' -or $teleportSource -notmatch 'GET_GROUND_Z_FOR_3D_COORD' -or $teleportSource -notmatch 'REQUEST_COLLISION_AT_COORD' -or $teleportSource -notmatch 'NEW_LOAD_SCENE_START' -or $teleportSource -notmatch 'GetSafeCoordForPed' -or $teleportSource -notmatch 'SET_ENTITY_COORDS_NO_OFFSET' -or $teleportSource -notmatch 'streamingReady' -or $teleportSource -notmatch '_waypointTargetHandle' -or $teleportSource -notmatch 'ApplyTeleportEntity' -or $teleportSource -notmatch 'BeginDirectTeleport' -or $teleportSource -notmatch 'ProcessDirectTeleport' -or $teleportSource -notmatch '_directTeleportPending' -or $teleportSource -notmatch 'GET_VEHICLE_CLASS' -or $teleportSource -notmatch 'SET_VEHICLE_ON_GROUND_PROPERLY') { throw 'Direct/waypoint collision streaming or land-vehicle placement checks failed.' }
+          $playerSource = Get-Content (Join-Path $root 'src\Modules\PlayerModule.cs') -Raw
+          if ($playerSource -notmatch 'SET_MAX_WANTED_LEVEL' -or $playerSource -notmatch 'CLEAR_PLAYER_WANTED_LEVEL' -or $playerSource -notmatch 'EnableNeverWanted' -or $playerSource -match '_copsIgnore|CopsIgnore') { throw 'Never Wanted regression checks failed or the redundant Cops Ignore feature remains.' }
+          if ($playerSource -notmatch '_infiniteSpecialAbility' -or $playerSource -notmatch 'SPECIAL_ABILITY_FILL_METER' -or $playerSource -notmatch 'IS_SPECIAL_ABILITY_ACTIVE' -or $playerSource -notmatch 'IS_SPECIAL_ABILITY_METER_FULL' -or $playerSource -match 'SPECIAL_ABILITY_CHARGE_NORMALIZED|IS_PLAYER_FREE_AIMING|SET_PLAYER_SIMULATE_AIMING' -or $playerSource -notmatch 'SPECIAL_ABILITY_UNLOCK' -or $playerSource -notmatch 'InfiniteSpecialAbility') { throw 'Special ability refill must use meter fill/unlock only, without aiming simulation.' }
+          foreach ($skill in @('SPECIAL_ABILITY','STAMINA','SHOOTING_ABILITY','STRENGTH','STEALTH_ABILITY','FLYING_ABILITY','WHEELIE_ABILITY','LUNG_CAPACITY')) { if ($playerSource -notmatch ('"' + [regex]::Escape($skill) + '"')) { throw "Max-stat skill missing: $skill" } }
+          if ($playerSource -notmatch 'SP0_' -or $playerSource -notmatch 'SP1_' -or $playerSource -notmatch 'SP2_' -or $playerSource -notmatch 'CharacterStatPrefixes' -or $playerSource -notmatch 'STAT_SET_INT' -or $playerSource -notmatch 'STAT_GET_INT' -or $playerSource -notmatch 'OutputArgument' -or $playerSource -notmatch 'Hash.GET_HASH_KEY' -or $playerSource -notmatch 'GetCachedStatHash' -or $playerSource -notmatch 'StatHashCache' -or $playerSource -notmatch 'MaxAllStatsEnabled' -or $playerSource -notmatch '_lastAllStatsRefreshTime' -or $playerSource -notmatch '>= 1000') { throw 'Cached skill-stat writes, one-time readback verification or periodic protagonist refresh is missing.' }
+          if ($playerSource -match 'stats_controller|TERMINATE_ALL_SCRIPTS_WITH_THIS_NAME|STAT_SET_BOOL|SPECIAL_ABILITY_UNLOCKED') { throw 'Max stats must not terminate Rockstar scripts or write speculative completion/unlock flags.' }
+          foreach ($playerToken in @('ApplyGodModeProtection','0xFAEE099C6F890BB8','_lastMaxStatsAbilityRefillTime','SPECIAL_ABILITY_FILL_METER','EnsureCharacterModelHashes','verifiedByCharacter','_lastWantedMaintenanceTime','_lastGodModePedHandle','_lastInvisiblePedHandle','_lastOxygenPedHandle','_lastUnlockedSpecialAbilityModelHash','player.IsDead','Game.IsScreenFadedOut','Game.IsScreenFadingIn','Game.IsScreenFadingOut','Hash.IS_CUTSCENE_ACTIVE','Hash.IS_PLAYER_SWITCH_IN_PROGRESS','WantedBlockedByNeverWanted','playerMenu.OnMenuOpen','wantedItem.Index','0x3AC1F7B898F30C05','0x6585D955A68452A5','0x9C720776DAA43E7E','DrownsInWater','DrownsInSinkingVehicle','50.0f','CultureInfo.GetCultureInfo','MaximumMoneyApplied','MaxStatsSummary','MaxStatsFailed','maxStatsItem.Checked')) { if ($playerSource -notmatch [regex]::Escape($playerToken)) { throw "Player protection or Max Stats verification guard missing: $playerToken" } }
+          if ($playerSource -match 'SET_POLICE_IGNORE_PLAYER') { throw "Player initialization must not reset the game external police-ignore state." }
+          if ($playerSource -match 'SET_PED_MAX_TIME_UNDERWATER[^\r\n]*9999') { throw 'Unlimited oxygen must not rely on an out-of-range underwater duration; use drowning protection and the native 50-second cap.' }
+          if ($playerSource -match 'for \(int attempt = 0; attempt < 1; attempt\+\+\)') { throw 'Max Stats readback must not contain a dead one-iteration loop.' }
+          if ($playerSource -match 'if \(IsGodModeActive\) ApplyGodModeProtection\(player, true\)' -or $playerSource -match 'if \(_fastSwim\) Function.Call' -or $playerSource -match 'if \(_unlimitedOxygen\) Function.Call' -or $playerSource -match 'if \(_mobileRadio\) Function.Call') { throw 'Persistent player effects must not be reissued on every maintenance tick.' }
+          foreach ($playerToken in @('p != null && p.Exists()', 'character != null && character.Exists()', '_lastMaxStatsAbilityRefillTime = 0;', '_lastMaintenanceTime = 0;', 'OnTickCore', '_lastOnTickErrorLogTime')) {
+            if ($playerSource -notmatch [regex]::Escape($playerToken)) { throw "PlayerModule bug-fix guard missing: $playerToken" }
+          }
+          $bodyguardSource = Get-Content (Join-Path $root 'src\Modules\BodyguardModule.cs') -Raw
+          foreach ($guardToken in @('ApplyBodyguardInvincibility', '0xFAEE099C6F890BB8', '_attackTargetModelHash', '_defenseTargetModelHash', '_lastOnTickErrorLogTime', 'OnTickCore')) {
+            if ($bodyguardSource -notmatch [regex]::Escape($guardToken)) { throw "Bodyguard reliability guard missing: $guardToken" }
+          }
+          if ($bodyguardSource -notmatch 'if \(bg != null && bg.Exists\(\) && !bg.IsDead\)') { throw 'Full Gang Armor must skip dead bodyguards.' }
+          $switchIndex = $bodyguardSource.IndexOf('player.Handle != _lastObservedPlayerHandle')
+          $cleanupIndex = $bodyguardSource.IndexOf('if (now - _lastCleanupTime < 1000) return;')
+          if ($switchIndex -lt 0 -or $cleanupIndex -lt 0 -or $switchIndex -gt $cleanupIndex) { throw 'Protagonist changes must be handled before the bodyguard cleanup gate.' }
+          if ($bodyguardSource -notmatch '_cachedVehicleHandle != vehicle.Handle \|\| _cachedVehicleModelHash != modelHash') { throw 'Vehicle seat cache must validate both handle and model hash.' }
+                    $godModeApplyIndex = $playerSource.IndexOf('if (IsGodModeActive && _lastGodModePedHandle')
+          $maintenanceGateIndex = $playerSource.IndexOf('if (now - _lastMaintenanceTime < 250)')
+          if ($godModeApplyIndex -lt 0 -or $maintenanceGateIndex -lt 0 -or $godModeApplyIndex -gt $maintenanceGateIndex) { throw 'Player effects must be applied immediately on ped change before the 250ms maintenance gate.' }
+          $hashInitialization = [regex]::Match($playerSource, '(?s)private static void EnsureCharacterModelHashes\(\)(.*?)(?=private static string GetCharacterStatPrefix)')
+          if ($hashInitialization.Success -and $hashInitialization.Value -match 'SPECIAL_ABILITY_UNLOCK') { throw 'Reading protagonist model hashes must not unlock all special abilities.' }
+          $maxStatsBlock = [regex]::Match($playerSource, '(?s)private void MaxAllCharacterStats\(\)(.*?)(?=private void ApplyGodModeProtection)')
+          if ($maxStatsBlock.Success) {
+            $applyIndex = $maxStatsBlock.Value.IndexOf('ApplyStatsForPrefix')
+            $persistIndex = $maxStatsBlock.Value.IndexOf('_maxStatsEnabled = true;')
+            if ($applyIndex -lt 0 -or $persistIndex -le $applyIndex) { throw 'Max Stats must complete its initial stat-write pass before persisting the enabled setting.' }
+          }
+          if ($playerSource -match 'NoRagdoll|ApplyNoRagdollState|SET_PED_CAN_RAGDOLL') { throw 'No Ragdoll feature code must be completely removed.' }
+          foreach ($languageFile in @($english, $russian)) { if ($languageFile -match '(?m)^NoRagdoll(?:Desc)?=') { throw 'No Ragdoll localization must be completely removed.' } }
+          $customizationSource = Get-Content (Join-Path $root 'src\Modules\VehicleCustomizationModule.cs') -Raw
+          foreach ($customizationToken in @('GET_NUM_VEHICLE_MODS','OnMenuOpen','MenuItems.Clear()','UpgradeLevelSelector','SetMod(mod, modIndex, false)')) { if ($customizationSource -notmatch [regex]::Escape($customizationToken)) { throw "Vehicle tuning dynamic-level guard missing: $customizationToken" } }
+          foreach ($wheelToken in @('0x487EB21CC7295BA1','0xB3ED1BFB4BE636DC','0xB3924ECD70E095DC','(VehicleMod)23','(VehicleMod)24','WheelType','TireStyle','CanTiresBurst')) { if ($customizationSource -notmatch [regex]::Escape($wheelToken)) { throw "Wheel/rim customization guard missing: $wheelToken" } }
+          foreach ($wheelKey in @('WheelType','WheelTypeDesc','WheelRims','RearWheelRims','TireStyle','TireStyleDesc','InstallRimsFirst')) { foreach ($languageFile in @($english, $russian)) { if ($languageFile -notmatch ('(?m)^' + $wheelKey + '=')) { throw "Missing wheel customization localization key: $wheelKey" } } }
+          if ($customizationSource -match 'i <= 25') { throw 'Vehicle tuning must not expose arbitrary fixed upgrade levels.' }
+          $bodyguardSource = Get-Content (Join-Path $root 'src\Modules\BodyguardModule.cs') -Raw
+          foreach ($token in @('IAvernesAbortableModule','public void OnAborted()','playerGroup.MemberCount >= 7','playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 7','TryJoinPlayerGroup','guard.Delete();','guard.MarkAsNoLongerNeeded()','_attackTargetHandle','Hash.TASK_LEAVE_VEHICLE','CompleteSpawnBatch','Expected = count','_pendingBodyguardSpawns.Enqueue','_defenseGuardPositions','_wasGuardInCombat','MonitorDefenseCombatRecovery','ReturnBodyguardToDefensePosition','0x15D3A79D4E44B913')) { if ($bodyguardSource -notmatch [regex]::Escape($token)) { throw "0.9.29 bodyguard safety regression check missing: $token" } }
+          $playerSource = Get-Content (Join-Path $root 'src\Modules\PlayerModule.cs') -Raw
+          foreach ($token in @('IAvernesAbortableModule','public void OnAborted()','Math.Min(int.MaxValue','initialWantedIndex','new UIMenuCheckboxItem','SET_USER_RADIO_CONTROL_ENABLED')) { if ($playerSource -notmatch [regex]::Escape($token)) { throw "0.9.29 player safety regression check missing: $token" } }
+          if ($bodyguardSource -match 'GangWar|StartGangWar|BALLAS_GANG|FAMILIES_GANG') { throw 'Gang War code must be completely removed.' }
+          if ($bodyguardSource -match 'SET_PED_CAN_BE_TARGETTED') { throw 'Bodyguards must remain targetable by hostile NPCs.' }
+          if ($bodyguardSource -notmatch 'playerGroup.MemberCount >= 7' -or $bodyguardSource -notmatch 'playerGroup.MemberCount \+ _pendingBodyguardSpawns.Count >= 7') { throw 'Bodyguard group capacity must reserve all seven follower slots within the eight-ped total.' }
+          $hostileTargetingBlock = [regex]::Match($bodyguardSource, '(?s)private bool IsHostilePed\(.*?(?=private void ReturnBodyguardToDefensePosition)')
+          if ($hostileTargetingBlock.Success -and ($hostileTargetingBlock.Value -match 'candidate\.Handle, guard\.Handle' -or $hostileTargetingBlock.Value -match 'guard\.Handle, candidate\.Handle')) { throw 'A guard fighting a neutral ped must not make that ped a hostile target.' }
+          if ($bodyguardSource -match 'model\.Request\(5000\)') { throw 'Bodyguard model streaming must never block the game thread.' }
+          foreach ($bodyguardToken in @('relationship == 5','BodyguardTeleportIntervalMilliseconds','BodyguardProgressTimeoutMilliseconds','IsBodyguardStuck','_nextRegroupGuardIndex')) { if ($bodyguardSource -notmatch [regex]::Escape($bodyguardToken)) { throw "0.9.29 bodyguard reliability guard missing: $bodyguardToken" } }
+          if ($bodyguardSource -notmatch 'BodyguardTeleportIntervalMilliseconds = 2500' -or $bodyguardSource -notmatch 'distanceSquared >= BodyguardTeleportDistanceSquared && guardStuck') { throw 'Bodyguard regroup teleport must be throttled and limited to stalled guards.' }
+          foreach ($bodyguardToken in @('SpawnSniper','EquipSniperRifles','WeaponHash.SniperRifle','sniper ? 95 : 85','DiagnosticsManager.LogException("Bodyguards.Spawn"','Hash.REQUEST_MODEL','ModelStreamingTimeoutMilliseconds','ProcessPendingBodyguardSpawn','PendingBodyguardSpawn','CancelPendingBodyguardSpawns','queuedCount','Game.IsScreenFadedOut','Game.IsScreenFadingIn','Game.IsScreenFadingOut','Hash.IS_CUTSCENE_ACTIVE','Hash.IS_PLAYER_SWITCH_IN_PROGRESS','ResetVehicleSeatCache','_cachedVehicleModelHash','_cachedVehicleSeatCount','_lastVehicleExitOrderTimes','_lastVehicleEntryTargetHandles','TASK_LEAVE_VEHICLE','occupied.Handle != vehicle.Handle','targetVehicleHandle == vehicle.Handle','model.IsLoaded','MaintainBodyguardFollow','MaintainBodyguardVehicleEntry','0x2AD93716F184EDA4','0x22AC59A870E6A669','_lastVehicleEntryOrderTimes','AssaultNearest','MaintainPositionDefense','FindNearestHostile','IsHostilePed','Task.EnterVehicle','GetBodyguardFormationOffset','0x304AE42E357B8C7E','0xADF692B254977C0C','0xED74007FFB146BC2','guard.Task.ClearAll();','guard.Task.StandStill(-1)','Bodyguard removed from active tracking','sniper ? 400 : 200','TryTeleportBodyguardNearPlayer','BodyguardTeleportDistanceSquared','World.GetSafeCoordForPed','SET_ENTITY_COORDS_NO_OFFSET')) { if ($bodyguardSource -notmatch [regex]::Escape($bodyguardToken)) { throw "Bodyguard squad behavior or automatic regroup teleport check missing: $bodyguardToken" } }
+          $englishBodyguard = @('SpawnSniper','SpawnSniperDesc','EquipSniperRifles','EquipSniperRiflesDesc')
+          foreach ($languageFile in @($english, $russian)) { if ($languageFile -match '(?m)^GangWar(?:Desc)?=') { throw 'Gang War localization must be completely removed.' } }
+          foreach ($languageFile in @($english, $russian)) { foreach ($key in (@($englishBodyguard) + @('AssaultNearest','AssaultNearestDesc','SwatOfficer','MilitarySoldier','SecurityAgent','BallasMember','FamiliesMember','VagosMember','FamiliesSquad','BallasSquad','VagosSquad','SwatSquad','EliteMilitarySquad','EquipAssaultRifles','EquipHeavyMachineGuns','EquipCombatShotguns','EquipSubmachineGuns','EquipRocketLauncher','EquipMinigun','SpawnBodyguardDesc','SpawnSquadDesc','EquipWeaponDesc','CannotHoldPosition','MembersHoldingPosition','SpawnGroupFull','MembersDismissed','SpawnQueued'))) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing bodyguard localization key: $key" } } }
+          if ($english -notmatch '(?m)^SpawnGroupFull=.*maximum 7 bodyguards; 8 peds including you' -or $russian -notmatch '(?m)^SpawnGroupFull=.*максимум 7 телохранителей; всего 8 участников вместе с игроком') { throw 'Bodyguard group-capacity feedback must state seven followers and eight total peds in both languages.' }
+          $aimBotSource = Get-Content (Join-Path $root 'src\Modules\AimBotModule.cs') -Raw
+          foreach ($aimToken in @('0xEBA5AD3A0EAF7121','0x4859F1FC66A6278E','0x17C07FC640E86B4E','0xBC8DBDCA2436F7E8','0xDF729E8D20CF7327','HAS_ENTITY_CLEAR_LOS_TO_ENTITY','0xB4EC2312F4E5B1F1','0x6D0858B8EDFD2B7D','AimControl','AimBotEnabled')) { if ($aimBotSource -notmatch [regex]::Escape($aimToken)) { throw "Aim Bot targeting or camera assistance check missing: $aimToken" } }
+          foreach ($aimToken in @('0xB980061DA992779D','0xF162E133B4E7A675','0x12534C348C6CB68B','World.GetNearbyPeds','player.IsInVehicle()','_lastLoggedTargetHandle','_hasScanned','_errorTimes','_aimBotItem.Checked','pedType == 27','0x9A9112A0FE9A4713','0x29439776AAA00A62','-0.05f','0.18f')) { if ($aimBotSource -notmatch [regex]::Escape($aimToken)) { throw "Aim Bot human/friendly filtering, bounded scanning or recovery check missing: $aimToken" } }
+          if ($aimBotSource -match '0x6F972C1AB75A1ED0|0x9BB01E3834671191|World.GetAllProps|World.GetAllPeds|CurrentPedGroup') { throw 'Aim Bot contains an invalid train/group native or an unbounded world-pool scan.' }
+          if ($aimBotSource -notmatch 'now - _lastScanTime >= ScanInterval' -or $aimBotSource -notmatch 'now - _errorTimes.Peek\(\) > 10000' -or $aimBotSource -notmatch 'IsEnemy\(Ped candidate, Ped player, int playerGroup\)') { throw 'Aim Bot scan throttling, cached group filtering or rolling error window is missing.' }
+          if ($aimBotSource -match '0x32C27A11307B01CC|0x3F428D08BE5AAE31') { throw 'Aim Bot contains an unsupported native or a mismatched bone-coordinate native.' }
+          if ($aimBotSource -match 'RangeTarget|IsRangeTarget|IntersectOptions\.Objects|World\.Raycast|prop_range_target_01|Ammu-Nation') { throw 'Aim Bot must not contain shooting-range or prop-target acquisition.' }
+          if ($aimBotSource -notmatch 'World\.GetNearbyPeds' -or $aimBotSource -notmatch 'player\.IsInVehicle\(\)') { throw 'Aim Bot must scan nearby hostile NPCs and suspend while the player is in a vehicle.' }
+          $diagnosticsSource = Get-Content (Join-Path $root 'src\Core\DiagnosticsManager.cs') -Raw
+          foreach ($diagnosticToken in @('MaxBufferedEntries = 256','FlushIntervalMilliseconds = 5000','Flush()','OnScriptAborted','MaxLogBytes = 2097152','UnhandledException','ProcessExit','ZipFile.CreateFromDirectory','LogException','LogDetail','TryCreateReport')) { if ($diagnosticsSource -notmatch [regex]::Escape($diagnosticToken)) { throw "Diagnostics manager check missing: $diagnosticToken" } }
+          if ($diagnosticsSource -notmatch 'Queue<string>' -or $diagnosticsSource -notmatch 'AvernesTreiner.previous.log' -or $diagnosticsSource -notmatch ([regex]::Escape('Flush()')) -or $diagnosticsSource -notmatch 'OnScriptAborted') { throw 'Diagnostics bounded buffer or log rotation is missing.' }
+          if ($diagnosticsSource -notmatch 'AvernesBags' -or $diagnosticsSource -notmatch 'AvermesBags' -or $diagnosticsSource -notmatch 'CopyLegacyDirectoryWithoutOverwrite' -or $diagnosticsSource -notmatch 'MigrateLegacyDiagnostics' -or $diagnosticsSource -notmatch 'Flush interval: 5 seconds') { throw 'Diagnostics must migrate legacy logs and write logs into scripts/AvernesBags.' }
+          if ($core -notmatch 'DiagnosticsManager.Initialize' -or $core -notmatch 'new DiagnosticsModule' -or $core -notmatch 'DiagnosticsManager.OnTick' -or $core -notmatch 'Aborted \+= OnAborted' -or $core -notmatch 'DiagnosticsManager.OnScriptAborted') { throw 'Diagnostics module is not integrated into trainer core.' }
+          if ($aimBotSource -match 'SET_PED_SHOOTS_AT_COORD|TASK_SHOOT_AT_ENTITY|SHOOT_SINGLE_BULLET') { throw 'Aim Bot must not fire weapons automatically.' }
+          if ($core -match 'GolfAssistModule|GolfAssistant') { throw 'Golf Assistant references remain in the trainer core.' }
+          $weaponSource = Get-Content (Join-Path $root 'src\Modules\WeaponModule.cs') -Raw
+          foreach ($drumToken in @('COMPONENT_ASSAULTRIFLE_CLIP_03','COMPONENT_CARBINERIFLE_CLIP_03','COMPONENT_SPECIALCARBINE_CLIP_03','COMPONENT_COMPACTRIFLE_CLIP_03','COMPONENT_SMG_CLIP_03','COMPONENT_COMBATPDW_CLIP_03')) { if ($weaponSource -notmatch [regex]::Escape($drumToken)) { throw "Supported 100-round magazine component missing: $drumToken" } }
+          if ($weaponSource -match 'COMPONENT_ASSAULTRIFLE_MK2_CLIP_03') { throw 'Unsupported Assault Rifle Mk II drum magazine must not be requested.' }
+          if ($weaponSource -notmatch 'weaponHashesToCapture' -or $weaponSource -notmatch 'snapshot.SelectedWeapon' -or $weaponSource -notmatch 'public uint WeaponHash \{ get; set; \}' -or $weaponSource -notmatch 'public List<WeaponInventoryEntry> Weapons \{ get; set; \}' -or $weaponSource -notmatch 'WeaponInventoryPath \+ ".bak"' -or $weaponSource -notmatch 'File.Copy\(candidate, WeaponInventoryPath, true\)') { throw 'Weapon inventory JSON round-trip or backup recovery is missing.' }
+          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('AimBotTitle','AimBotEnabled','AimBotEnabledDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing Aim Bot localization key: $key" } } if ($languageFile -match 'Golf|Minigames') { throw 'Removed Golf Assistant localization remains.' } }
+          foreach ($languageFile in @($english, $russian)) {
+            foreach ($key in @('InfiniteSpecialAbility','InfiniteSpecialAbilityDesc','MaxAllStats','MaxAllStatsDesc','SavedVehicleNameEmpty','SavedVehicleNameDuplicate','SavedVehicleSpawnAction','SavedVehicleDeleteAction','DeleteSavedVehicle','DeleteSavedVehicleDesc','DeleteSavedVehiclePrompt','DeleteSavedVehicleCancelled','DeleteSavedVehicleFailed','SavedVehicleDeleted','QuickSpawnLastSavedVehicle','QuickSpawnLastSavedVehicleDesc','NoSavedVehicleForQuickSpawn','DeleteAllSavedVehicles','DeleteAllSavedVehiclesDesc','DeleteAllSavedVehiclesPrompt','DeleteAllSavedVehiclesCancelled','DeleteAllSavedVehiclesFailed','AllSavedVehiclesDeleted','AntiRecoil','AntiRecoilDesc','IncreasedFireRate','IncreasedFireRateDesc')) {
+              if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing localization key: $key" }
+            }
+            if ($languageFile -match '(?m)^DriveOnWater(?:Desc|Enabled|Disabled)?=') { throw 'Removed Drive on Water localization remains.' }
+          }
+          foreach ($languageFile in @($english, $russian)) { if ($languageFile -match '(?m)^CopsIgnore(?:Desc)?=') { throw 'Removed Cops Ignore localization keys remain.' } }
+          $weaponSource = Get-Content (Join-Path $root 'src\Modules\WeaponModule.cs') -Raw
+          if ($weaponSource -notmatch 'DOES_WEAPON_TAKE_WEAPON_COMPONENT' -or $weaponSource -notmatch 'GIVE_WEAPON_COMPONENT_TO_PED' -or $weaponSource -notmatch 'HAS_PED_GOT_WEAPON_COMPONENT' -or $weaponSource -notmatch 'GetCompatibleWeaponComponents' -or $weaponSource -notmatch 'ComponentTints' -or $weaponSource -notmatch '0xF0A60040BE558F2D' -or $weaponSource -notmatch '0x9FE5633880ECD8ED') { throw 'Weapon attachments, extended magazines or component camo colors are not persisted.' }
+          if ($weaponSource -notmatch '_infiniteAmmo \|\| _infiniteClip' -or $weaponSource -notmatch 'characterChanged' -or $weaponSource -notmatch 'SET_PED_INFINITE_AMMO_CLIP') { throw 'Weapon ammo options must be reapplied to the active character.' }
+          if ($weaponSource -notmatch 'AntiRecoil' -or $weaponSource -notmatch 'IncreasedFireRate' -or $weaponSource -notmatch '0x614DA022990752DC' -or $weaponSource -match '0xA52D5247A4227E14' -or $weaponSource -notmatch 'ApplyFireRateBoost' -or $weaponSource -notmatch 'EnsureRecommendedWeaponComponents' -or $weaponSource -notmatch '_recommendedAttachments' -or $weaponSource -notmatch 'RecommendedAttachments' -or $weaponSource -notmatch 'COMPONENT_AT_SCOPE_MAX' -or $weaponSource -notmatch 'COMPONENT_AT_SR_SUPP_03' -or $weaponSource -notmatch 'STOP_GAMEPLAY_CAM_SHAKING' -or $weaponSource -notmatch 'now - _lastInventorySnapshotTime >= 2500') { throw 'Verified fire-rate control, optional recommended attachments or reduced inventory snapshot cadence is missing.' }
+          foreach ($componentToken in @('PreferredExtendedMagazineComponentNames','COMPONENT_PISTOL_CLIP_02','COMPONENT_ASSAULTSHOTGUN_CLIP_02','EnsurePreferredExtendedMagazine','HAS_PED_GOT_WEAPON_COMPONENT','Verified extended magazine')) { if ($weaponSource -notmatch [regex]::Escape($componentToken)) { throw "Weapon component verification missing: $componentToken" } }
+          if ($weaponSource -match 'FireRateRefreshIntervalMs' -or $weaponSource -match 'if \(firing\) Function.Call\(\(Hash\)0xA52D5247A4227E14') { throw 'Increased Fire Rate must refresh the no-delay control every script tick.' }
+          foreach ($ammoToken in @('GET_SELECTED_PED_WEAPON','GET_PED_AMMO_TYPE_FROM_WEAPON','GET_PED_AMMO_BY_TYPE','ADD_PED_AMMO_BY_TYPE','SET_PED_AMMO_BY_TYPE','0x585847C5E4E11709','GET_AMMO_IN_CLIP','MAKE_PED_RELOAD','REFILL_AMMO_INSTANTLY')) { if ($weaponSource -notmatch [regex]::Escape($ammoToken)) { throw "DLC/Mk II infinite ammo type handling missing: $ammoToken" } }
+          if ($weaponSource -match 'player\.Weapons\.Current\.Ammo\s*=') { throw 'Infinite ammo must use the active ammo-type pool, not the base weapon ammo setter.' }
+          foreach ($inventoryToken in @('WeaponInventory.json','KnownWeaponHashes','MaintainStoryModeWeaponInventory','CaptureWeaponInventory','RestoreWeaponInventory','GIVE_WEAPON_TO_PED','HAS_PED_GOT_WEAPON','SET_PED_WEAPON_TINT_INDEX','SET_AMMO_IN_CLIP','ComponentTints','SP0','SP1','SP2')) { if ($weaponSource -notmatch [regex]::Escape($inventoryToken)) { throw "Story Mode weapon persistence check missing: $inventoryToken" } }
+          if ($weaponSource -match 'SetSuperJumpThisFrame' -or $weaponSource -notmatch 'SET_PLAYER_WEAPON_DAMAGE_MODIFIER') { throw 'Super Damage must not trigger Super Jump and must restore its weapon damage modifier.' }
+          $vehicleDatabase = Get-Content (Join-Path $root 'src\Modules\VehicleDatabase.cs') -Raw
+          $databaseModels = [regex]::Matches($vehicleDatabase, '"[a-z0-9_]+"', [System.Text.RegularExpressions.RegexOptions]::Multiline)
+          if ($databaseModels.Count -ne 236) { throw "Expected 236 supported road-vehicle models, found $($databaseModels.Count)." }
+          foreach ($trainModel in @('cablecar','freight','freightcar','freightcar2','freightcont1','freightcont2','freightgrain','freighttrailer','metrotrain','tankercar')) {
+            if ($vehicleDatabase -match ('"' + $trainModel + '"')) { throw "Train model must not use the standard CreateVehicle database path: $trainModel" }
+          }
+          foreach ($model in @('calico','dominator7','dominator8','euros','remus','zr350','jester4','rt3000','vectre','futo2','previon','sultan3','tailgater2','comet6','growler','cypher','warrener2','astron','buffalo4','champion','cinquemila','deity','ignus','jubilee','zeno','baller7','patriot3','comet7','shinobi','iwagen','granger2','reever','mule5')) {
+            if ($vehicleDatabase -match ('"' + $model + '"')) { throw "Post-1.0.2245.0 vehicle model found: $model" }
+          }
+          $skinSource = Get-Content (Join-Path $root 'src\Modules\SkinChangerModule.cs') -Raw
+          if ($skinSource -match 'SET_PLAYER_MODEL|ChangeSkin\(' -or $skinSource -notmatch 'Story Mode-safe appearance mode' -or $skinSource -notmatch 'safeModeItem.Enabled = false') { throw 'Unsafe whole-ped model replacement must remain disabled until an appearance-only implementation exists.' }
+          $animationSource = Get-Content (Join-Path $root 'src\Modules\AnimationModule.cs') -Raw
+          if ($animationSource -notmatch 'ScenarioStarted' -or $animationSource -match 'Executando') { throw 'Animation notifications must use localization, not stray Portuguese text.' }
+          $savedVehiclesSource = Get-Content (Join-Path $root 'src\Modules\SavedVehiclesModule.cs') -Raw
+          if ($savedVehiclesSource -notmatch 'CaptureVehicle' -or $savedVehiclesSource -notmatch 'ApplyCustomization' -or $savedVehiclesSource -notmatch 'SavedVehicles.json' -or $savedVehiclesSource -notmatch 'ContainsSavedName' -or $savedVehiclesSource -notmatch 'SortSavedVehicles' -or $savedVehiclesSource -notmatch 'ConfirmDeleteSavedVehicle' -or $savedVehiclesSource -notmatch 'ConfirmDeleteAllSavedVehicles' -or $savedVehiclesSource -notmatch 'SpawnMostRecentlySavedVehicle' -or $savedVehiclesSource -notmatch 'FindMostRecentlySavedVehicle' -or $savedVehiclesSource -notmatch 'SavedAtUtcTicks' -or $savedVehiclesSource -notmatch 'RefreshSavedVehicleMenu' -or $savedVehiclesSource -notmatch '_vehicleSubMenus' -or $savedVehiclesSource -notmatch '_vehicleSubMenuItems' -or $savedVehiclesSource -notmatch '_menuRefreshPending' -or $savedVehiclesSource -notmatch 'RequestSavedVehicleMenuRefresh' -or $savedVehiclesSource -notmatch 'ReleaseMenuFromItem' -or -not $savedVehiclesSource.Contains('AddSubMenu(_savedMenu, label)') -or -not $savedVehiclesSource.Contains('_menuPool.ToList().Remove(vehicleMenu)') -or -not $savedVehiclesSource.Contains('SpawnSavedVehicle(data)') -or -not $savedVehiclesSource.Contains('ConfirmDeleteSavedVehicle(data)') -or $savedVehiclesSource -notmatch 'DELETE ALL' -or $savedVehiclesSource -notmatch 'data.SavedAtUtcTicks = DateTime.UtcNow.Ticks' -or $savedVehiclesSource -notmatch 'candidate.SavedAtUtcTicks > 0' -or -not $core.Contains('new SavedVehiclesModule()')) { throw 'Saved vehicle quick spawn, deferred menu refresh, binding cleanup or confirmed bulk deletion checks failed.' }
+          if ($savedVehicleSource -notmatch '(?s)public void OnTick\(\)\s*\{\s*if \(!_menuRefreshPending\) return;\s*_menuRefreshPending = false;\s*RefreshSavedVehicleMenu\(\);') { throw 'Saved vehicle submenu changes must be applied after NativeUI menu processing.' }
+          $saveBlock = [regex]::Match($savedVehicleSource, '(?s)private void SaveCurrentVehicle\(\)(.*?)(?=private SavedVehicleData CaptureVehicle\()').Groups[1].Value
+          $singleDeleteBlock = [regex]::Match($savedVehicleSource, '(?s)private void ConfirmDeleteSavedVehicle\(SavedVehicleData data\)(.*?)(?=private void ConfirmDeleteAllSavedVehicles\()').Groups[1].Value
+          $bulkDeleteBlock = [regex]::Match($savedVehicleSource, '(?s)private void ConfirmDeleteAllSavedVehicles\(\)(.*?)(?=private void SpawnSavedVehicle\()').Groups[1].Value
+          if ($saveBlock -match 'RefreshSavedVehicleMenu\(\)' -or $singleDeleteBlock -match 'RefreshSavedVehicleMenu\(\)' -or $bulkDeleteBlock -match 'RefreshSavedVehicleMenu\(\)') { throw 'Saved vehicle menu pool must not be changed from NativeUI activation callbacks.' }
+          if ($configSource -match 'v0\.9\.14') { throw 'Runtime configuration still contains an outdated 0.9.14 version marker.' }
+          if ($vehicleSource -match '_stuckCounter' -or $vehicleSource -notmatch '_lastTrafficRammerCheckTime') { throw 'Autopilot tick-throttling check failed.' }
+          if ($vehicleSource -notmatch '_missionSpawnedVehicles' -or $vehicleSource -notmatch '_missionCleanupTrackingActive' -or $vehicleSource -notmatch 'trackedEntry' -or $vehicleSource -notmatch 'Mission vehicles are queued as soon as the mission ends') { throw 'Mission-start vehicle snapshot and cleanup are missing.' }
+          if ($core -notmatch 'BuildMenus\(\)' -or $core -notmatch '_rebuildMenuRequested' -or $core -notmatch '_modules\[i\]\.ReloadSettings\(\)') { throw 'Live menu rebuild or module settings reload support is missing.' }
+          $moduleContract = Get-Content (Join-Path $root 'src\Core\IAvernesModule.cs') -Raw
+          if ($moduleContract -notmatch 'ReloadSettings') { throw 'Module settings reload contract is missing.' }
+          $worldSource = Get-Content (Join-Path $root 'src\Modules\WorldModule.cs') -Raw
+          if ($worldSource -notmatch 'PAUSE_CLOCK' -or $worldSource -notmatch 'GravityLevel' -or $worldSource -notmatch '_lastWorldSettingsApplyTime') { throw 'Loaded world settings are not reapplied.' }
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+          if ((Get-Item $zip).Length -lt 10000) { throw 'Install ZIP is unexpectedly small.' }
+      - name: Create complete v0.9.29 source archive
+        shell: pwsh
+        run: |
+          $sourceZip = Join-Path $PWD 'AvernesTreiner-0.9.29-Source.zip'
+          if (Test-Path $sourceZip) { Remove-Item $sourceZip -Force }
+          git archive --format=zip --output=$sourceZip HEAD
+          if (!(Test-Path $sourceZip) -or (Get-Item $sourceZip).Length -lt 10000) { throw 'Source archive is missing or unexpectedly small.' }
+          $sourceListing = tar -tf $sourceZip
+          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Core/AvernesTreiner.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.29.md')) {
+            if ($sourceListing -notcontains $requiredPath) { throw "Source archive is missing required project file: $requiredPath" }
+          }
+          "Source archive commit: $(git rev-parse HEAD)" | Out-File -FilePath (Join-Path $PWD 'SOURCE-COMMIT.txt') -Encoding utf8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: AvernesTreiner-0.9.29-GTA5-Legacy
+          path: AvernesTreiner-0.9.29-GTA5-Legacy.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: AvernesTreiner-0.9.29-Source
+          path: |
+            AvernesTreiner-0.9.29-Source.zip
+            SOURCE-COMMIT.txt
+          if-no-files-found: error
+          retention-days: 30
+) {
+              $hashes[$matches[1]] = $matches[2].ToUpperInvariant()
+            }
+          }
+          $shvdnHash = (Get-FileHash $shvdn.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
+          $nativeHash = (Get-FileHash $native.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($hashes['ScriptHookVDotNet2.dll'] -ne $shvdnHash) { throw "ScriptHookVDotNet2.dll SHA256 mismatch: $shvdnHash" }
+          if ($hashes['NativeUI.dll'] -ne $nativeHash) { throw "NativeUI.dll SHA256 mismatch: $nativeHash" }
+          Write-Host "Verified ScriptHookVDotNet2.dll SHA256: $shvdnHash"
+          Write-Host "Verified NativeUI.dll SHA256: $nativeHash"
           "SHVDN2_DLL=$($shvdn.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NATIVEUI_DLL=$($native.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Compile against .NET Framework 4.8
