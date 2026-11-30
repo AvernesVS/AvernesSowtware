@@ -14,7 +14,9 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 
 Manual regression checklist: [docs/QA-0.9.26.md](docs/QA-0.9.26.md).
 - Hardened automatic cleanup of trainer-spawned vehicles against GTA entity-handle reuse: cleanup now verifies the tracked model fingerprint and entity type before inspecting or deleting a vehicle.
-- Added CI regression guards for the vehicle identity checks.
+- Added generation-tagged deletion requests so a queued cleanup from an old entity cannot act on a newer vehicle that reuses the same handle.
+- Added vehicle-module teardown: restore vehicle God Mode/Drift Mode, seatbelt and torque state, stop Autopilot, and remove trainer-created ramps when the script unloads.
+- Added CI regression guards for entity identity and teardown.
 - This is a defensive mitigation for stale/recycled handles; it does not prove that every possible runtime defect in GTA or third-party scripts is eliminated.
 
 ## v0.9.25 — confirmed bug fixes
