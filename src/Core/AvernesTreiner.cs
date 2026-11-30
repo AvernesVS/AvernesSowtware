@@ -65,11 +65,11 @@ namespace AvernesTreiner
 
                 Interval = 0;
 
-                UI.Notify("~b~AvernesTreiner v0.9.26 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
+                ConfigManager.Notify("~b~AvernesTreiner v0.9.26 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
             }
             catch (Exception ex)
             {
-                UI.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
+                ConfigManager.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
             }
         }
 
