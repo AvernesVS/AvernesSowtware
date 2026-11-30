@@ -414,6 +414,15 @@ namespace AvernesTreiner.Modules
                 catch (Exception cleanupException)
                 {
                     DiagnosticsManager.LogException("Bodyguards.Spawn.Cleanup", cleanupException);
+                    try
+                    {
+                        if (createdBodyguard != null && createdBodyguard.Exists())
+                            createdBodyguard.MarkAsNoLongerNeeded();
+                    }
+                    catch (Exception fallbackException)
+                    {
+                        DiagnosticsManager.LogException("Bodyguards.Spawn.CleanupFallback", fallbackException);
+                    }
                 }
                 UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 return false;
