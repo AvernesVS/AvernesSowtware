@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class VehicleModule : IAvernesModule
+    public class VehicleModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Vehicle"; } }
 
@@ -53,12 +53,22 @@ namespace AvernesTreiner.Modules
         private bool _trafficRammer = ConfigManager.GetBool("Vehicle", "TrafficRammer", false);
         private readonly List<Prop> _spawnedRamps = new List<Prop>();
         private static readonly Dictionary<int, Vehicle> _trackedSpawnedVehicles = new Dictionary<int, Vehicle>();
+        // GTA can recycle entity handles. Retain a model fingerprint to avoid treating
+        // a different vehicle that inherited a handle as a trainer-spawned vehicle.
+        private static readonly Dictionary<int, int> _trackedSpawnedVehicleModelHashes = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> _trackedVehicleGenerations = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
-        private readonly Queue<int> _vehicleDeletionQueue = new Queue<int>();
-        private readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
+        private sealed class PendingVehicleDeletion
+        {
+            public int Handle;
+            public int Generation;
+        }
+
+        private readonly Queue<PendingVehicleDeletion> _vehicleDeletionQueue = new Queue<PendingVehicleDeletion>();
+        private static readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
         private readonly List<int> _trackedVehicleRemovalBuffer = new List<int>();
         private readonly List<int> _explodedVehicleRemovalBuffer = new List<int>();
         private int _lastSpawnCleanupTime = 0;
@@ -766,12 +776,35 @@ namespace AvernesTreiner.Modules
         {
             if (vehicle == null || !vehicle.Exists()) return;
             int handle = vehicle.Handle;
+            int generation;
+            _trackedVehicleGenerations.TryGetValue(handle, out generation);
+            _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
+            // Invalidate any queued deletion request from the previous entity that used this handle.
+            _pendingVehicleDeletion.Remove(handle);
             _trackedSpawnedVehicles[handle] = vehicle;
+            _trackedSpawnedVehicleModelHashes[handle] = vehicle.Model.Hash;
             if (protectFromCleanup) _protectedSavedVehicles.Add(handle);
             else _protectedSavedVehicles.Remove(handle);
+            _missionSpawnedVehicles.Remove(handle);
             if (Function.Call<bool>(Hash.GET_MISSION_FLAG))
                 _missionSpawnedVehicles.Add(handle);
             _abandonedSince.Remove(handle);
+        }
+
+        private static bool IsTrackedVehicleInstanceValid(int handle, Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists() ||
+                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                return false;
+
+            int expectedModelHash;
+            if (!_trackedSpawnedVehicleModelHashes.TryGetValue(handle, out expectedModelHash))
+                return false;
+
+            int actualModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, handle);
+            int entityType = Function.Call<int>(Hash.GET_ENTITY_TYPE, handle);
+            return entityType == 2 && actualModelHash == expectedModelHash &&
+                vehicle.Model.Hash == expectedModelHash;
         }
 
         private void CleanupExplodedSpawnedVehicles(int now)
@@ -784,8 +817,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (vehicle == null || !vehicle.Exists() ||
-                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle))
                 {
                     _explodedVehicleRemovalBuffer.Add(handle);
                     continue;
@@ -845,8 +877,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (vehicle == null || !vehicle.Exists() ||
-                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle))
                 {
                     _trackedVehicleRemovalBuffer.Add(handle);
                     continue;
@@ -916,19 +947,30 @@ namespace AvernesTreiner.Modules
 
         private void QueueVehicleDeletion(int handle)
         {
-            if (_pendingVehicleDeletion.Add(handle))
-                _vehicleDeletionQueue.Enqueue(handle);
+            if (!_pendingVehicleDeletion.Add(handle)) return;
+            int generation;
+            if (!_trackedVehicleGenerations.TryGetValue(handle, out generation))
+            {
+                _pendingVehicleDeletion.Remove(handle);
+                return;
+            }
+            _vehicleDeletionQueue.Enqueue(new PendingVehicleDeletion { Handle = handle, Generation = generation });
         }
 
         private void ProcessNextVehicleDeletion(Ped player, int now)
         {
             if (_vehicleDeletionQueue.Count == 0) return;
 
-            int handle = _vehicleDeletionQueue.Dequeue();
+            PendingVehicleDeletion request = _vehicleDeletionQueue.Dequeue();
+            int handle = request.Handle;
+            int currentGeneration;
+            if (!_trackedVehicleGenerations.TryGetValue(handle, out currentGeneration) ||
+                currentGeneration != request.Generation)
+                return; // A newer entity has reused this handle; ignore the stale queue entry.
+
             Vehicle vehicle;
             if (!_trackedSpawnedVehicles.TryGetValue(handle, out vehicle) ||
-                vehicle == null || !vehicle.Exists() ||
-                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                !IsTrackedVehicleInstanceValid(handle, vehicle))
             {
                 ForgetTrackedVehicle(handle);
                 return;
@@ -1009,12 +1051,16 @@ namespace AvernesTreiner.Modules
             // Keep the handle tracked and retry on the next queue interval.
             // The original abandonment timestamp is retained, so retries do not
             // restart the 60-second eligibility period.
-            _vehicleDeletionQueue.Enqueue(handle);
+            _vehicleDeletionQueue.Enqueue(request);
         }
 
         private void ForgetTrackedVehicle(int handle)
         {
+            int generation;
+            _trackedVehicleGenerations.TryGetValue(handle, out generation);
+            _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
             _trackedSpawnedVehicles.Remove(handle);
+            _trackedSpawnedVehicleModelHashes.Remove(handle);
             _abandonedSince.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
             _protectedSavedVehicles.Remove(handle);
@@ -1073,6 +1119,50 @@ namespace AvernesTreiner.Modules
             if (_driftVehicle != null && _driftVehicle.Exists())
                 Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, _driftVehicle.Handle, false);
             _driftVehicle = null;
+        }
+
+        public void OnAborted()
+        {
+            try { CancelAutopilot(true); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
+
+            try { RestoreVehicleGodMode(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.GodMode", ex); }
+
+            try { RestoreDriftMode(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.DriftMode", ex); }
+
+            try
+            {
+                Ped player = Game.Player.Character;
+                if (player != null && player.Exists())
+                {
+                    Function.Call(Hash.SET_PED_CONFIG_FLAG, player.Handle, 32, true);
+                    Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 0);
+                    if (player.IsInVehicle())
+                        player.CurrentVehicle.EnginePowerMultiplier = 1.0f;
+                }
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
+
+            for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
+            {
+                try
+                {
+                    Prop ramp = _spawnedRamps[i];
+                    if (ramp != null && ramp.Exists()) ramp.Delete();
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.RampCleanup", ex); }
+            }
+            _spawnedRamps.Clear();
+
+            _pendingRadioVehicleHandle = 0;
+            _pendingRadioUntil = 0;
+            _lastRadioRetryTime = 0;
+            _lastEnteredVehicleHandle = 0;
+            _vehicleDeletionQueue.Clear();
+            _pendingVehicleDeletion.Clear();
+            _missionCleanupTrackingActive = false;
         }
 
         public void ReloadSettings()

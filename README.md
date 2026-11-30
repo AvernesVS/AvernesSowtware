@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.25
+# AvernesTreiner v0.9.26
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -8,6 +8,16 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `resources/` — default runtime configuration, language and JSON data copied into the installer.
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
+
+
+## v0.9.26 — vehicle cleanup identity protection
+
+Manual regression checklist: [docs/QA-0.9.26.md](docs/QA-0.9.26.md).
+- Hardened automatic cleanup of trainer-spawned vehicles against GTA entity-handle reuse: cleanup now verifies the tracked model fingerprint and entity type before inspecting or deleting a vehicle.
+- Added generation-tagged deletion requests so a queued cleanup from an old entity cannot act on a newer vehicle that reuses the same handle.
+- Added vehicle-module teardown: restore vehicle God Mode/Drift Mode, seatbelt and torque state, stop Autopilot, and remove trainer-created ramps when the script unloads.
+- Added CI regression guards for entity identity and teardown.
+- This is a defensive mitigation for stale/recycled handles; it does not prove that every possible runtime defect in GTA or third-party scripts is eliminated.
 
 ## v0.9.25 — confirmed bug fixes
 
