@@ -42,6 +42,9 @@ namespace AvernesTreiner.Modules
         private int _defenseTargetHandle;
         private int _lastObservedPlayerHandle;
         private int _attackTargetHandle;
+        private int _attackTargetModelHash;
+        private int _defenseTargetModelHash;
+        private int _lastOnTickErrorLogTime;
 
         private sealed class SpawnBatch
         {
@@ -107,7 +110,7 @@ namespace AvernesTreiner.Modules
                 int count = 0;
                 foreach (var bg in _bodyguards)
                 {
-                    if (bg != null && bg.Exists())
+                    if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         bg.Health = bg.MaxHealth;
                         bg.Armor = 100;
@@ -128,7 +131,7 @@ namespace AvernesTreiner.Modules
                 {
                     if (bg != null && bg.Exists())
                     {
-                        bg.IsInvincible = _godModeSquad;
+                        ApplyBodyguardInvincibility(bg, _godModeSquad);
                     }
                 }
                 UI.Notify(Localization.Get("Bodyguards", _godModeSquad ? "GangInvincibleEnabled" : "GangInvincibleDisabled", _godModeSquad ? "~g~The gang is now invincible!" : "~y~Gang invincibility disabled."));
@@ -158,8 +161,11 @@ namespace AvernesTreiner.Modules
                     _defenseGuardPositions.Clear();
                     _wasGuardInCombat.Clear();
                     _attackTargetHandle = target.Handle;
+                    _attackTargetModelHash = target.Model.Hash;
                     _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
                     _lastVehicleEntryOrderTimes.Clear();
+                    _lastVehicleEntryTargetHandles.Clear();
                     int ordered = 0;
                     foreach (var bg in _bodyguards)
                     {
@@ -200,6 +206,11 @@ namespace AvernesTreiner.Modules
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _attackTargetHandle = target.Handle;
+                    _attackTargetModelHash = target.Model.Hash;
+                _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
+                _lastVehicleEntryOrderTimes.Clear();
+                _lastVehicleEntryTargetHandles.Clear();
                 int ordered = 0;
                 foreach (var bg in _bodyguards)
                 {
@@ -228,12 +239,14 @@ namespace AvernesTreiner.Modules
                 }
                 _followOrdersActive = false;
                 _attackTargetHandle = 0;
+            _attackTargetModelHash = 0;
                 _defendPositionActive = true;
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _defensePosition = holdPlayer.Position;
                 _lastDefenseScanTime = 0;
                 _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
                 foreach (var bg in _bodyguards)
                 {
                     if (bg != null && bg.Exists() && !bg.IsDead)
@@ -255,8 +268,10 @@ namespace AvernesTreiner.Modules
             {
                 _followOrdersActive = true;
                 _attackTargetHandle = 0;
+            _attackTargetModelHash = 0;
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
                 _defenseGuardPositions.Clear();
                 _wasGuardInCombat.Clear();
                 _lastBodyguardPositions.Clear();
@@ -363,6 +378,15 @@ namespace AvernesTreiner.Modules
                 : string.Format(Localization.Get("Bodyguards", "SquadSpawnPartial", "~y~{0}: spawned {1} of {2}."), batch.Label, batch.Spawned, batch.Expected));
         }
 
+        private void ApplyBodyguardInvincibility(Ped guard, bool enabled)
+        {
+            if (guard == null || !guard.Exists()) return;
+            guard.IsInvincible = enabled;
+            // Match PlayerModule: ordinary invincibility alone may not stop collision damage.
+            Function.Call((Hash)0xFAEE099C6F890BB8, guard.Handle,
+                enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
+        }
+
         private void QueueBodyguardSpawn(string modelName, WeaponHash weapon, string displayName, SpawnBatch batch)
         {
             Model model = new Model(modelName);
@@ -403,7 +427,7 @@ namespace AvernesTreiner.Modules
 
                 // REQUEST_MODEL is asynchronous. Never block a script tick waiting for streaming.
                 Function.Call(Hash.REQUEST_MODEL, model.Hash);
-                _pendingBodyguardSpawns.Enqueue(new PendingBodyguardSpawn
+                PendingBodyguardSpawn pending = new PendingBodyguardSpawn
                 {
                     Model = model,
                     ModelName = modelName,
@@ -411,10 +435,12 @@ namespace AvernesTreiner.Modules
                     DisplayName = displayName,
                     Batch = batch,
                     RequestedAt = Game.GameTime
-                });
+                };
 
                 if (batch == null)
                     UI.Notify(Localization.Get("Bodyguards", "SpawnQueued", "~b~Loading bodyguard model..."));
+                // Enqueue last so a failed notification cannot leave a released model queued.
+                _pendingBodyguardSpawns.Enqueue(pending);
             }
             catch (Exception ex)
             {
@@ -566,7 +592,7 @@ namespace AvernesTreiner.Modules
                 playerGroup.Add(bg, false);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
-                    if (_godModeSquad) bg.IsInvincible = true;
+                    if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
 
                 _bodyguards.Add(bg);
                 DiagnosticsManager.LogInfo("Bodyguards", (sniper ? "Sniper bodyguard" : "Bodyguard") +
@@ -583,7 +609,7 @@ namespace AvernesTreiner.Modules
                     if (createdBodyguard != null && createdBodyguard.Exists())
                     {
                         _bodyguards.Remove(createdBodyguard);
-                        createdBodyguard.IsInvincible = false;
+                        ApplyBodyguardInvincibility(createdBodyguard, false);
                         createdBodyguard.NeverLeavesGroup = false;
                         createdBodyguard.LeaveGroup();
                         createdBodyguard.Delete();
@@ -617,7 +643,9 @@ namespace AvernesTreiner.Modules
             _followOrdersActive = false;
             _defendPositionActive = false;
             _attackTargetHandle = 0;
+            _attackTargetModelHash = 0;
             _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
             int count = 0;
             for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
@@ -692,13 +720,14 @@ namespace AvernesTreiner.Modules
             _followOrdersActive = false;
             _defendPositionActive = false;
             _attackTargetHandle = 0;
+            _attackTargetModelHash = 0;
             for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
                 Ped guard = _bodyguards[i];
                 try
                 {
                     if (guard == null || !guard.Exists()) continue;
-                    guard.IsInvincible = false;
+                    ApplyBodyguardInvincibility(guard, false);
                     guard.NeverLeavesGroup = false;
                     guard.LeaveGroup();
                     guard.Delete();
@@ -722,7 +751,7 @@ namespace AvernesTreiner.Modules
             for (int i = 0; i < _bodyguards.Count; i++)
             {
                 Ped guard = _bodyguards[i];
-                if (guard != null && guard.Exists()) guard.IsInvincible = _godModeSquad;
+                if (guard != null && guard.Exists()) ApplyBodyguardInvincibility(guard, _godModeSquad);
             }
         }
 
@@ -741,10 +770,11 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            if (_cachedVehicleHandle != vehicle.Handle)
+            int modelHash = vehicle.Model.Hash;
+            if (_cachedVehicleHandle != vehicle.Handle || _cachedVehicleModelHash != modelHash)
             {
                 _cachedVehicleHandle = vehicle.Handle;
-                _cachedVehicleModelHash = vehicle.Model.Hash;
+                _cachedVehicleModelHash = modelHash;
                 _cachedVehicleSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, _cachedVehicleModelHash);
             }
             int seatCount = _cachedVehicleSeatCount;
@@ -927,6 +957,7 @@ namespace AvernesTreiner.Modules
                 if (_defenseTargetHandle != 0)
                 {
                     _defenseTargetHandle = 0;
+                    _defenseTargetModelHash = 0;
                     for (int i = 0; i < _bodyguards.Count; i++)
                     {
                         Ped guard = _bodyguards[i];
@@ -938,8 +969,9 @@ namespace AvernesTreiner.Modules
                 MonitorDefenseCombatRecovery();
                 return;
             }
-            if (_defenseTargetHandle == threat.Handle) return;
+            if (_defenseTargetHandle == threat.Handle && _defenseTargetModelHash == threat.Model.Hash) return;
             _defenseTargetHandle = threat.Handle;
+            _defenseTargetModelHash = threat.Model.Hash;
             int ordered = 0;
             for (int i = 0; i < _bodyguards.Count; i++)
             {
@@ -1132,6 +1164,23 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
+            try
+            {
+                OnTickCore();
+            }
+            catch (Exception ex)
+            {
+                int now = Game.GameTime;
+                if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                {
+                    _lastOnTickErrorLogTime = now == 0 ? 1 : now;
+                    DiagnosticsManager.LogException("Bodyguards.OnTick", ex);
+                }
+            }
+        }
+
+        private void OnTickCore()
+        {
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS))
             {
                 int transitionTime = Game.GameTime;
@@ -1142,9 +1191,6 @@ namespace AvernesTreiner.Modules
 
             ProcessPendingBodyguardSpawn();
             int now = Game.GameTime;
-            if (now - _lastCleanupTime < 1000) return;
-            _lastCleanupTime = now;
-
             Ped player = Game.Player.Character;
             if (player != null && player.Exists() && player.Handle != _lastObservedPlayerHandle)
             {
@@ -1165,12 +1211,17 @@ namespace AvernesTreiner.Modules
                 ClearTrackingState();
                 DiagnosticsManager.LogInfo("Bodyguards", "Player ped changed; bodyguard group links refreshed.");
             }
+
+            if (now - _lastCleanupTime < 1000) return;
+            _lastCleanupTime = now;
+
             if (_attackTargetHandle != 0)
             {
                 Ped target = new Ped(_attackTargetHandle);
-                if (!target.Exists() || target.IsDead)
+                if (!target.Exists() || target.IsDead || target.Model.Hash != _attackTargetModelHash)
                 {
                     _attackTargetHandle = 0;
+            _attackTargetModelHash = 0;
                     _followOrdersActive = true;
                     for (int a = 0; a < _bodyguards.Count; a++)
                     {
@@ -1197,7 +1248,7 @@ namespace AvernesTreiner.Modules
                     {
                         try
                         {
-                            guard.IsInvincible = false;
+                            ApplyBodyguardInvincibility(guard, false);
                             guard.NeverLeavesGroup = false;
                             guard.LeaveGroup();
                             guard.Delete();
