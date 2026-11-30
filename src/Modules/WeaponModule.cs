@@ -27,6 +27,7 @@ namespace AvernesTreiner.Modules
         private bool _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
         private bool _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
         private bool _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
+        private bool _recommendedAttachments = ConfigManager.GetBool("Weapons", "RecommendedAttachments", true);
         private uint _lastRecommendedAttachmentWeaponHash;
         private int _lastRecommendedAttachmentPedHandle;
         private int _lastAmmoRefreshTime = 0;
@@ -368,6 +369,19 @@ namespace AvernesTreiner.Modules
                     ApplyFireRateBoost(current);
             };
             weapMenu.AddItem(fireRateItem);
+
+            var recommendedAttachmentsItem = new UIMenuCheckboxItem(
+                Localization.Get("Weapons", "RecommendedAttachments", "Auto Recommended Attachments"),
+                _recommendedAttachments,
+                Localization.Get("Weapons", "RecommendedAttachmentsDesc", "Automatically add recommended scopes and suppressors to compatible weapons."));
+            recommendedAttachmentsItem.CheckboxEvent += (sender, state) =>
+            {
+                _recommendedAttachments = state;
+                ConfigManager.SetBool("Weapons", "RecommendedAttachments", _recommendedAttachments);
+                _lastRecommendedAttachmentWeaponHash = 0;
+                _lastRecommendedAttachmentPedHandle = 0;
+            };
+            weapMenu.AddItem(recommendedAttachmentsItem);
         }
 
         private static void EnsureInventoryModelHashes()
@@ -807,6 +821,7 @@ namespace AvernesTreiner.Modules
             _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
             _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
+            _recommendedAttachments = ConfigManager.GetBool("Weapons", "RecommendedAttachments", true);
             Ped current = Game.Player.Character;
             if (current != null && current.Exists())
             {
@@ -886,12 +901,18 @@ namespace AvernesTreiner.Modules
             if (player == null || !player.Exists()) return;
 
             uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
-            if (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
-                player.Handle != _lastRecommendedAttachmentPedHandle)
+            if (_recommendedAttachments &&
+                (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
+                 player.Handle != _lastRecommendedAttachmentPedHandle))
             {
                 _lastRecommendedAttachmentWeaponHash = selectedWeaponHash;
                 _lastRecommendedAttachmentPedHandle = player.Handle;
                 EnsureRecommendedWeaponComponents(player, selectedWeaponHash);
+            }
+            else if (!_recommendedAttachments)
+            {
+                _lastRecommendedAttachmentWeaponHash = 0;
+                _lastRecommendedAttachmentPedHandle = 0;
             }
 
             bool needsUpdate = _infiniteAmmo || _infiniteClip || _explosiveAmmo || _fireAmmo || _superDamage ||
@@ -919,7 +940,6 @@ namespace AvernesTreiner.Modules
             {
                 // Refresh both ped-scoped controls every script tick, including between shots.
                 ApplyFireRateBoost(player);
-                Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
             }
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))

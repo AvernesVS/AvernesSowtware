@@ -232,7 +232,8 @@ namespace AvernesTreiner.Modules
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
-            bool hostileRelationship = relationship >= 4;
+            // GTA relationship values 4 and 5 mean dislike/hate; 255 is an invalid/sentinel value.
+            bool hostileRelationship = relationship >= 4 && relationship <= 5;
             bool fightingPlayer = Function.Call<bool>((Hash)0x4859F1FC66A6278E,
                 candidate.Handle, player.Handle);
 

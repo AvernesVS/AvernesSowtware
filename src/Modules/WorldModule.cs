@@ -46,10 +46,11 @@ namespace AvernesTreiner.Modules
             // Visual Filters
             var filterMenu = menuPool.AddSubMenu(worldMenu, Localization.Get("World", "VisualFiltersMenu", "Camera Visual Filters (Timecycle)"));
             AddFilterItem(filterMenu, "Matrix Effect (Futuristic Green)", "spectator5");
-            AddFilterItem(filterMenu, "Black & White (Film Noir)", "cinema");
+            AddFilterItem(filterMenu, "Black & White (Film Noir)", "blackNwhite");
+            AddFilterItem(filterMenu, "Cinematic Film Look", "cinema");
             AddFilterItem(filterMenu, "Dramatic Sunset (Vivid Colors)", "v_sundown");
             AddFilterItem(filterMenu, "Eerie Fog (Silent Hill)", "prologue_fog");
-            AddFilterItem(filterMenu, "Sepia / Old West Filter", "hud_def_desat_cold");
+            AddFilterItem(filterMenu, "Sepia / Vintage", "CAMERA_BW");
 
             var resetFilterItem = new UIMenuItem(Localization.Get("World", "RestoreVisuals", "Restore Normal Visuals"), Localization.Get("World", "RestoreVisualsDesc", "Disables all camera filters"));
             resetFilterItem.Activated += (sender, selected) =>

@@ -436,7 +436,7 @@ namespace AvernesTreiner.Modules
 
             AddCategoryMenu(origCatsMenu, menuPool, Localization.Get("Vehicle", "CategoryClassics", "Sports Classics"), new[]
             {
-                "casco", "cheetah2", "coquette2", "coquette3", "deluxo", "dynasty", "gt500", "jb700", "jb7002", "mamba", "manana", "manana2", "michelli", "monroe", "nebula", "peyote", "peyote2",
+                "casco", "cheetah2", "coquette2", "deluxo", "dynasty", "gt500", "jb700", "jb7002", "mamba", "manana", "manana2", "michelli", "monroe", "nebula", "peyote", "peyote2",
                 "pigalle", "retinue", "retinue2", "savestra", "stinger", "stingergt", "stromberg", "swinger", "torero",
                 "turismo2", "viseris", "ztype", "zion3"
             });
@@ -761,6 +761,13 @@ namespace AvernesTreiner.Modules
                     ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
+                    return;
+                }
+
+                if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
+                {
+                    ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
                     return;
                 }
 
