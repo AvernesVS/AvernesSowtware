@@ -1317,7 +1317,8 @@ namespace AvernesTreiner.Modules
                 RestoreSuperTorqueMultiplier();
                 _superTorqueVehicle = vehicle;
                 _superTorqueVehicleModelHash = modelHash;
-                _superTorqueOriginalMultiplier = vehicle.EnginePowerMultiplier;
+                // SHVDN 2.10.13 exposes this property as write-only; stock vehicle multiplier is 1.0f.
+                _superTorqueOriginalMultiplier = 1.0f;
             }
 
             vehicle.EnginePowerMultiplier = 2.5f;
