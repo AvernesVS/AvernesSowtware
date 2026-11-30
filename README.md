@@ -18,6 +18,9 @@ Manual in-game regression checklist: [docs/QA-0.9.29.md](docs/QA-0.9.29.md).
 - Added safe module teardown for player radio, world effects, weapon modifiers, teleport streaming and vehicle boost state.
 - Improved bodyguard regrouping while driving, command inheritance, safe navmesh spawning and repeated-model spawn queue handling.
 - Corrected Max Tuning visual setup, purple paint, plate indices, neon positions and vehicle-menu state synchronization.
+- Autopilot now keeps the selected Safe/Fast/Aggressive driving style when tasks are reissued; its default cruise speed matches the displayed 90 km/h.
+- Settings and Vehicle menus synchronize the shared KM/H/MPH selection whenever opened; saved-vehicle deletion no longer claims IDs are renumbered.
+- Removed the unused AddonManager code while retaining legacy `addons.json` data during migration for compatibility.
 - Direct teleports wait for collision/scene streaming and cancel when a safe loaded destination cannot be confirmed.
 - Added an optional recommended-weapon-attachments setting; removed an undocumented native call from the fire-rate path.
 - Standard vehicle database now contains 236 supported road models; train locomotives and carriages are excluded from the ordinary vehicle spawner.

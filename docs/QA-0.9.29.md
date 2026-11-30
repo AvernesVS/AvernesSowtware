@@ -35,6 +35,9 @@ This checklist is for manual testing. A successful CI build verifies compilation
 - [ ] Verify neutral NPCs are not treated as hostile by squad targeting.
 
 ## Vehicle and customization
+- [ ] Safe autopilot obeys traffic lights; Fast and Aggressive modes retain their selected behavior when the destination task is reissued.
+- [ ] Default autopilot cruise speed matches the displayed 90 km/h.
+- [ ] Change KM/H/MPH in Settings, open Vehicle, and verify the selected unit matches; repeat in the opposite direction.
 - [ ] Apply Max Tuning: verify pure-black tint, requested yellow/black plate style and all four white neon positions.
 - [ ] Change plate style manually; reopen the menu and verify the displayed selection matches the current vehicle.
 - [ ] Verify Blue on White 3 / SA Exempt and North Yankton plate labels match their actual indices.
