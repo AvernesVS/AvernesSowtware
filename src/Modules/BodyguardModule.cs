@@ -382,7 +382,7 @@ namespace AvernesTreiner.Modules
                 if (!model.IsInCdImage || !model.IsValid)
                 {
                     if (batch == null)
-                        if (notifyFailure) UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
+                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     CompleteSpawnBatch(batch, false);
                     return;
@@ -477,7 +477,8 @@ namespace AvernesTreiner.Modules
 
                 if (!model.IsInCdImage || !model.IsValid)
                 {
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
+                    if (notifyFailure)
+                        UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     return false;
                 }
