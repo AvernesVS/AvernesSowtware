@@ -33,6 +33,9 @@ namespace AvernesTreiner.Modules
         private bool _defendPositionActive;
         private Vector3 _defensePosition;
         private int _lastDefenseScanTime;
+        private int _cachedVehicleHandle;
+        private int _cachedVehicleModelHash;
+        private int _cachedVehicleSeatCount;
         private int _defenseTargetHandle;
         private int _lastObservedPlayerHandle;
         private int _attackTargetHandle;
@@ -644,6 +647,7 @@ namespace AvernesTreiner.Modules
             _lastBodyguardPositions.Clear();
             _lastBodyguardProgressTimes.Clear();
             _lastBodyguardFollowTaskTimes.Clear();
+            ResetVehicleSeatCache();
             _nextRegroupGuardIndex = 0;
             _lastRegroupTeleportTime = 0;
             _lastFollowMaintenanceTime = 0;
@@ -707,10 +711,28 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void ResetVehicleSeatCache()
+        {
+            _cachedVehicleHandle = 0;
+            _cachedVehicleModelHash = 0;
+            _cachedVehicleSeatCount = 0;
+        }
+
         private void MaintainBodyguardVehicleEntry(Vehicle vehicle)
         {
-            if (vehicle == null || !vehicle.Exists()) return;
-            int seatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, vehicle.Model.Hash);
+            if (vehicle == null || !vehicle.Exists())
+            {
+                ResetVehicleSeatCache();
+                return;
+            }
+
+            if (_cachedVehicleHandle != vehicle.Handle)
+            {
+                _cachedVehicleHandle = vehicle.Handle;
+                _cachedVehicleModelHash = vehicle.Model.Hash;
+                _cachedVehicleSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, _cachedVehicleModelHash);
+            }
+            int seatCount = _cachedVehicleSeatCount;
             if (seatCount <= 1) return;
 
             int now = Game.GameTime;
@@ -912,6 +934,7 @@ namespace AvernesTreiner.Modules
                 if (playerVehicle != null && playerVehicle.Exists()) MaintainBodyguardVehicleEntry(playerVehicle);
                 return;
             }
+            ResetVehicleSeatCache();
             for (int exitIndex = 0; exitIndex < _bodyguards.Count; exitIndex++)
             {
                 Ped seatedGuard = _bodyguards[exitIndex];
