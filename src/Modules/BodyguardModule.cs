@@ -573,9 +573,8 @@ namespace AvernesTreiner.Modules
                 return false;
             if (!Function.Call<bool>((Hash)0xB980061DA992779D, candidate.Handle))
                 return false;
-            if (playerGroup != 0 &&
-                Function.Call<int>((Hash)0xF162E133B4E7A675, candidate.Handle) == playerGroup)
-                return false;
+            if (player.IsInGroup && Function.Call<bool>(Hash.IS_PED_GROUP_MEMBER,
+                candidate.Handle, player.CurrentPedGroup.Handle)) return false;
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
@@ -763,7 +762,7 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_ENTITY_COORDS_NO_OFFSET, guard.Handle,
                     safePosition.X, safePosition.Y, safePosition.Z + 1.0f, false, false, false);
                 guard.Heading = player.Heading;
-                Function.Call(Hash.SET_PED_AS_GROUP_MEMBER, guard.Handle, player.CurrentPedGroup.Handle);
+                TryJoinPlayerGroup(guard, player);
 
                 DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard automatically regrouped near the player. Entity handle: " +
                     guard.Handle + ".");
