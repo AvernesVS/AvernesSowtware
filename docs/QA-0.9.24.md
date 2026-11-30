@@ -31,7 +31,7 @@ This checklist is for in-game verification. A successful CI build does not repla
 
 - [ ] Spawn one bodyguard and a full squad; verify the completion notification reports the actual number spawned.
 - [ ] Queue several bodyguards in succession, including different models; verify the game does not freeze while models stream.
-- [ ] Spawn eight bodyguards, then attempt a ninth; verify all eight member slots are usable and the ninth spawn is rejected without exceeding capacity.
+- [ ] Spawn seven bodyguards, then attempt an eighth; verify the eight-ped total limit (player plus seven guards) is respected.
 - [ ] Queue a squad and immediately use Dismiss All; verify pending models are released and no delayed guards appear afterward.
 - [ ] Kill a bodyguard; verify the dead ped is removed and tracking is cleaned.
 - [ ] Use Dismiss All; verify all active guards are removed.
