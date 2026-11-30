@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class TeleportModule : IAvernesModule
+    public class TeleportModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Teleport"; } }
 
@@ -130,6 +130,12 @@ namespace AvernesTreiner.Modules
         }
 
         public void ReloadSettings() { }
+
+        public void OnAborted()
+        {
+            if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
+                CancelWaypointTeleport();
+        }
 
         public void OnTick()
         {
