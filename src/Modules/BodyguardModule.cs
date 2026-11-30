@@ -787,6 +787,7 @@ namespace AvernesTreiner.Modules
                     _lastVehicleEntryTargetHandles.Remove(guard.Handle);
                     _lastVehicleEntryOrderTimes.Remove(guard.Handle);
                 }
+                _lastVehicleExitOrderTimes.Remove(guard.Handle);
 
                 if (seatCount <= 1 ||
                     Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0))
@@ -1012,7 +1013,11 @@ namespace AvernesTreiner.Modules
                     _lastVehicleEntryTargetHandles.Remove(seatedGuard.Handle);
                     _lastVehicleEntryOrderTimes.Remove(seatedGuard.Handle);
                 }
-                if (!seatedGuard.IsInVehicle()) continue;
+                if (!seatedGuard.IsInVehicle())
+                {
+                    _lastVehicleExitOrderTimes.Remove(seatedGuard.Handle);
+                    continue;
+                }
 
                 Vehicle occupied = seatedGuard.CurrentVehicle;
                 if (occupied == null || !occupied.Exists()) continue;
