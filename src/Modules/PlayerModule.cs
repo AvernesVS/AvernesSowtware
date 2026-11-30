@@ -53,6 +53,9 @@ namespace AvernesTreiner.Modules
         private bool _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
         private int _lastMaintenanceTime = 0;
         private int _lastWantedMaintenanceTime = 0;
+        private int _lastGodModePedHandle = 0;
+        private int _lastInvisiblePedHandle = 0;
+        private int _lastOxygenPedHandle = 0;
         private int _lastUnlockedSpecialAbilityModelHash = 0;
         private int _originalMaxWantedLevel = 5;
         private bool _neverWantedApplied = false;
@@ -68,10 +71,11 @@ namespace AvernesTreiner.Modules
                 _isGodModeActive = state;
 
                 ConfigManager.SetBool("Player", "GodMode", _isGodModeActive);
-                if (Game.Player.Character.Exists())
-                {
-                    ApplyGodModeProtection(Game.Player.Character, _isGodModeActive);
-                }
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
+                    ApplyGodModeProtection(current, _isGodModeActive);
+                else
+                    _lastGodModePedHandle = 0;
             };
             playerMenu.AddItem(godItem);
 
@@ -148,10 +152,14 @@ namespace AvernesTreiner.Modules
                 _isInvisible = state;
 
                 ConfigManager.SetBool("Player", "Invisibility", _isInvisible);
-                if (Game.Player.Character.Exists())
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
                 {
-                    Game.Player.Character.IsVisible = !_isInvisible;
+                    current.IsVisible = !_isInvisible;
+                    _lastInvisiblePedHandle = _isInvisible ? current.Handle : 0;
                 }
+                else
+                    _lastInvisiblePedHandle = 0;
             };
             playerMenu.AddItem(invisItem);
 
@@ -191,7 +199,12 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen);
                 Ped current = Game.Player.Character;
                 if (current != null && current.Exists())
+                {
                     Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 9999.0f : 10.0f);
+                    _lastOxygenPedHandle = _unlimitedOxygen ? current.Handle : 0;
+                }
+                else
+                    _lastOxygenPedHandle = 0;
             };
             playerMenu.AddItem(oxyItem);
 
@@ -376,6 +389,7 @@ namespace AvernesTreiner.Modules
             // ordinary invincibility flag during high-speed motorcycle impacts.
             Function.Call((Hash)0xFAEE099C6F890BB8, player.Handle,
                 enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
+            _lastGodModePedHandle = enabled ? player.Handle : 0;
         }
 
         private void AddCashOption(UIMenu menu, string label, int amount)
@@ -423,7 +437,6 @@ namespace AvernesTreiner.Modules
         {
             Ped player = Game.Player.Character;
             bool wasNeverWanted = _neverWanted;
-            bool wasInvisible = _isInvisible;
 
             _isGodModeActive = ConfigManager.GetBool("Player", "GodMode", false);
             _neverWanted = ConfigManager.GetBool("Player", "NeverWanted", false);
@@ -437,6 +450,9 @@ namespace AvernesTreiner.Modules
             _lastSpecialAbilityRefillTime = 0;
             _lastPlayerModelCheckTime = 0;
             _lastWantedMaintenanceTime = 0;
+            _lastGodModePedHandle = 0;
+            _lastInvisiblePedHandle = 0;
+            _lastOxygenPedHandle = 0;
             _lastObservedPedHandle = 0;
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
@@ -448,9 +464,11 @@ namespace AvernesTreiner.Modules
             if (player != null && player.Exists())
             {
                 ApplyGodModeProtection(player, _isGodModeActive);
-                if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
-                if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-                if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+                player.IsVisible = !_isInvisible;
+                _lastInvisiblePedHandle = _isInvisible ? player.Handle : 0;
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 9999.0f : 10.0f);
+                _lastOxygenPedHandle = _unlimitedOxygen ? player.Handle : 0;
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
             }
@@ -466,6 +484,8 @@ namespace AvernesTreiner.Modules
             {
                 ApplyGodModeProtection(player, false);
                 if (_isInvisible) player.IsVisible = true;
+                _lastInvisiblePedHandle = 0;
+                _lastOxygenPedHandle = 0;
                 Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
             }
@@ -496,7 +516,7 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
-            if (player == null || !player.Exists()) return;
+            if (player == null || !player.Exists() || player.IsDead) return;
 
             // These natives are explicitly frame-scoped and must run every frame.
             if (_superJump) Game.Player.SetSuperJumpThisFrame();
@@ -574,12 +594,21 @@ namespace AvernesTreiner.Modules
             if (now - _lastMaintenanceTime < 250) return;
             _lastMaintenanceTime = now;
 
-            if (IsGodModeActive) ApplyGodModeProtection(player, true);
-            if (_isInvisible) player.IsVisible = false;
-            if (_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.49f);
+            // Persistent effects are applied once per active ped (or on toggle/reload),
+            // not reissued on every maintenance tick.
+            if (IsGodModeActive && _lastGodModePedHandle != player.Handle)
+                ApplyGodModeProtection(player, true);
+            if (_isInvisible && _lastInvisiblePedHandle != player.Handle)
+            {
+                player.IsVisible = false;
+                _lastInvisiblePedHandle = player.Handle;
+            }
+            if (_unlimitedOxygen && _lastOxygenPedHandle != player.Handle)
+            {
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
+                _lastOxygenPedHandle = player.Handle;
+            }
             if (_unlimitedStamina) Function.Call(Hash.RESET_PLAYER_STAMINA, Game.Player);
-            if (_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
-            if (_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, true);
         }
     }
 }
