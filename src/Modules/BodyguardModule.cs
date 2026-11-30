@@ -427,7 +427,11 @@ namespace AvernesTreiner.Modules
                         count++;
                     }
                 }
-                catch (Exception ex) { DiagnosticsManager.LogException("Bodyguards.Dismiss", ex); }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Bodyguards.Dismiss", ex);
+                    try { if (bg != null && bg.Exists()) bg.MarkAsNoLongerNeeded(); } catch { }
+                }
             }
             _bodyguards.Clear();
             ClearTrackingState();
@@ -481,7 +485,11 @@ namespace AvernesTreiner.Modules
                     guard.LeaveGroup();
                     guard.Delete();
                 }
-                catch (Exception ex) { DiagnosticsManager.LogException("Bodyguards.AbortCleanup", ex); }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Bodyguards.AbortCleanup", ex);
+                    try { if (guard != null && guard.Exists()) guard.MarkAsNoLongerNeeded(); } catch { }
+                }
             }
             _bodyguards.Clear();
             ClearTrackingState();
