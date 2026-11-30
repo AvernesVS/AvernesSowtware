@@ -29,6 +29,8 @@ namespace AvernesTreiner.Modules
         private Vehicle _driftVehicle;
         private Vehicle _godModeVehicle;
         private int _lastEnteredVehicleHandle;
+        private int _lastRadioControlVehicleHandle;
+        private int _lastRadioControlTime;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
         private bool _autoFlip = ConfigManager.GetBool("Vehicle", "AutoFlip", false);
         private readonly Dictionary<string, int> _categorySelectionByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1148,6 +1150,10 @@ namespace AvernesTreiner.Modules
             if (enabled && newTarget)
                 Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, vehicle.Handle);
 
+            // Prevent detachable vehicle parts from breaking during high-speed
+            // impacts. This complements entity collision proofs; it is not the
+            // glass-processing native, which is intentionally not used.
+            Function.Call((Hash)0x59BF8C3D52C92F66, vehicle.Handle, !enabled);
             vehicle.IsInvincible = enabled;
             vehicle.CanBeVisiblyDamaged = !enabled;
             Function.Call(Hash.SET_ENTITY_PROOFS, vehicle.Handle,
@@ -1164,6 +1170,7 @@ namespace AvernesTreiner.Modules
         {
             if (_godModeVehicle != null && _godModeVehicle.Exists())
             {
+                Function.Call((Hash)0x59BF8C3D52C92F66, _godModeVehicle.Handle, true);
                 _godModeVehicle.IsInvincible = false;
                 _godModeVehicle.CanBeVisiblyDamaged = true;
                 Function.Call(Hash.SET_ENTITY_PROOFS, _godModeVehicle.Handle,
@@ -1296,11 +1303,24 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 1);
             }
 
+            if (!player.IsInVehicle())
+                _lastRadioControlVehicleHandle = 0;
+
             if (player.IsInVehicle())
             {
                 Vehicle v = player.CurrentVehicle;
                 if (v != null && v.Exists())
                 {
+                    if (v.Handle != _lastRadioControlVehicleHandle ||
+                        currentTime - _lastRadioControlTime >= 1000)
+                    {
+                        // Re-enable user radio controls without selecting a new station.
+                        Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, v.Handle, true);
+                        Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+                        _lastRadioControlVehicleHandle = v.Handle;
+                        _lastRadioControlTime = currentTime;
+                    }
+
                     if (_vehicleGodMode)
                     {
                         if (maintenanceTick)
