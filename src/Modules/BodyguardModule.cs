@@ -849,7 +849,6 @@ namespace AvernesTreiner.Modules
             _cachedVehicleSeatCount = 0;
         }
 
-        private void MaintainBodyguardVehicleEntry(Vehicle vehicle)
         private void MaintainBodyguardVehicleRegroup(Ped player, Vehicle vehicle, int now)
         {
             if (player == null || !player.Exists() || vehicle == null || !vehicle.Exists() ||
@@ -888,6 +887,7 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void MaintainBodyguardVehicleEntry(Vehicle vehicle)
         {
             if (vehicle == null || !vehicle.Exists())
             {
