@@ -816,19 +816,13 @@ namespace AvernesTreiner.Modules
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
-            // DISLIKE (4) alone is not proof of an active threat.
-            if (relationship == 5 || Function.Call<bool>((Hash)0x4859F1FC66A6278E,
-                candidate.Handle, player.Handle)) return true;
-            for (int i = 0; i < _bodyguards.Count; i++)
-            {
-                Ped guard = _bodyguards[i];
-                if (guard == null || !guard.Exists() || guard.IsDead || guard.Handle == candidate.Handle)
-                    continue;
-                if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, candidate.Handle, guard.Handle) ||
-                    Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, candidate.Handle))
-                    return true;
-            }
-            return false;
+            // DISLIKE (4) alone is not proof of an active threat. A guard already
+            // fighting a ped is also not proof that the ped initiated the fight; using
+            // that state here caused neutral NPCs to be re-selected as hostile targets.
+            // Guards defend themselves through normal combat AI; target selection is
+            // limited to HATE relationships or NPCs actively fighting the player.
+            return relationship == 5 || Function.Call<bool>((Hash)0x4859F1FC66A6278E,
+                candidate.Handle, player.Handle);
         }
 
         private void ReturnBodyguardToDefensePosition(Ped guard)
