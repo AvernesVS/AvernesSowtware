@@ -378,10 +378,17 @@ namespace AvernesTreiner.Modules
 
             // The meter native addresses the currently active player. The eight saved
             // skill stats above are written and read back independently for all three heroes.
-            bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
-            bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
-            if (!abilityActive && !meterFull)
-                Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            try
+            {
+                bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
+                bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
+                if (!abilityActive && !meterFull)
+                    Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("PlayerStats.SpecialAbility", ex);
+            }
 
             string[] names = new string[] { "Michael", "Franklin", "Trevor" };
             string result = "Max Stats readback";
