@@ -591,9 +591,6 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             }
 
-            if (now - _lastMaintenanceTime < 250) return;
-            _lastMaintenanceTime = now;
-
             // Persistent effects are applied once per active ped (or on toggle/reload),
             // not reissued on every maintenance tick.
             if (IsGodModeActive && _lastGodModePedHandle != player.Handle)
@@ -608,6 +605,10 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
                 _lastOxygenPedHandle = player.Handle;
             }
+
+            if (now - _lastMaintenanceTime < 250) return;
+            _lastMaintenanceTime = now;
+
             if (_unlimitedStamina) Function.Call(Hash.RESET_PLAYER_STAMINA, Game.Player);
         }
     }
