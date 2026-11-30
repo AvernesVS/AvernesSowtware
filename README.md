@@ -10,6 +10,8 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `build/` — local compiler output (generated, not committed).
 
 ## v0.9.24 — Player and Bodyguard reliability
+
+Manual in-game regression checklist: [docs/QA-0.9.24.md](docs/QA-0.9.24.md).
 - Corrected the diagnostics directory spelling to `AvernesBags`; files from the former misspelled `AvermesBags` folder are copied without overwriting existing files.
 - Replaced blocking bodyguard model requests with an asynchronous queue, bounded streaming timeout, group-slot reservation, accurate squad completion counts, and cancellation on dismissal or script teardown.
 - Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed. Automatic regroup teleport now targets only genuinely stalled guards and runs at a throttled interval to reduce navmesh hitching.
