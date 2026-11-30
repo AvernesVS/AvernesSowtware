@@ -836,6 +836,21 @@ namespace AvernesTreiner.Modules
                     int handle = guard == null ? 0 : guard.Handle;
                     string reason = guard == null || !guard.Exists() ? "entity no longer exists" : "ped died";
                     _bodyguards.RemoveAt(i);
+                    if (guard != null && guard.Exists())
+                    {
+                        try
+                        {
+                            guard.IsInvincible = false;
+                            guard.NeverLeavesGroup = false;
+                            guard.LeaveGroup();
+                            guard.Delete();
+                        }
+                        catch (Exception ex)
+                        {
+                            DiagnosticsManager.LogException("Bodyguards.DeadPedCleanup", ex);
+                            try { if (guard.Exists()) guard.MarkAsNoLongerNeeded(); } catch { }
+                        }
+                    }
                     if (handle != 0)
                     {
                         _lastVehicleEntryOrderTimes.Remove(handle);
