@@ -903,8 +903,7 @@ namespace AvernesTreiner.Modules
                 float dy = guard.Position.Y - vehicle.Position.Y;
                 float dz = guard.Position.Z - vehicle.Position.Z;
                 float distanceSquared = dx * dx + dy * dy + dz * dz;
-                if (distanceSquared < BodyguardTeleportDistanceSquared ||
-                    !IsBodyguardStuck(guard, player, now, vehicle.Speed))
+                if (!IsBodyguardStuck(guard, player, now, vehicle.Speed))
                     continue;
 
                 // Prefer a free passenger seat over teleporting a guard onto the road
