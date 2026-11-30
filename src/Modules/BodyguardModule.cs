@@ -672,8 +672,19 @@ namespace AvernesTreiner.Modules
                 }
                 bg.RelationshipGroup = player.RelationshipGroup;
 
+                bool joinedPlayerGroup = false;
                 if (playerGroup != null && playerGroup.MemberCount < 7)
-                    playerGroup.Add(bg, false);
+                {
+                    try
+                    {
+                        playerGroup.Add(bg, false);
+                        joinedPlayerGroup = playerGroup.Contains(bg);
+                    }
+                    catch (Exception groupException)
+                    {
+                        DiagnosticsManager.LogException("Bodyguards.Spawn.GroupJoin", groupException);
+                    }
+                }
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
                 if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
@@ -917,8 +928,10 @@ namespace AvernesTreiner.Modules
                         guard.Task.EnterVehicle(vehicle, (VehicleSeat)seat, 10000, 2.0f);
                         _lastVehicleEntryOrderTimes[guard.Handle] = now;
                         _lastVehicleEntryTargetHandles[guard.Handle] = vehicle.Handle;
+                        _lastRegroupTeleportTime = now;
                         return;
                     }
+                    _lastRegroupTeleportTime = now;
                     return; // Vehicle full: keep the guard alive and let normal follow continue.
                 }
 
