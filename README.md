@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.24
+# AvernesTreiner v0.9.25
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -8,6 +8,17 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `resources/` — default runtime configuration, language and JSON data copied into the installer.
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
+
+## v0.9.25 — confirmed bug fixes
+
+Manual regression checklist: [docs/QA-0.9.25.md](docs/QA-0.9.25.md).
+- Added throttled per-module tick exception handling.
+- Added null-safe player interaction handlers and reset PlayerModule maintenance timers on settings reload.
+- Restored persisted Fast Swim and Mobile Radio settings on initial script load.
+- Applied full entity proofs to bodyguard God Mode, including collision damage; Full Gang Armor now skips dead guards.
+- Cleared stale vehicle-entry orders for both attack commands, verified target model fingerprints when handles are reused, and keyed the vehicle seat cache by handle plus model.
+- Processed protagonist changes before the one-second bodyguard cleanup cadence.
+- Moved spawn queue insertion after its notification and clarified that story companions also consume player-group slots.
 
 ## v0.9.24 — Player and Bodyguard reliability
 

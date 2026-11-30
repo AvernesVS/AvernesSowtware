@@ -128,7 +128,7 @@ namespace AvernesTreiner.Modules
             healItem.Activated += (sender, selected) =>
             {
                 Ped p = Game.Player.Character;
-                if (p.Exists())
+                if (p != null && p.Exists())
                 {
                     p.Health = p.MaxHealth;
                     p.Armor = 100;
@@ -271,9 +271,9 @@ namespace AvernesTreiner.Modules
             var cleanItem = new UIMenuItem(Localization.Get("Player", "CleanClothes", "Clean Clothes & Blood"), Localization.Get("Player", "CleanClothesDesc", "Cleans your character"));
             cleanItem.Activated += (sender, selected) =>
             {
-                if (Game.Player.Character.Exists())
+                Ped character = Game.Player.Character;
+                if (character != null && character.Exists())
                 {
-                    Ped character = Game.Player.Character;
                     character.ClearBloodDamage();
                     Function.Call((Hash)0x3AC1F7B898F30C05, character.Handle);
                     Function.Call((Hash)0x6585D955A68452A5, character.Handle);
@@ -287,14 +287,20 @@ namespace AvernesTreiner.Modules
             var suicideItem = new UIMenuItem(Localization.Get("Player", "Suicide", "Suicide"), Localization.Get("Player", "SuicideDesc", "Kills your character"));
             suicideItem.Activated += (sender, selected) =>
             {
-                if (Game.Player.Character.Exists())
+                Ped character = Game.Player.Character;
+                if (character != null && character.Exists())
                 {
-                    Ped character = Game.Player.Character;
                     ApplyGodModeProtection(character, false);
                     character.Kill();
                 }
             };
             playerMenu.AddItem(suicideItem);
+
+            // Restore persisted player-level controls on initial script load as well as
+            // on settings reload; OnAborted deliberately restores these globals.
+            Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
+            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
+            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
         }
 
         private static void EnsureCharacterModelHashes()
@@ -483,6 +489,8 @@ namespace AvernesTreiner.Modules
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
             _lastAllStatsRefreshTime = 0;
+            _lastMaxStatsAbilityRefillTime = 0;
+            _lastMaintenanceTime = 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
@@ -528,6 +536,25 @@ namespace AvernesTreiner.Modules
         }
 
         public void OnTick()
+        {
+            try
+            {
+                OnTickCore();
+            }
+            catch (Exception ex)
+            {
+                int now = Game.GameTime;
+                if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                {
+                    _lastOnTickErrorLogTime = now == 0 ? 1 : now;
+                    DiagnosticsManager.LogException("Player.OnTick", ex);
+                }
+            }
+        }
+
+        private int _lastOnTickErrorLogTime;
+
+        private void OnTickCore()
         {
             Ped player = Game.Player.Character;
             int now = Game.GameTime;
