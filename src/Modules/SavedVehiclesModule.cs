@@ -14,7 +14,7 @@ namespace AvernesTreiner.Modules
 {
     /// <summary>
     /// Manual personal vehicle catalog. Saves vehicle model and customization to
-    /// scripts/AvernesTreiner/SavedVehicles.json; no per-frame or automatic disk writes.
+    /// Documents/AvernesTreiner/SavedVehicles.json; no per-frame or automatic disk writes.
     /// </summary>
     public class SavedVehiclesModule : IAvernesModule
     {
