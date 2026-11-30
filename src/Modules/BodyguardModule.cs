@@ -679,6 +679,14 @@ namespace AvernesTreiner.Modules
                 if (playerVehicle != null && playerVehicle.Exists()) MaintainBodyguardVehicleEntry(playerVehicle);
                 return;
             }
+            for (int exitIndex = 0; exitIndex < _bodyguards.Count; exitIndex++)
+            {
+                Ped seatedGuard = _bodyguards[exitIndex];
+                if (seatedGuard == null || !seatedGuard.Exists() || !seatedGuard.IsInVehicle()) continue;
+                Vehicle occupied = seatedGuard.CurrentVehicle;
+                if (occupied != null && occupied.Exists())
+                    Function.Call(Hash.TASK_LEAVE_VEHICLE, seatedGuard.Handle, occupied.Handle, 0);
+            }
             int count = _bodyguards.Count;
             if (count == 0) return;
             int startIndex = _nextRegroupGuardIndex % count;
