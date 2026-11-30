@@ -260,11 +260,12 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, "Spawns " + count + " members at once");
             item.Activated += (sender, selected) =>
             {
+                int spawned = 0;
                 for (int i = 0; i < count; i++)
                 {
-                    SpawnBodyguard(modelName, weapon, label);
+                    if (SpawnBodyguard(modelName, weapon, label)) spawned++;
                 }
-                UI.Notify("~g~" + label + " spawned successfully!");
+                UI.Notify(spawned == count ? "~g~" + label + " spawned: " + spawned + "." : "~y~" + label + ": spawned " + spawned + " of " + count + ".");
             };
             menu.AddItem(item);
         }
@@ -303,37 +304,37 @@ namespace AvernesTreiner.Modules
             menu.AddItem(item);
         }
 
-        private void SpawnBodyguard(string modelName, WeaponHash weapon, string displayName)
+        private bool SpawnBodyguard(string modelName, WeaponHash weapon, string displayName)
         {
             Model model = new Model(modelName);
             Ped createdBodyguard = null;
             try
             {
                 Ped player = Game.Player.Character;
-                if (player == null || !player.Exists()) return;
+                if (player == null || !player.Exists()) return false;
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
                     UI.Notify("~y~The current character has no valid group. Spawn cancelled.");
-                    return;
+                    return false;
                 }
                 if (playerGroup.MemberCount >= 7)
                 {
                     UI.Notify("~y~Your group is full (maximum 7 bodyguards).");
-                    return;
+                    return false;
                 }
 
                 if (!model.IsInCdImage || !model.IsValid)
                 {
                     UI.Notify("~r~Bodyguard model is invalid: " + modelName);
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
-                    return;
+                    return false;
                 }
                 if (!model.Request(5000) || !model.IsLoaded)
                 {
                     UI.Notify("~r~Bodyguard model could not be loaded: " + modelName);
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + modelName + ".");
-                    return;
+                    return false;
                 }
 
                 float angle = _bodyguards.Count * 0.8f;
@@ -345,7 +346,7 @@ namespace AvernesTreiner.Modules
                 {
                     UI.Notify("~r~Could not create bodyguard: " + displayName);
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "World.CreatePed returned no entity for " + modelName + ".");
-                    return;
+                    return false;
                 }
 
                 bool sniper = weapon == WeaponHash.SniperRifle;
@@ -373,6 +374,7 @@ namespace AvernesTreiner.Modules
                     " spawned. Entity handle: " + bg.Handle + "; active count: " + _bodyguards.Count +
                     "; health: " + bg.MaxHealth + "; armor: " + bg.Armor + ".");
                 if (_followOrdersActive) MaintainBodyguardFollow(player, true);
+                return true;
             }
             catch (Exception ex)
             {
@@ -393,6 +395,7 @@ namespace AvernesTreiner.Modules
                     DiagnosticsManager.LogException("Bodyguards.Spawn.Cleanup", cleanupException);
                 }
                 UI.Notify("~r~Could not spawn bodyguard: " + ex.Message);
+                return false;
             }
             finally
             {
