@@ -51,14 +51,13 @@ namespace AvernesTreiner.Modules
         private bool _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
         private bool _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
         private int _lastMaintenanceTime = 0;
+        private int _lastWantedMaintenanceTime = 0;
+        private int _lastUnlockedSpecialAbilityModelHash = 0;
         private int _originalMaxWantedLevel = 5;
         private bool _neverWantedApplied = false;
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
-            // Clear the legacy Cops Ignore state from older trainer versions.
-            // Never Wanted is the supported police-related feature.
-            Function.Call(Hash.SET_POLICE_IGNORE_PLAYER, Game.Player, false);
             var playerMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuPlayer", "Player Options"));
 
             // God Mode
@@ -263,12 +262,6 @@ namespace AvernesTreiner.Modules
             _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
             _trevorModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_two");
 
-            // Story Mode special abilities are locked per protagonist model.
-            // Unlock all three explicitly before charging their meters.
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _michaelModelHash);
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _franklinModelHash);
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _trevorModelHash);
-
             _characterModelHashesInitialized = true;
         }
 
@@ -393,8 +386,6 @@ namespace AvernesTreiner.Modules
             if (!_neverWantedApplied)
             {
                 _originalMaxWantedLevel = Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL);
-                if (_originalMaxWantedLevel < 1 || _originalMaxWantedLevel > 5)
-                    _originalMaxWantedLevel = 5;
                 _neverWantedApplied = true;
             }
 
@@ -432,6 +423,7 @@ namespace AvernesTreiner.Modules
             _maxStatsEnabled = ConfigManager.GetBool("Player", "MaxAllStatsEnabled", false);
             _lastSpecialAbilityRefillTime = 0;
             _lastPlayerModelCheckTime = 0;
+            _lastWantedMaintenanceTime = 0;
             _lastObservedPedHandle = 0;
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
@@ -476,9 +468,15 @@ namespace AvernesTreiner.Modules
         public void OnTick()
         {
             Ped player = Game.Player.Character;
-            if (_neverWanted)
+            int now = Game.GameTime;
+
+            // Never Wanted is maintained at the same bounded cadence as other persistent
+            // player effects, rather than issuing global wanted-level natives every frame.
+            if (_neverWanted && now - _lastWantedMaintenanceTime >= 250)
             {
-                Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
+                _lastWantedMaintenanceTime = now;
+                if (Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL) != 0)
+                    Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
                 if (Game.Player.WantedLevel > 0)
                 {
                     Game.Player.WantedLevel = 0;
@@ -492,7 +490,6 @@ namespace AvernesTreiner.Modules
             if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
 
             // Persistent states and maintenance do not need per-frame native calls.
-            int now = Game.GameTime;
 
             if (_maxStatsEnabled || _infiniteSpecialAbility)
             {
@@ -503,6 +500,15 @@ namespace AvernesTreiner.Modules
                     _currentPlayerModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle);
                 }
                 EnsureCharacterModelHashes();
+                if (_infiniteSpecialAbility &&
+                    _currentPlayerModelHash != _lastUnlockedSpecialAbilityModelHash &&
+                    !string.IsNullOrEmpty(GetCharacterStatPrefix(_currentPlayerModelHash)))
+                {
+                    // Unlock only the active protagonist when this feature is enabled.
+                    // Max Stats must not alter special-ability unlock state for all heroes.
+                    Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _currentPlayerModelHash);
+                    _lastUnlockedSpecialAbilityModelHash = _currentPlayerModelHash;
+                }
             }
 
             // Reapply all three protagonist stat slots once per second. Values are written
