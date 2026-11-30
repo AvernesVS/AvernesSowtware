@@ -5,10 +5,6 @@ using GTA.Native;
 using GTA;
 using NativeUI;
 using System.Collections.Generic;
-using System.Drawing;
-using System.IO;
-using System.Web.Script.Serialization;
-using System.Windows.Forms;
 using System;
 
 namespace AvernesTreiner.Modules
@@ -46,6 +42,8 @@ namespace AvernesTreiner.Modules
         private int _attackTargetModelHash;
         private int _defenseTargetModelHash;
         private int _lastOnTickErrorLogTime;
+        private int _suppressedOnTickErrors;
+        private readonly Dictionary<int, int> _deadBodyguardSince = new Dictionary<int, int>();
 
         private sealed class SpawnBatch
         {
@@ -280,9 +278,9 @@ namespace AvernesTreiner.Modules
                 _lastBodyguardProgressTimes.Clear();
                 _lastBodyguardFollowTaskTimes.Clear();
                 Ped player = Game.Player.Character;
-                if (player == null || !player.Exists() || GetPlayerGroup(player) == null)
+                if (player == null || !player.Exists())
                 {
-                    ConfigManager.Notify(Localization.Get("Bodyguards", "CannotRegroup", "~y~Cannot regroup: the player group is unavailable."));
+                    ConfigManager.Notify(Localization.Get("Bodyguards", "CannotRegroup", "~y~Cannot regroup: the player character is unavailable."));
                     return;
                 }
                 foreach (var bg in _bodyguards)
@@ -290,10 +288,14 @@ namespace AvernesTreiner.Modules
                     if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         bg.Task.ClearAll();
+                        bg.NeverLeavesGroup = false;
+                        bg.LeaveGroup();
+                        bg.RelationshipGroup = player.RelationshipGroup;
+                        bool joined = TryJoinPlayerGroup(bg, player);
                         bg.NeverLeavesGroup = true;
-                        // Inherit the active protagonist's faction relationships to preserve ally/enemy behavior;
-                bg.RelationshipGroup = player.RelationshipGroup;
-                        TryJoinPlayerGroup(bg, player);
+                        if (!joined)
+                            Function.Call((Hash)0x304AE42E357B8C7E, bg.Handle, player.Handle,
+                                0.0f, -3.0f, 0.0f, 2.5f, -1, 5.0f, true);
                     }
                 }
                 MaintainBodyguardFollow(player, true);
@@ -348,8 +350,8 @@ namespace AvernesTreiner.Modules
                     {
                         try
                         {
-                            bg.Weapons.Give(weapon, 9999, true, true);
-                            Function.Call((Hash)0xADF692B254977C0C, bg.Handle, (uint)weapon, true);
+                            // Give the weapon without forcibly switching the ped's current weapon.
+                            bg.Weapons.Give(weapon, 9999, false, true);
                             if (Function.Call<bool>((Hash)0x8DECB02F88F428BC, bg.Handle, (uint)weapon, false))
                                 count++;
                             else
@@ -403,16 +405,9 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
-                PedGroup playerGroup = GetPlayerGroup(player);
-                if (playerGroup == null)
-                {
-                    if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
-                    CompleteSpawnBatch(batch, false);
-                    return;
-                }
-
-                // MemberCount excludes the player leader; the eight-ped total allows seven bodyguards.
-                if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 7)
+                // Count tracked bodyguards, not only group members: Hold/Attack detach peds
+                // from the player group, but they still consume the seven-guard cap.
+                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     CompleteSpawnBatch(batch, false);
@@ -544,27 +539,66 @@ namespace AvernesTreiner.Modules
             return false;
         }
 
+        private bool IsBodyguardSpawnPositionClear(Vector3 position)
+        {
+            const float minimumSpacingSquared = 4.0f;
+            for (int i = 0; i < _bodyguards.Count; i++)
+            {
+                Ped existing = _bodyguards[i];
+                if (existing == null || !existing.Exists() || existing.IsDead) continue;
+                float dx = existing.Position.X - position.X;
+                float dy = existing.Position.Y - position.Y;
+                float dz = existing.Position.Z - position.Z;
+                if (dx * dx + dy * dy + dz * dz < minimumSpacingSquared) return false;
+            }
+            return true;
+        }
+
         private bool TryGetBodyguardSpawnPosition(Ped player, int index, out Vector3 spawnPosition)
         {
             spawnPosition = Vector3.Zero;
             if (player == null || !player.Exists()) return false;
-            float angle = index * 0.8f;
-            Vector3 offset = new Vector3((float)Math.Cos(angle) * 3.0f,
-                (float)Math.Sin(angle) * 3.0f, 0.0f);
-            Vector3 target = player.Position + offset;
-            for (int i = 0; i < BodyguardSpawnProbeHeights.Length; i++)
+
+            // Golden-angle distribution prevents repeated squad spawns from stacking on one point.
+            for (int attempt = 0; attempt < 12; attempt++)
             {
-                Vector3 probe = new Vector3(target.X, target.Y,
-                    player.Position.Z + BodyguardSpawnProbeHeights[i]);
-                Vector3 safe = World.GetSafeCoordForPed(probe, false, 0);
-                if (safe == Vector3.Zero ||
-                    Math.Abs(safe.X - target.X) > 8.0f ||
-                    Math.Abs(safe.Y - target.Y) > 8.0f ||
-                    Math.Abs(safe.Z - player.Position.Z) > 12.0f)
-                    continue;
-                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, safe.X, safe.Y, safe.Z);
-                spawnPosition = safe + new Vector3(0.0f, 0.0f, 0.5f);
-                return true;
+                float angle = index * 2.399963f + attempt * 0.523599f;
+                float radius = 2.5f + (attempt / 3) * 0.75f;
+                Vector3 target = player.Position + new Vector3(
+                    (float)Math.Cos(angle) * radius,
+                    (float)Math.Sin(angle) * radius, 0.0f);
+
+                for (int i = 0; i < BodyguardSpawnProbeHeights.Length; i++)
+                {
+                    Vector3 probe = new Vector3(target.X, target.Y,
+                        player.Position.Z + BodyguardSpawnProbeHeights[i]);
+                    Vector3 safe = World.GetSafeCoordForPed(probe, false, 0);
+                    if (safe == Vector3.Zero ||
+                        Math.Abs(safe.X - target.X) > 8.0f ||
+                        Math.Abs(safe.Y - target.Y) > 8.0f ||
+                        Math.Abs(safe.Z - player.Position.Z) > 12.0f ||
+                        !IsBodyguardSpawnPositionClear(safe))
+                        continue;
+                    Function.Call(Hash.REQUEST_COLLISION_AT_COORD, safe.X, safe.Y, safe.Z);
+                    spawnPosition = safe + new Vector3(0.0f, 0.0f, 0.5f);
+                    return true;
+                }
+
+                // Fallback for locations where navmesh lookup fails: require a confirmed
+                // ground hit close to the player's elevation and keep guards separated.
+                using (OutputArgument groundZ = new OutputArgument())
+                {
+                    bool hasGround = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
+                        target.X, target.Y, player.Position.Z + 30.0f, groundZ, false);
+                    if (!hasGround) continue;
+                    float z = groundZ.GetResult<float>();
+                    if (Math.Abs(z - player.Position.Z) > 8.0f) continue;
+                    Vector3 grounded = new Vector3(target.X, target.Y, z);
+                    if (!IsBodyguardSpawnPositionClear(grounded)) continue;
+                    Function.Call(Hash.REQUEST_COLLISION_AT_COORD, grounded.X, grounded.Y, grounded.Z);
+                    spawnPosition = grounded + new Vector3(0.0f, 0.0f, 0.5f);
+                    return true;
+                }
             }
             return false;
         }
@@ -582,13 +616,8 @@ namespace AvernesTreiner.Modules
                     return false;
                 }
                 PedGroup playerGroup = GetPlayerGroup(player);
-                if (playerGroup == null)
-                {
-                    if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
-                    return false;
-                }
-                // Recheck the eight-ped total limit immediately before joining.
-                if (playerGroup.MemberCount >= 7)
+                // Recheck the trainer-owned guard count immediately before creation.
+                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
@@ -643,7 +672,8 @@ namespace AvernesTreiner.Modules
                 }
                 bg.RelationshipGroup = player.RelationshipGroup;
 
-                playerGroup.Add(bg, false);
+                if (playerGroup != null && playerGroup.MemberCount < 7)
+                    playerGroup.Add(bg, false);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
                 if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
@@ -763,6 +793,7 @@ namespace AvernesTreiner.Modules
             _bodyguards.Clear();
             _defenseGuardPositions.Clear();
             _wasGuardInCombat.Clear();
+            _deadBodyguardSince.Clear();
             ClearTrackingState();
             ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "MembersDismissed", "~y~{0} members dismissed."), count));
             DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
@@ -828,6 +859,7 @@ namespace AvernesTreiner.Modules
             _bodyguards.Clear();
             _defenseGuardPositions.Clear();
             _wasGuardInCombat.Clear();
+            _deadBodyguardSince.Clear();
             ClearTrackingState();
         }
 
@@ -874,6 +906,22 @@ namespace AvernesTreiner.Modules
                 if (distanceSquared < BodyguardTeleportDistanceSquared ||
                     !IsBodyguardStuck(guard, player, now, vehicle.Speed))
                     continue;
+
+                // Prefer a free passenger seat over teleporting a guard onto the road
+                // behind a moving vehicle. Seat-free checks include pending reservations.
+                if (distanceSquared <= 3600.0f && _cachedVehicleSeatCount > 1)
+                {
+                    for (int seat = 0; seat < _cachedVehicleSeatCount - 1; seat++)
+                    {
+                        if (!Function.Call<bool>((Hash)0x22AC59A870E6A669, vehicle.Handle, seat, true))
+                            continue;
+                        guard.Task.EnterVehicle(vehicle, (VehicleSeat)seat, 10000, 2.0f);
+                        _lastVehicleEntryOrderTimes[guard.Handle] = now;
+                        _lastVehicleEntryTargetHandles[guard.Handle] = vehicle.Handle;
+                        return;
+                    }
+                    return; // Vehicle full: keep the guard alive and let normal follow continue.
+                }
 
                 _lastRegroupTeleportTime = now;
                 _nextRegroupGuardIndex = (i + 1) % count;
@@ -1203,6 +1251,7 @@ namespace AvernesTreiner.Modules
             }
             int count = _bodyguards.Count;
             if (count == 0) return;
+            float playerSpeed = Function.Call<float>((Hash)0xD5037BA82E12416F, player.Handle);
             int startIndex = _nextRegroupGuardIndex % count;
             for (int scan = 0; scan < count; scan++)
             {
@@ -1221,8 +1270,7 @@ namespace AvernesTreiner.Modules
                 float distanceSquared = dx * dx + dy * dy + dz * dz;
                 // Teleport only a genuinely stalled, non-combat guard. Far-away guards
                 // that are already moving keep their normal follow task and avoid navmesh probes.
-                bool guardStuck = IsBodyguardStuck(guard, player, now,
-                    Function.Call<float>((Hash)0xD5037BA82E12416F, player.Handle));
+                bool guardStuck = IsBodyguardStuck(guard, player, now, playerSpeed);
                 if (distanceSquared >= BodyguardTeleportDistanceSquared && guardStuck &&
                     now - _lastRegroupTeleportTime >= BodyguardTeleportIntervalMilliseconds)
                 {
@@ -1305,10 +1353,15 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex)
             {
+                _suppressedOnTickErrors++;
                 int now = Game.GameTime;
                 if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
                 {
                     _lastOnTickErrorLogTime = now == 0 ? 1 : now;
+                    if (_suppressedOnTickErrors > 1)
+                        DiagnosticsManager.LogWarning("Bodyguards.OnTick",
+                            "Repeated tick exceptions occurred; total since last report: " + _suppressedOnTickErrors + ".");
+                    _suppressedOnTickErrors = 0;
                     DiagnosticsManager.LogException("Bodyguards.OnTick", ex);
                 }
             }
@@ -1338,9 +1391,13 @@ namespace AvernesTreiner.Modules
                     guard.RelationshipGroup = player.RelationshipGroup;
                     if (_followOrdersActive)
                     {
+                        guard.NeverLeavesGroup = false;
                         guard.LeaveGroup();
-                        if (!TryJoinPlayerGroup(guard, player))
-                            Function.Call((Hash)0x304AE42E357B8C7E, guard.Handle, player.Handle, 0.0f, -3.0f, 0.0f, 2.5f, -1, 5.0f, true);
+                        bool joined = TryJoinPlayerGroup(guard, player);
+                        guard.NeverLeavesGroup = true;
+                        if (!joined)
+                            Function.Call((Hash)0x304AE42E357B8C7E, guard.Handle, player.Handle,
+                                0.0f, -3.0f, 0.0f, 2.5f, -1, 5.0f, true);
                     }
                 }
                 ClearTrackingState();
@@ -1375,10 +1432,22 @@ namespace AvernesTreiner.Modules
             for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
                 Ped guard = _bodyguards[i];
+                if (guard != null && guard.Exists() && guard.IsDead)
+                {
+                    int deadSince;
+                    if (!_deadBodyguardSince.TryGetValue(guard.Handle, out deadSince))
+                    {
+                        _deadBodyguardSince[guard.Handle] = now;
+                        continue;
+                    }
+                    if (now - deadSince < 4000) continue;
+                }
+
                 if (guard == null || !guard.Exists() || guard.IsDead)
                 {
                     int handle = guard == null ? 0 : guard.Handle;
-                    string reason = guard == null || !guard.Exists() ? "entity no longer exists" : "ped died";
+                    string reason = guard == null || !guard.Exists() ? "entity no longer exists" : "dead for at least 4 seconds";
+                    if (handle != 0) _deadBodyguardSince.Remove(handle);
                     _bodyguards.RemoveAt(i);
                     if (guard != null && guard.Exists())
                     {
@@ -1405,6 +1474,7 @@ namespace AvernesTreiner.Modules
                         _lastBodyguardFollowTaskTimes.Remove(handle);
                         _defenseGuardPositions.Remove(handle);
                         _wasGuardInCombat.Remove(handle);
+                        _deadBodyguardSince.Remove(handle);
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard removed from active tracking. Entity handle: " +
                         handle + "; reason: " + reason + "; active count: " + _bodyguards.Count + ".");
