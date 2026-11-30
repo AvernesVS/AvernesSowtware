@@ -162,8 +162,12 @@ namespace AvernesTreiner.Modules
 
             // Fast Swim
             var swimItem = new UIMenuCheckboxItem(Localization.Get("Player", "FastSwim", "Fast Swim"), _fastSwim, Localization.Get("Player", "FastSwimDesc", "Fast swimming"));
-            swimItem.CheckboxEvent += (sender, state) => { _fastSwim = state;
- ConfigManager.SetBool("Player", "FastSwim", _fastSwim); };
+            swimItem.CheckboxEvent += (sender, state) =>
+            {
+                _fastSwim = state;
+                ConfigManager.SetBool("Player", "FastSwim", _fastSwim);
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
+            };
             playerMenu.AddItem(swimItem);
 
             // Unlimited Stamina
@@ -174,8 +178,14 @@ namespace AvernesTreiner.Modules
 
             // Unlimited Oxygen
             var oxyItem = new UIMenuCheckboxItem(Localization.Get("Player", "UnlimitedOxygen", "Infinite Oxygen"), _unlimitedOxygen, Localization.Get("Player", "UnlimitedOxygenDesc", "Unlimited breathing"));
-            oxyItem.CheckboxEvent += (sender, state) => { _unlimitedOxygen = state;
- ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen); };
+            oxyItem.CheckboxEvent += (sender, state) =>
+            {
+                _unlimitedOxygen = state;
+                ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen);
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
+                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 9999.0f : 10.0f);
+            };
             playerMenu.AddItem(oxyItem);
 
             // Infinite Special Ability
