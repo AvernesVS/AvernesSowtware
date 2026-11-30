@@ -1,9 +1,12 @@
 @echo off
 setlocal
-title AvernesTreiner 0.9.29 Uninstaller
+set "VERSION=0.9.29"
+if exist "%~dp0VERSION" for /f "usebackq delims=" %%V in ("%~dp0VERSION") do set "VERSION=%%V"
+if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
+title AvernesTreiner v%VERSION% Uninstaller
 set "TARGET=%~dp0"
 if exist "%TARGET%GTA5.exe" goto target_ok
-echo AvernesTreiner 0.9.29 - Uninstaller
+echo AvernesTreiner v%VERSION% - Uninstaller
 set /p TARGET=Enter the full GTA V Legacy folder path:
 if not defined TARGET goto failed
 set "TARGET=%TARGET:"=%"

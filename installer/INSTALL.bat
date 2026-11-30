@@ -1,12 +1,15 @@
 @echo off
 setlocal
-title AvernesTreiner 0.9.29 Installer
+set "VERSION=0.9.29"
+if exist "%~dp0VERSION" for /f "usebackq delims=" %%V in ("%~dp0VERSION") do set "VERSION=%%V"
+if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
+title AvernesTreiner v%VERSION% Installer
 set "PACKAGE=%~dp0"
 set "TARGET=C:\Program Files (x86)\Grand Theft Auto V"
 if exist "%TARGET%\GTA5.exe" goto target_ok
 set "TARGET=%~dp0"
 if exist "%TARGET%GTA5.exe" goto target_ok
-echo AvernesTreiner 0.9.29 - GTA V Legacy installer
+echo AvernesTreiner v%VERSION% - GTA V Legacy installer
 echo.
 set /p TARGET=Enter the full GTA V Legacy folder path:
 if not defined TARGET goto failed

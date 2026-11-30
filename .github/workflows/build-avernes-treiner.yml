@@ -88,7 +88,8 @@ jobs:
           Copy-Item (Join-Path $root 'installer\INSTALL.bat') -Destination $stage
           Copy-Item (Join-Path $root 'installer\UNINSTALL.bat') -Destination $stage
           Copy-Item (Join-Path $root 'installer\README.txt') -Destination $stage
-          $required = @('INSTALL.bat','UNINSTALL.bat','README.txt','files\scripts\AvernesTreiner.dll','files\scripts\AvernesTreiner\Languages\en-US.ini','files\scripts\AvernesTreiner\Languages\ru-RU.ini')
+          Copy-Item (Join-Path $root 'VERSION') -Destination $stage
+          $required = @('INSTALL.bat','UNINSTALL.bat','README.txt','VERSION','files\scripts\AvernesTreiner.dll','files\scripts\AvernesTreiner\Languages\en-US.ini','files\scripts\AvernesTreiner\Languages\ru-RU.ini')
           foreach ($f in $required) { if (-not (Test-Path (Join-Path $stage $f))) { throw "Missing installer file: $f" } }
           $english = Get-Content (Join-Path $runtime 'Languages\en-US.ini') -Raw
           $russian = Get-Content (Join-Path $runtime 'Languages\ru-RU.ini') -Raw
@@ -107,7 +108,12 @@ jobs:
           if ($installerSource -notmatch 'AvernesTrainer_Backup' -or $installerSource -notmatch 'AvernesTreiner_Backup' -or $installerSource -notmatch 'USERDATA' -or $installerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $installerSource -notmatch 'WeaponInventory.json' -or $installerSource -notmatch 'AvernesBags' -or $installerSource -notmatch 'ScriptHookV.dll' -or $installerSource -notmatch 'ScriptHookVDotNet2.dll' -or $installerSource -notmatch 'NativeUI.dll' -or $installerSource -notmatch '528040' -or $installerSource -notmatch 'admin_required') { throw 'Installer dependency, elevation, legacy migration or Documents backup checks are missing.' }
           $uninstallerSource = Get-Content (Join-Path $root 'installer\UNINSTALL.bat') -Raw
           if ($uninstallerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $uninstallerSource -notmatch 'DocumentsData' -or $uninstallerSource -notmatch 'WeaponInventory.json' -or $uninstallerSource -notmatch 'LegacyGameData' -or $uninstallerSource -notmatch 'admin_required') { throw 'Uninstaller must back up Documents user data and legacy game-local data before removing files.' }
-          if ($installerSource -notmatch 'AvernesTreiner 0.9.29' -or $uninstallerSource -notmatch 'AvernesTreiner 0.9.29') { throw 'Installer and uninstaller version labels must match v0.9.29.' }
+          if ($installerSource -notmatch 'set "VERSION=0.9.29"' -or $uninstallerSource -notmatch 'set "VERSION=0.9.29"' -or $installerSource -notmatch 'title AvernesTreiner v%VERSION%' -or $uninstallerSource -notmatch 'title AvernesTreiner v%VERSION%') { throw 'Installer and uninstaller must read the canonical VERSION file with a safe fallback.' }
+          $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
+          if ($version -ne '0.9.29') { throw "Expected canonical release version 0.9.29, found $version." }
+          $configManagerSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
+          $configIniSource = Get-Content (Join-Path $root 'resources\Config.ini') -Raw
+          if ($configManagerSource -notmatch 'v0.9.29' -or $configIniSource -notmatch 'Version=v0.9.29' -or $english -notmatch 'MenuSubtitle=v0.9.29' -or $russian -notmatch 'MenuSubtitle=v0.9.29') { throw 'Runtime config and localization version markers must match VERSION.' }
           $buildScript = Get-Content (Join-Path $root 'src\build.bat') -Raw
           if ($buildScript -notmatch 'v0.9.29') { throw 'Local build script version is not synchronized to v0.9.29.' }
           $readmeSource = Get-Content (Join-Path $root 'README.md') -Raw
@@ -297,7 +303,7 @@ jobs:
           git archive --format=zip --output=$sourceZip HEAD
           if (!(Test-Path $sourceZip) -or (Get-Item $sourceZip).Length -lt 10000) { throw 'Source archive is missing or unexpectedly small.' }
           $sourceListing = tar -tf $sourceZip
-          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Core/AvernesTreiner.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.29.md')) {
+          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Core/AvernesTreiner.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.29.md','VERSION','dependencies.sha256')) {
             if ($sourceListing -notcontains $requiredPath) { throw "Source archive is missing required project file: $requiredPath" }
           }
           "Source archive commit: $(git rev-parse HEAD)" | Out-File -FilePath (Join-Path $PWD 'SOURCE-COMMIT.txt') -Encoding utf8
