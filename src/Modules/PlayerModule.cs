@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class PlayerModule : IAvernesModule
+    public class PlayerModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Player"; } }
 
@@ -98,10 +98,12 @@ namespace AvernesTreiner.Modules
 
             // Wanted Level List
             var wantedList = new List<dynamic> { 0, 1, 2, 3, 4, 5 };
-            var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, Game.Player.WantedLevel, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
+            int initialWantedIndex = Math.Max(0, Math.Min(5, Game.Player.WantedLevel));
+            var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, initialWantedIndex, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
             wantedItem.OnListChanged += (sender, index) =>
             {
-                Game.Player.WantedLevel = (int)wantedList[index];
+                int safeIndex = Math.Max(0, Math.Min(wantedList.Count - 1, index));
+                Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
 
@@ -190,10 +192,15 @@ namespace AvernesTreiner.Modules
             playerMenu.AddItem(specialAbilityItem);
 
             // Max all protagonist skills
-            var maxStatsItem = new UIMenuItem(
-                Localization.Get("Player", "MaxAllStats", "Max All Character Stats"),
+            var maxStatsItem = new UIMenuCheckboxItem(
+                Localization.Get("Player", "MaxAllStats", "Max All Character Stats"), _maxStatsEnabled,
                 Localization.Get("Player", "MaxAllStatsDesc", "Set all eight skills to 100% for Michael, Franklin and Trevor"));
-            maxStatsItem.Activated += (sender, selected) => MaxAllCharacterStats();
+            maxStatsItem.CheckboxEvent += (sender, state) =>
+            {
+                _maxStatsEnabled = state;
+                ConfigManager.SetBool("Player", "MaxAllStatsEnabled", state);
+                if (state) MaxAllCharacterStats();
+            };
             playerMenu.AddItem(maxStatsItem);
 
             // Money Submenu
@@ -273,7 +280,7 @@ namespace AvernesTreiner.Modules
 
                 bool readBackAtMaximum = false;
                 int observedValue = int.MinValue;
-                for (int attempt = 0; attempt < 3; attempt++)
+                for (int attempt = 0; attempt < 1; attempt++)
                 {
                     if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true))
                         updated++;
@@ -360,8 +367,9 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, "Deposited " + label + " immediately");
             item.Activated += (sender, selected) =>
             {
-                Game.Player.Money += amount;
-                UI.Notify("~g~+" + amount.ToString("C0") + " added successfully!");
+                long newBalance = (long)Game.Player.Money + amount;
+                Game.Player.Money = (int)Math.Min(int.MaxValue, Math.Max(0L, newBalance));
+                UI.Notify("~g~+" + amount.ToString("N0") + " added successfully!");
             };
             menu.AddItem(item);
         }
