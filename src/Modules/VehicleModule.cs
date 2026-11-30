@@ -804,7 +804,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (!IsTrackedVehicleInstanceValid(handle, vehicle)))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle))
                 {
                     _explodedVehicleRemovalBuffer.Add(handle);
                     continue;
@@ -864,7 +864,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (!IsTrackedVehicleInstanceValid(handle, vehicle)))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle))
                 {
                     _trackedVehicleRemovalBuffer.Add(handle);
                     continue;
