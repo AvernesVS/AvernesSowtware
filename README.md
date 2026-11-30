@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.26
+# AvernesTreiner v0.9.27
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -9,6 +9,17 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
 
+
+## v0.9.27 — Story Mode safety and vehicle reliability
+
+Manual in-game regression checklist: [docs/QA-0.9.27.md](docs/QA-0.9.27.md).
+- Disabled whole-ped model replacement because SET_PLAYER_MODEL can detach Story Mode protagonist identity and related map/property state. Arbitrary NPC/animal transformations remain unavailable until a genuinely appearance-only implementation is safe.
+- Maximum vehicle tuning selects wheel categories by vehicle class and known drift models, and never modifies the horn slot.
+- Vehicle spawning probes multiple forward positions and refuses to create a vehicle when no clear nearby position is found.
+- Added a user setting to show or hide trainer action notifications.
+- Re-arms radio controls on vehicle entry without forcing a station change.
+- Extended vehicle God Mode with the native that prevents detachable vehicle parts from breaking; window behavior still requires in-game verification.
+- Preserved the 0.9.26 tracked-vehicle identity and generation-tagged cleanup protections.
 
 ## v0.9.26 — vehicle cleanup identity protection
 
