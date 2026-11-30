@@ -679,11 +679,11 @@ namespace AvernesTreiner.Modules
             // Probe progressively farther positions. The player may already be
             // inside a previously spawned car, so the first point is deliberately
             // beyond normal vehicle length. Reject any point with a nearby vehicle.
-            float[] forwardOffsets = new float[] { 10.0f, 18.0f, 26.0f, 34.0f };
+            float[] forwardOffsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
             for (int i = 0; i < forwardOffsets.Length; i++)
             {
                 Vector3 candidate = player.Position + player.ForwardVector * forwardOffsets[i];
-                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 7.5f);
+                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 10.0f);
                 bool blocked = false;
                 if (nearby != null)
                 {
@@ -691,7 +691,7 @@ namespace AvernesTreiner.Modules
                     {
                         Vehicle other = nearby[j];
                         if (other == null || !other.Exists()) continue;
-                        if (World.GetDistance(candidate, other.Position) < 7.5f)
+                        if (World.GetDistance(candidate, other.Position) < 10.0f)
                         {
                             blocked = true;
                             break;
