@@ -49,7 +49,7 @@ namespace AvernesTreiner.Modules
         private int _autopilotStartTime = 0;
         private int _autopilotStyle = 786603; // Safe / Legal by default
         private float _autopilotAggressiveness = 0.0f;
-        private float _autopilotSpeed = 28.0f; // ~100 km/h
+        private float _autopilotSpeed = 25.0f; // 90 km/h, matching the menu default
         private Vector3 _autopilotDestination = Vector3.Zero;
         private int _brakeHoldCounter = 0;
         private int _lastMaintenanceTime = 0;
@@ -333,6 +333,10 @@ namespace AvernesTreiner.Modules
                 ConfigManager.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
             };
             vehMenu.AddItem(speedUnitItem);
+            vehMenu.OnMenuOpen += (sender) =>
+            {
+                speedUnitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            };
 
             // Flip Vehicle
             var flipItem = new UIMenuItem(Localization.Get("Vehicle", "FlipVehicle", "Manually Flip Vehicle"), Localization.Get("Vehicle", "FlipVehicleDesc", "Rights the vehicle"));
@@ -1651,14 +1655,14 @@ namespace AvernesTreiner.Modules
                                     v.Speed = 8.0f;
                                     v.ApplyForce(v.ForwardVector * 2.0f);
 
-                                    Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, player.Handle, 1.0f);
-                                    Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, 262143);
+                                    Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, player.Handle, _autopilotAggressiveness);
+                                    Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, _autopilotStyle);
                                     Function.Call(Hash.TASK_VEHICLE_DRIVE_TO_COORD_LONGRANGE,
                                         player.Handle,
                                         v.Handle,
                                         _autopilotDestination.X, _autopilotDestination.Y, _autopilotDestination.Z,
                                         _autopilotSpeed,
-                                        262143,
+                                        _autopilotStyle,
                                         20.0f
                                     );
                                 }
