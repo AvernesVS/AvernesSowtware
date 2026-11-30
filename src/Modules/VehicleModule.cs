@@ -1050,7 +1050,7 @@ namespace AvernesTreiner.Modules
             // Keep the handle tracked and retry on the next queue interval.
             // The original abandonment timestamp is retained, so retries do not
             // restart the 60-second eligibility period.
-            _vehicleDeletionQueue.Enqueue(handle);
+            _vehicleDeletionQueue.Enqueue(request);
         }
 
         private void ForgetTrackedVehicle(int handle)
