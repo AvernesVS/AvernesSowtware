@@ -18,7 +18,7 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization. The wanted selector synchronizes with the live wanted level when the menu opens.
 - Persistent player effects are applied on toggles or protagonist changes rather than repeated every 250ms; ped maintenance pauses during screen fades and cutscenes.
 - Max Stats is persisted only after its initial stat-write pass completes and no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
-- Improved Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
+- Improved Unlimited Oxygen (uses the native 50-second cap plus drowning protection), Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
 
 ## v0.9.23 — Bug fixes
 - Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
