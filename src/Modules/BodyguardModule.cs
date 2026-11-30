@@ -118,7 +118,8 @@ namespace AvernesTreiner.Modules
                 Ped target = null;
                 if (player != null && player.Exists())
                 {
-                    RaycastResult ray = World.Raycast(GameplayCamera.Position, GameplayCamera.Direction, 150.0f, IntersectOptions.Peds1);
+                    RaycastResult ray = World.Raycast(GameplayCamera.Position, GameplayCamera.Direction, 150.0f,
+                        IntersectOptions.Peds1 | IntersectOptions.Map, player);
                     if (ray.DitHitEntity && ray.HitEntity is Ped)
                         target = (Ped)ray.HitEntity;
                 }
