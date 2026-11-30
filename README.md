@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.29
+# AvernesTreiner v0.9.30
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -10,9 +10,9 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `build/` — local compiler output (generated, not committed).
 
 
-## v0.9.29 — stability, persistence and gameplay fixes
+## v0.9.30 — bodyguard stability and squad management
 
-Manual in-game regression checklist: [docs/QA-0.9.29.md](docs/QA-0.9.29.md).
+Manual in-game regression checklist: [docs/QA-0.9.30.md](docs/QA-0.9.29.md).
 
 - Protected persistent configuration, saved vehicles and weapon inventory against unreadable/corrupt files; valid backups are recovered and corrupt originals are preserved.
 - Added safe module teardown for player radio, world effects, weapon modifiers, teleport streaming and vehicle boost state.
