@@ -47,6 +47,7 @@ namespace AvernesTreiner.Modules
             "SPECIAL_ABILITY", "STAMINA", "STRENGTH", "LUNG_CAPACITY",
             "WHEELIE_ABILITY", "FLYING_ABILITY", "SHOOTING_ABILITY", "STEALTH_ABILITY"
         };
+        private static readonly Dictionary<string, int> StatHashCache = new Dictionary<string, int>();
         private bool _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
         private bool _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
         private int _lastMaintenanceTime = 0;
@@ -280,48 +281,44 @@ namespace AvernesTreiner.Modules
             return null;
         }
 
+        private static int GetCachedStatHash(string statName)
+        {
+            int hash;
+            if (StatHashCache.TryGetValue(statName, out hash)) return hash;
+            hash = Function.Call<int>(Hash.GET_HASH_KEY, statName);
+            StatHashCache[statName] = hash;
+            return hash;
+        }
+
         private void ApplyStatsForPrefix(string prefix, ref int updated, ref int verified, bool logDetails = false)
         {
-            // Story Mode keeps a separate integer stat for each skill and protagonist.
-            // Write all eight values directly on every refresh instead of trusting a cached
-            // read or stopping Rockstar scripts; those approaches did not reliably update
-            // the affected protagonist skill bars in the user's Legacy build.
             for (int statIndex = 0; statIndex < MaxSkillStatNames.Length; statIndex++)
             {
-                int statHash = Function.Call<int>(Hash.GET_HASH_KEY,
-                    prefix + MaxSkillStatNames[statIndex]);
+                int statHash = GetCachedStatHash(prefix + MaxSkillStatNames[statIndex]);
+                if (!logDetails)
+                {
+                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
+                    continue;
+                }
 
                 bool readBackAtMaximum = false;
                 int observedValue = int.MinValue;
-                for (int attempt = 0; attempt < 1; attempt++)
+                if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
+                using (OutputArgument statValue = new OutputArgument())
                 {
-                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true))
-                        updated++;
-
-                    using (OutputArgument statValue = new OutputArgument())
+                    bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
+                    if (readBack)
                     {
-                        bool readBack = Function.Call<bool>(Hash.STAT_GET_INT,
-                            statHash, statValue, -1);
-                        if (readBack)
-                        {
-                            observedValue = statValue.GetResult<int>();
-                            if (observedValue >= 100)
-                            {
-                                readBackAtMaximum = true;
-                                break;
-                            }
-                        }
+                        observedValue = statValue.GetResult<int>();
+                        readBackAtMaximum = observedValue >= 100;
                     }
                 }
 
                 if (readBackAtMaximum) verified++;
-                if (logDetails)
-                {
-                    DiagnosticsManager.LogInfo("PlayerStats",
-                        prefix + MaxSkillStatNames[statIndex] + " readback=" +
-                        (observedValue == int.MinValue ? "unavailable" : observedValue.ToString()) +
-                        (readBackAtMaximum ? " (maximum)" : " (below maximum)"));
-                }
+                DiagnosticsManager.LogInfo("PlayerStats",
+                    prefix + MaxSkillStatNames[statIndex] + " readback=" +
+                    (observedValue == int.MinValue ? "unavailable" : observedValue.ToString()) +
+                    (readBackAtMaximum ? " (maximum)" : " (below maximum)"));
             }
         }
 
@@ -541,7 +538,7 @@ namespace AvernesTreiner.Modules
             // Refill the meter directly; never simulate aiming or alter weapon controls.
             // The native is called only while the ability is inactive and the meter
             // is not full, so it cannot interrupt an active special-ability animation.
-            if (_infiniteSpecialAbility && now - _lastSpecialAbilityRefillTime >= 500)
+            if (_infiniteSpecialAbility && !_maxStatsEnabled && now - _lastSpecialAbilityRefillTime >= 500)
             {
                 _lastSpecialAbilityRefillTime = now;
                 bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
