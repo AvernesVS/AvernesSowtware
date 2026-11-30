@@ -50,7 +50,6 @@ if exist "%DATA%\Languages\en-US.ini" del /q "%DATA%\Languages\en-US.ini"
 if exist "%DATA%\Languages\ru-RU.ini" del /q "%DATA%\Languages\ru-RU.ini"
 echo AvernesTreiner files removed. User data and other mods were left untouched.
 echo Full user-data backup saved to: "%BACKUP%"
-if exist "%BACKUP%" echo Backup saved to: "%BACKUP%"
 pause
 exit /b 0
 :admin_required
