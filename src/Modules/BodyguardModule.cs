@@ -220,12 +220,18 @@ namespace AvernesTreiner.Modules
                 _lastBodyguardProgressTimes.Clear();
                 _lastBodyguardFollowTaskTimes.Clear();
                 Ped player = Game.Player.Character;
+                if (player == null || !player.Exists() || GetPlayerGroup(player) == null)
+                {
+                    UI.Notify("~y~Cannot regroup: the player group is unavailable.");
+                    return;
+                }
                 foreach (var bg in _bodyguards)
                 {
-                    if (bg != null && bg.Exists())
+                    if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         bg.Task.ClearAll();
-                        Function.Call(Hash.SET_PED_AS_GROUP_MEMBER, bg.Handle, player.CurrentPedGroup.Handle);
+                        bg.RelationshipGroup = player.RelationshipGroup;
+                        TryJoinPlayerGroup(bg, player);
                     }
                 }
                 MaintainBodyguardFollow(player, true);
