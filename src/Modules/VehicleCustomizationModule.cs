@@ -97,15 +97,23 @@ namespace AvernesTreiner.Modules
                 Vehicle currentVehicle = TryGetPlayerVehicle();
                 if (currentVehicle == null) return;
 
-                OutputArgument red = new OutputArgument();
-                OutputArgument green = new OutputArgument();
-                OutputArgument blue = new OutputArgument();
-                Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR,
-                    currentVehicle.Handle, red, green, blue);
+                int redValue;
+                int greenValue;
+                int blueValue;
+                using (OutputArgument red = new OutputArgument())
+                using (OutputArgument green = new OutputArgument())
+                using (OutputArgument blue = new OutputArgument())
+                {
+                    Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR,
+                        currentVehicle.Handle, red, green, blue);
+                    redValue = red.GetResult<int>();
+                    greenValue = green.GetResult<int>();
+                    blueValue = blue.GetResult<int>();
+                }
                 Color currentColor = Color.FromArgb(
-                    Math.Max(0, Math.Min(255, red.GetResult<int>())),
-                    Math.Max(0, Math.Min(255, green.GetResult<int>())),
-                    Math.Max(0, Math.Min(255, blue.GetResult<int>())));
+                    Math.Max(0, Math.Min(255, redValue)),
+                    Math.Max(0, Math.Min(255, greenValue)),
+                    Math.Max(0, Math.Min(255, blueValue)));
 
                 int nearestIndex = 0;
                 long nearestDistance = long.MaxValue;
