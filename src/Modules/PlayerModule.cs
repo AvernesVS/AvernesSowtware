@@ -97,7 +97,7 @@ namespace AvernesTreiner.Modules
             clearWantedItem.Activated += (sender, selected) =>
             {
                 Game.Player.WantedLevel = 0;
-                UI.Notify(Localization.Get("Player", "WantedCleared", "~g~Wanted level cleared!"));
+                ConfigManager.Notify(Localization.Get("Player", "WantedCleared", "~g~Wanted level cleared!"));
             };
             playerMenu.AddItem(clearWantedItem);
 
@@ -111,7 +111,7 @@ namespace AvernesTreiner.Modules
                 if (_neverWanted)
                 {
                     Game.Player.WantedLevel = 0;
-                    UI.Notify(Localization.Get("Player", "WantedBlockedByNeverWanted", "~y~Disable Never Wanted before setting a wanted level."));
+                    ConfigManager.Notify(Localization.Get("Player", "WantedBlockedByNeverWanted", "~y~Disable Never Wanted before setting a wanted level."));
                     return;
                 }
                 Game.Player.WantedLevel = (int)wantedList[safeIndex];
@@ -132,7 +132,7 @@ namespace AvernesTreiner.Modules
                 {
                     p.Health = p.MaxHealth;
                     p.Armor = 100;
-                    UI.Notify(Localization.Get("Player", "HealSuccess", "~g~Health and armor restored!"));
+                    ConfigManager.Notify(Localization.Get("Player", "HealSuccess", "~g~Health and armor restored!"));
                 }
             };
             playerMenu.AddItem(healItem);
@@ -146,7 +146,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "MobileRadio", _mobileRadio);
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
-                UI.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
+                ConfigManager.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
             };
             playerMenu.AddItem(radioItem);
 
@@ -241,7 +241,7 @@ namespace AvernesTreiner.Modules
                     {
                         maxStatsItem.Checked = _maxStatsEnabled;
                         DiagnosticsManager.LogException("PlayerStats.Enable", ex);
-                        UI.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
+                        ConfigManager.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
                     }
                 }
                 else
@@ -263,7 +263,7 @@ namespace AvernesTreiner.Modules
             maxCashItem.Activated += (sender, selected) =>
             {
                 Game.Player.Money = 2147483647;
-                UI.Notify(Localization.Get("Player", "MaximumMoneyApplied", "~g~Maximum cash applied to the active character!"));
+                ConfigManager.Notify(Localization.Get("Player", "MaximumMoneyApplied", "~g~Maximum cash applied to the active character!"));
             };
             moneyMenu.AddItem(maxCashItem);
 
@@ -278,7 +278,7 @@ namespace AvernesTreiner.Modules
                     Function.Call((Hash)0x3AC1F7B898F30C05, character.Handle);
                     Function.Call((Hash)0x6585D955A68452A5, character.Handle);
                     Function.Call((Hash)0x9C720776DAA43E7E, character.Handle);
-                    UI.Notify(Localization.Get("Player", "CleanClothesSuccess", "~b~Clothes cleaned!"));
+                    ConfigManager.Notify(Localization.Get("Player", "CleanClothesSuccess", "~b~Clothes cleaned!"));
                 }
             };
             playerMenu.AddItem(cleanItem);
@@ -408,7 +408,7 @@ namespace AvernesTreiner.Modules
             }
             DiagnosticsManager.LogInfo("PlayerStats", result +
                 "; special ability meter refill applies to the active protagonist only.");
-            UI.Notify(string.Format(Localization.Get("Player", "MaxStatsSummary", "~g~Max Stats: Michael {0}/8, Franklin {1}/8, Trevor {2}/8."),
+            ConfigManager.Notify(string.Format(Localization.Get("Player", "MaxStatsSummary", "~g~Max Stats: Michael {0}/8, Franklin {1}/8, Trevor {2}/8."),
                 verifiedByCharacter[0], verifiedByCharacter[1], verifiedByCharacter[2]));
         }
 
@@ -432,7 +432,7 @@ namespace AvernesTreiner.Modules
                 Game.Player.Money = (int)Math.Min(int.MaxValue, Math.Max(0L, newBalance));
                 CultureInfo amountCulture = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase)
                     ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.GetCultureInfo("en-US");
-                UI.Notify(string.Format(Localization.Get("Player", "CashAdded", "~g~+{0} added successfully!"), amount.ToString("N0", amountCulture)));
+                ConfigManager.Notify(string.Format(Localization.Get("Player", "CashAdded", "~g~+{0} added successfully!"), amount.ToString("N0", amountCulture)));
             };
             menu.AddItem(item);
         }
