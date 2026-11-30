@@ -43,10 +43,10 @@ namespace AvernesTreiner.Modules
             };
             settingsMenu.AddItem(languageItem);
 
-            var unitList = new List<dynamic> { Localization.Get("Settings", "SpeedMetric", "KM/H (Metric)"), Localization.Get("Settings", "SpeedImperial", "MPH (Imperial)") };
+            var unitList = new List<dynamic> { Localization.Get("Settings", "SpeedMetricShort", "KM/H"), Localization.Get("Settings", "SpeedImperialShort", "MPH") };
             int currentUnitIdx = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var unitItem = new UIMenuListItem(
-                Localization.Get("Settings", "SpeedUnit", "Speed Unit"),
+                Localization.Get("Settings", "SpeedUnitShort", "Speed Unit"),
                 unitList,
                 currentUnitIdx,
                 "Switch between KM/H and MPH");
