@@ -544,8 +544,6 @@ namespace AvernesTreiner.Modules
             return false;
         }
 
-        private bool SpawnBodyguard(Model model, string modelName, WeaponHash weapon, string displayName,
-            bool notifyFailure, bool releaseModelWhenFinished)
         private bool TryGetBodyguardSpawnPosition(Ped player, int index, out Vector3 spawnPosition)
         {
             spawnPosition = Vector3.Zero;
@@ -571,6 +569,8 @@ namespace AvernesTreiner.Modules
             return false;
         }
 
+        private bool SpawnBodyguard(Model model, string modelName, WeaponHash weapon, string displayName,
+            bool notifyFailure, bool releaseModelWhenFinished)
         {
             Ped createdBodyguard = null;
             try
