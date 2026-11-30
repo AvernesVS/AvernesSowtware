@@ -400,42 +400,89 @@ namespace AvernesTreiner.Modules
 
         private void DismissAllBodyguards()
         {
-            try
+            _followOrdersActive = false;
+            _defendPositionActive = false;
+            _attackTargetHandle = 0;
+            _defenseTargetHandle = 0;
+            int count = 0;
+            for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
-                _followOrdersActive = false;
-                _defendPositionActive = false;
-                _defenseTargetHandle = 0;
-                _lastVehicleEntryOrderTimes.Clear();
-                _lastBodyguardPositions.Clear();
-                _lastBodyguardProgressTimes.Clear();
-                _lastBodyguardFollowTaskTimes.Clear();
-                _nextRegroupGuardIndex = 0;
-                int count = 0;
-                for (int i = _bodyguards.Count - 1; i >= 0; i--)
+                Ped bg = _bodyguards[i];
+                try
                 {
-                    Ped bg = _bodyguards[i];
                     if (bg != null && bg.Exists())
                     {
-                        int handle = bg.Handle;
+                        bg.IsInvincible = false;
+                        bg.NeverLeavesGroup = false;
                         bg.LeaveGroup();
                         bg.Delete();
                         count++;
-                        DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard dismissed/deleted. Entity handle: " + handle + ".");
                     }
                 }
-                _bodyguards.Clear();
-                DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + "; active count: 0.");
-                UI.Notify("~y~" + count + " members dismissed.");
+                catch (Exception ex) { DiagnosticsManager.LogException("Bodyguards.Dismiss", ex); }
             }
-            catch (Exception ex)
+            _bodyguards.Clear();
+            ClearTrackingState();
+            UI.Notify("~y~" + count + " members dismissed.");
+            DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
+        }
+
+        private void ClearTrackingState()
+        {
+            _lastVehicleEntryOrderTimes.Clear();
+            _lastBodyguardPositions.Clear();
+            _lastBodyguardProgressTimes.Clear();
+            _lastBodyguardFollowTaskTimes.Clear();
+            _nextRegroupGuardIndex = 0;
+            _lastRegroupTeleportTime = 0;
+            _lastFollowMaintenanceTime = 0;
+            _lastDefenseScanTime = 0;
+        }
+
+        private PedGroup GetPlayerGroup(Ped player)
+        {
+            if (player == null || !player.Exists() || !player.IsInGroup) return null;
+            PedGroup group = player.CurrentPedGroup;
+            return group != null && group.Exists() ? group : null;
+        }
+
+        private bool TryJoinPlayerGroup(Ped guard, Ped player)
+        {
+            if (guard == null || !guard.Exists() || player == null || !player.Exists()) return false;
+            PedGroup group = GetPlayerGroup(player);
+            if (group == null) return false;
+            if (group.Contains(guard)) return true;
+            if (group.MemberCount >= 7) return false;
+            group.Add(guard, false);
+            return group.Contains(guard);
+        }
+
+        public void OnAborted()
+        {
+            _followOrdersActive = false;
+            _defendPositionActive = false;
+            _attackTargetHandle = 0;
+            for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
-                UI.Notify("~r~Error: " + ex.Message);
+                Ped guard = _bodyguards[i];
+                try
+                {
+                    if (guard == null || !guard.Exists()) continue;
+                    guard.IsInvincible = false;
+                    guard.NeverLeavesGroup = false;
+                    guard.LeaveGroup();
+                    guard.Delete();
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Bodyguards.AbortCleanup", ex); }
             }
+            _bodyguards.Clear();
+            ClearTrackingState();
         }
 
         public void ReloadSettings()
         {
             _godModeSquad = ConfigManager.GetBool("Bodyguards", "GodModeSquad", false);
+            ClearTrackingState();
             for (int i = 0; i < _bodyguards.Count; i++)
             {
                 Ped guard = _bodyguards[i];
