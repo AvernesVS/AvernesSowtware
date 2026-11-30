@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class WeaponModule : IAvernesModule
+    public class WeaponModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Weapon"; } }
 
@@ -767,6 +767,31 @@ namespace AvernesTreiner.Modules
                     ConfigManager.Notify("~r~Weapon inventory could not be saved. Check Documents\\AvernesTreiner.");
                 }
             }
+        }
+
+        public void OnAborted()
+        {
+            try
+            {
+                Ped player = Game.Player.Character;
+                if (player != null && player.Exists())
+                {
+                    // These controls are ped/player scoped and otherwise survive script unload.
+                    Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, false);
+                    Function.Call((Hash)0x614DA022990752DC, player.Handle, 100);
+                }
+                Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, 1.0f);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Weapons.AbortCleanup", ex);
+            }
+
+            _lastWeaponPedHandle = 0;
+            _lastClipRefreshTime = 0;
+            _lastAmmoRefreshTime = 0;
+            _lastRecommendedAttachmentWeaponHash = 0;
+            _lastRecommendedAttachmentPedHandle = 0;
         }
 
         public void ReloadSettings()
