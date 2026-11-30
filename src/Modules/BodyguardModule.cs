@@ -488,7 +488,11 @@ namespace AvernesTreiner.Modules
             try
             {
                 Ped player = Game.Player.Character;
-                if (player == null || !player.Exists()) return false;
+                if (player == null || !player.Exists())
+                {
+                    if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
+                    return false;
+                }
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
