@@ -72,6 +72,7 @@ namespace AvernesTreiner.Modules
         private int _restoreInventoryAt;
         private bool _inventoryRestorePending;
         private bool _inventoryFileLoaded;
+        private bool _inventoryStorageRecoveryRequired;
         private bool _inventorySaveErrorNotified;
         private static bool _inventoryModelHashesInitialized;
         private static int _michaelInventoryModelHash;
@@ -391,12 +392,15 @@ namespace AvernesTreiner.Modules
         {
             if (_inventoryFileLoaded) return;
 
+            bool inventoryFilesFound = false;
             try
             {
                 string directory = Path.GetDirectoryName(WeaponInventoryPath);
                 if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
 
-                string[] candidates = new string[] { WeaponInventoryPath, WeaponInventoryPath + ".bak" };
+                string backupPath = WeaponInventoryPath + ".bak";
+                inventoryFilesFound = File.Exists(WeaponInventoryPath) || File.Exists(backupPath);
+                string[] candidates = new string[] { WeaponInventoryPath, backupPath };
                 for (int candidateIndex = 0; candidateIndex < candidates.Length; candidateIndex++)
                 {
                     string candidate = candidates[candidateIndex];
@@ -430,22 +434,42 @@ namespace AvernesTreiner.Modules
                         _lastInventoryJson = json;
                         if (candidateIndex == 1)
                         {
-                            // Restore a valid backup over a damaged/missing primary file.
-                            File.Copy(candidate, WeaponInventoryPath, true);
+                            // A valid backup remains usable in memory even if restoring the primary fails.
+                            try
+                            {
+                                File.Copy(candidate, WeaponInventoryPath, true);
+                            }
+                            catch (Exception ex)
+                            {
+                                _inventoryStorageRecoveryRequired = true;
+                                DiagnosticsManager.LogException("Weapons.InventoryBackupRestore", ex);
+                            }
                         }
                         return;
                     }
                     catch
                     {
-                        // Try the backup if the primary file is damaged or incompatible.
+                        // Try the backup if the primary is damaged or incompatible.
                     }
                 }
+
+                if (inventoryFilesFound)
+                {
+                    // Do not replace unreadable inventory files with a fresh snapshot automatically.
+                    _inventoryStorageRecoveryRequired = true;
+                    DiagnosticsManager.LogWarning("Weapons",
+                        "Weapon inventory files are unreadable; automatic writes are disabled to preserve them.");
+                    ConfigManager.Notify("~r~Weapon inventory data is damaged. Original files have been preserved.");
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                // A damaged optional inventory file must never prevent the trainer from loading.
                 _savedInventories.Clear();
                 _lastInventoryJson = string.Empty;
+                _inventoryStorageRecoveryRequired = inventoryFilesFound;
+                DiagnosticsManager.LogException("Weapons.InventoryLoad", ex);
+                if (_inventoryStorageRecoveryRequired)
+                    ConfigManager.Notify("~r~Weapon inventory could not be recovered. Original files have been preserved.");
             }
             finally
             {
@@ -455,6 +479,7 @@ namespace AvernesTreiner.Modules
 
         private bool SaveWeaponInventories()
         {
+            if (_inventoryStorageRecoveryRequired) return false;
             try
             {
                 string json = new JavaScriptSerializer().Serialize(_savedInventories);
