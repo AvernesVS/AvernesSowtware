@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.23
+# AvernesTreiner v0.9.24
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -8,6 +8,10 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `resources/` — default runtime configuration, language and JSON data copied into the installer.
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
+
+## v0.9.24 — Diagnostics path correction
+- Corrected the diagnostics directory spelling to `AvernesBags` in runtime, installer, documentation and localization.
+- Existing files in the former misspelled `AvernesBags` folder are copied into the corrected folder without overwriting existing files.
 
 ## v0.9.23 — Bug fixes
 - Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
@@ -161,7 +165,7 @@ Default menu key: **F10**.
 - Weapon inventory capture now explicitly includes the currently selected owned weapon even when its hash is absent from the legacy weapon catalogue, improving DLC weapon persistence.
 - Drive on Water queries the water surface from above the vehicle and preserves horizontal momentum while keeping the vehicle above the surface.
 - Existing diagnostics, menu controls, vehicle spawning and bodyguard follow/vehicle entry behavior are preserved.
-- Diagnostics logs are stored in `GTA V\\scripts\\AvermesBags\\Logs`; exported ZIP reports are stored in `GTA V\\scripts\\AvermesBags`.
+- Diagnostics logs are stored in `GTA V\\scripts\\AvernesBags\\Logs`; exported ZIP reports are stored in `GTA V\\scripts\\AvernesBags`.
 ## v0.9.7 — Aim Bot, bodyguards and diagnostics
 - Aim Bot now filters non-human peds, the player's relationship group, current squad members and peds identified by the game as friends.
 - Added a restricted whitelist for Ammu-Nation shooting-range target props; arbitrary world objects are not eligible. The exact target model set still requires in-game confirmation on GTA V Legacy 1.0.2245.0.
