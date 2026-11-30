@@ -53,6 +53,9 @@ namespace AvernesTreiner.Modules
         private bool _trafficRammer = ConfigManager.GetBool("Vehicle", "TrafficRammer", false);
         private readonly List<Prop> _spawnedRamps = new List<Prop>();
         private static readonly Dictionary<int, Vehicle> _trackedSpawnedVehicles = new Dictionary<int, Vehicle>();
+        // GTA can recycle entity handles. Retain a model fingerprint to avoid treating
+        // a different vehicle that inherited a handle as a trainer-spawned vehicle.
+        private static readonly Dictionary<int, int> _trackedSpawnedVehicleModelHashes = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
@@ -767,11 +770,28 @@ namespace AvernesTreiner.Modules
             if (vehicle == null || !vehicle.Exists()) return;
             int handle = vehicle.Handle;
             _trackedSpawnedVehicles[handle] = vehicle;
+            _trackedSpawnedVehicleModelHashes[handle] = vehicle.Model.Hash;
             if (protectFromCleanup) _protectedSavedVehicles.Add(handle);
             else _protectedSavedVehicles.Remove(handle);
             if (Function.Call<bool>(Hash.GET_MISSION_FLAG))
                 _missionSpawnedVehicles.Add(handle);
             _abandonedSince.Remove(handle);
+        }
+
+        private static bool IsTrackedVehicleInstanceValid(int handle, Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists() ||
+                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                return false;
+
+            int expectedModelHash;
+            if (!_trackedSpawnedVehicleModelHashes.TryGetValue(handle, out expectedModelHash))
+                return false;
+
+            int actualModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, handle);
+            int entityType = Function.Call<int>(Hash.GET_ENTITY_TYPE, handle);
+            return entityType == 2 && actualModelHash == expectedModelHash &&
+                vehicle.Model.Hash == expectedModelHash;
         }
 
         private void CleanupExplodedSpawnedVehicles(int now)
@@ -784,8 +804,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (vehicle == null || !vehicle.Exists() ||
-                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle)))
                 {
                     _explodedVehicleRemovalBuffer.Add(handle);
                     continue;
@@ -845,8 +864,7 @@ namespace AvernesTreiner.Modules
             {
                 int handle = entry.Key;
                 Vehicle vehicle = entry.Value;
-                if (vehicle == null || !vehicle.Exists() ||
-                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                if (!IsTrackedVehicleInstanceValid(handle, vehicle)))
                 {
                     _trackedVehicleRemovalBuffer.Add(handle);
                     continue;
@@ -927,8 +945,7 @@ namespace AvernesTreiner.Modules
             int handle = _vehicleDeletionQueue.Dequeue();
             Vehicle vehicle;
             if (!_trackedSpawnedVehicles.TryGetValue(handle, out vehicle) ||
-                vehicle == null || !vehicle.Exists() ||
-                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                !IsTrackedVehicleInstanceValid(handle, vehicle))
             {
                 ForgetTrackedVehicle(handle);
                 return;
@@ -1015,6 +1032,7 @@ namespace AvernesTreiner.Modules
         private void ForgetTrackedVehicle(int handle)
         {
             _trackedSpawnedVehicles.Remove(handle);
+            _trackedSpawnedVehicleModelHashes.Remove(handle);
             _abandonedSince.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
             _protectedSavedVehicles.Remove(handle);
