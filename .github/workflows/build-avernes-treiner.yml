@@ -134,6 +134,7 @@ jobs:
           if ($vehicleSource -notmatch 'TryFindVehicleSpawnPosition' -or $vehicleSource -notmatch 'World.GetNearbyVehicles\(candidate, 7\.5f\)' -or $vehicleSource -notmatch 'forwardOffsets') { throw 'Vehicle spawn spacing and nearby-vehicle collision checks are missing.' }
           if ($vehicleSource -notmatch 'ApplyMaximumVehicleTuning' -or $vehicleSource -notmatch 'if \(\(int\)mod == 14\) continue;' -or $vehicleSource -notmatch 'KnownDriftVehicleModels' -or $vehicleSource -notmatch 'GET_VEHICLE_CLASS') { throw 'Maximum tuning must classify vehicle wheels and must never alter the horn slot.' }
           if ($vehicleSource -notmatch '0x59BF8C3D52C92F66' -or $vehicleSource -notmatch '_lastRadioControlVehicleHandle') { throw 'Vehicle part protection or radio control re-arming is missing.' }
+          if ($vehicleSource -notmatch 'RepairVehicleWindows' -or $vehicleSource -notmatch '0x772282EBEB95E682') { throw 'Vehicle God Mode must restore broken glass on its throttled maintenance cadence.' }
           $skinSource = Get-Content (Join-Path $root 'src\Modules\SkinChangerModule.cs') -Raw
           if ($skinSource -match 'SET_PLAYER_MODEL|ChangeSkin\(' -or $skinSource -notmatch 'Story Mode-safe appearance mode' -or $skinSource -notmatch 'safeModeItem.Enabled = false') { throw 'Unsafe whole-ped model replacement must remain disabled until an appearance-only implementation exists.' }
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
