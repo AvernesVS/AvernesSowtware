@@ -217,8 +217,8 @@ namespace AvernesTreiner.Core
             try
             {
                 EnsureConfigFile();
-                if (_settings == null)
-                    _settings = ScriptSettings.Load(_configPath);
+                if (_settings == null && !Load())
+                    throw new InvalidDataException(LastError ?? "Config.ini could not be loaded or recovered.");
 
                 _settings.SetValue("General", "Language", _language);
                 _settings.SetValue("General", "MenuKey", "F10");
@@ -226,7 +226,20 @@ namespace AvernesTreiner.Core
                 _settings.SetValue("General", "Title", "AvernesTreiner");
                 _settings.SetValue("General", "SpeedUnit", _speedUnit);
                 string backupPath = _configPath + ".bak";
-                if (File.Exists(_configPath)) File.Copy(_configPath, backupPath, true);
+                if (File.Exists(_configPath))
+                {
+                    // Do not replace a known-good backup with a corrupt or unreadable primary file.
+                    bool primaryIsValid = false;
+                    try
+                    {
+                        ScriptSettings.Load(_configPath);
+                        primaryIsValid = true;
+                    }
+                    catch { }
+
+                    if (primaryIsValid)
+                        File.Copy(_configPath, backupPath, true);
+                }
                 _settings.Save();
 
                 if (!File.Exists(_configPath))
