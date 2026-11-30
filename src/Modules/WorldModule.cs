@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class WorldModule : IAvernesModule
+    public class WorldModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "World"; } }
 
@@ -166,6 +166,16 @@ namespace AvernesTreiner.Modules
             _lastWorldSettingsApplyTime = now;
             if (_freezeTime) Function.Call(Hash.PAUSE_CLOCK, true);
             if (_moonGravity) World.GravityLevel = 1;
+        }
+
+        public void OnAborted()
+        {
+            // These are global game states; do not leave them altered after script unload.
+            Function.Call(Hash.PAUSE_CLOCK, false);
+            World.GravityLevel = 0;
+            Game.TimeScale = 1.0f;
+            Function.Call(Hash.SET_TIME_SCALE, 1.0f);
+            Function.Call(Hash.CLEAR_TIMECYCLE_MODIFIER);
         }
     }
 }
