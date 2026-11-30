@@ -67,6 +67,7 @@ namespace AvernesTreiner.Modules
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
+        private static readonly HashSet<int> _waterDisabledSpawnedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
         private sealed class PendingVehicleDeletion
         {
@@ -669,6 +670,15 @@ namespace AvernesTreiner.Modules
             {
                 try { vehicle.ToggleMod(toggle, true); } catch { }
             }
+            try { vehicle.WindowTint = VehicleWindowTint.PureBlack; } catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Tint", ex); }
+            try { Function.Call((Hash)0x9088EB5A43FFB0A1, vehicle.Handle, 1); } catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Plate", ex); }
+            try
+            {
+                vehicle.NeonLightsColor = Color.White;
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Left, true); vehicle.SetNeonLightsOn(VehicleNeonLight.Right, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Front, true); vehicle.SetNeonLightsOn(VehicleNeonLight.Back, true);
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Neon", ex); }
         }
 
         private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
@@ -912,8 +922,20 @@ namespace AvernesTreiner.Modules
                 }
 
                 // Only inspect entities explicitly registered as trainer-spawned.
-                bool exploded = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) ||
-                    Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle) <= -4000.0f;
+                float engineHealth = Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle);
+                if (engineHealth <= 0.0f && Function.Call<bool>(Hash.IS_ENTITY_IN_WATER, handle)) _waterDisabledSpawnedVehicles.Add(handle);
+                if (_waterDisabledSpawnedVehicles.Contains(handle))
+                {
+                    int driverHandle = Function.Call<int>(Hash.GET_PED_IN_VEHICLE_SEAT, handle, -1);
+                    int passengerCount = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_OF_PASSENGERS, handle);
+                    if (driverHandle == 0 && passengerCount == 0)
+                    {
+                        try { Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true); using (OutputArgument vehicleHandle = new OutputArgument(handle)) Function.Call(Hash.DELETE_VEHICLE, vehicleHandle); } catch { }
+                        if (Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle)) { try { if (vehicle.Exists()) vehicle.Delete(); } catch { } }
+                        _explodedVehicleRemovalBuffer.Add(handle); continue;
+                    }
+                }
+                bool exploded = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) || engineHealth <= -4000.0f;
                 if (!exploded) continue;
 
                 try
@@ -1152,6 +1174,7 @@ namespace AvernesTreiner.Modules
             _abandonedSince.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
             _protectedSavedVehicles.Remove(handle);
+            _waterDisabledSpawnedVehicles.Remove(handle);
             _pendingVehicleDeletion.Remove(handle);
         }
 
@@ -1356,6 +1379,11 @@ namespace AvernesTreiner.Modules
                         if (maintenanceTick)
                         {
                             ApplyVehicleGodMode(v, true);
+                            if (Function.Call<bool>((Hash)0xBCDC5017D3CE1E9E, v.Handle))
+                            {
+                                Function.Call(Hash.SET_VEHICLE_FIXED, v.Handle);
+                                ApplyVehicleGodMode(v, true);
+                            }
                             RepairVehicleWindows(v);
                         }
                         // Collision deformation can be applied between maintenance ticks.

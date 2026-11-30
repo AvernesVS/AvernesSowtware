@@ -36,6 +36,9 @@ namespace AvernesTreiner.Modules
         private bool _defendPositionActive;
         private Vector3 _defensePosition;
         private int _lastDefenseScanTime;
+        private int _lastPlayerThreatScanTime;
+        private int _playerDefenseTargetHandle;
+        private int _playerDefenseTargetModelHash;
         private int _cachedVehicleHandle;
         private int _cachedVehicleModelHash;
         private int _cachedVehicleSeatCount;
@@ -721,6 +724,8 @@ namespace AvernesTreiner.Modules
             _defendPositionActive = false;
             _attackTargetHandle = 0;
             _attackTargetModelHash = 0;
+            _playerDefenseTargetHandle = 0;
+            _playerDefenseTargetModelHash = 0;
             for (int i = _bodyguards.Count - 1; i >= 0; i--)
             {
                 Ped guard = _bodyguards[i];
@@ -900,6 +905,41 @@ namespace AvernesTreiner.Modules
             // limited to HATE relationships or NPCs actively fighting the player.
             return relationship == 5 || Function.Call<bool>((Hash)0x4859F1FC66A6278E,
                 candidate.Handle, player.Handle);
+        }
+
+        private void MaintainPlayerDefense(int now)
+        {
+            if (now - _lastPlayerThreatScanTime < 350) return;
+            _lastPlayerThreatScanTime = now;
+            Ped player = Game.Player.Character;
+            if (player == null || !player.Exists() || _bodyguards.Count == 0 || _attackTargetHandle != 0 || _defendPositionActive) return;
+            Ped threat = FindNearestHostile(player.Position, player, 55.0f);
+            if (threat == null)
+            {
+                if (_playerDefenseTargetHandle != 0)
+                {
+                    int oldTarget = _playerDefenseTargetHandle; _playerDefenseTargetHandle = 0; _playerDefenseTargetModelHash = 0;
+                    for (int i = 0; i < _bodyguards.Count; i++)
+                    {
+                        Ped guard = _bodyguards[i];
+                        if (guard == null || !guard.Exists() || guard.IsDead || guard.IsInVehicle()) continue;
+                        if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, oldTarget))
+                        { guard.Task.ClearAll(); if (_followOrdersActive) TryJoinPlayerGroup(guard, player); }
+                        _wasGuardInCombat[guard.Handle] = false;
+                    }
+                }
+                return;
+            }
+            if (_playerDefenseTargetHandle == threat.Handle && _playerDefenseTargetModelHash == threat.Model.Hash) return;
+            _playerDefenseTargetHandle = threat.Handle; _playerDefenseTargetModelHash = threat.Model.Hash;
+            int ordered = 0;
+            for (int i = 0; i < _bodyguards.Count; i++)
+            {
+                Ped guard = _bodyguards[i];
+                if (guard == null || !guard.Exists() || guard.IsDead || guard.Handle == threat.Handle || guard.IsInVehicle()) continue;
+                guard.Task.ClearAll(); guard.Task.FightAgainst(threat); _wasGuardInCombat[guard.Handle] = true; ordered++;
+            }
+            DiagnosticsManager.LogDetail("Bodyguards", "Automatic player-defense order issued. Threat: " + threat.Handle + "; guards: " + ordered + ".");
         }
 
         private void MonitorDefenseCombatRecovery()
@@ -1212,6 +1252,7 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.LogInfo("Bodyguards", "Player ped changed; bodyguard group links refreshed.");
             }
 
+            MaintainPlayerDefense(now);
             if (now - _lastCleanupTime < 1000) return;
             _lastCleanupTime = now;
 

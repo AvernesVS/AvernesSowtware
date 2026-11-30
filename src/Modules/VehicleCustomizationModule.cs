@@ -67,7 +67,7 @@ namespace AvernesTreiner.Modules
 
             var neonColorList = new List<dynamic> { Localization.Get("Customization", "ColorBlue", "Blue"), Localization.Get("Customization", "ColorRed", "Red"), Localization.Get("Customization", "ColorGreen", "Green"), Localization.Get("Customization", "ColorYellow", "Yellow"), Localization.Get("Customization", "ColorPurple", "Purple"), Localization.Get("Customization", "ColorOrange", "Orange"), Localization.Get("Customization", "ColorWhite", "White"), Localization.Get("Customization", "ColorPink", "Pink"), Localization.Get("Customization", "ColorCyan", "Cyan") };
             var neonColors = new[] { Color.DeepSkyBlue, Color.Red, Color.LimeGreen, Color.Yellow, Color.Purple, Color.Orange, Color.White, Color.HotPink, Color.Cyan };
-            var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 0, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
+            var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 6, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
             neonColorItem.OnListChanged += (sender, index) =>
             {
                 Vehicle v = GetPlayerVehicle();
@@ -183,15 +183,19 @@ namespace AvernesTreiner.Modules
 
             // 7. License Plates
             var plateMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "PlateMenu", "Vehicle License Plate"));
-            var plateStyles = new List<dynamic> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton"), Localization.Get("Customization", "PlateSanAndreas", "San Andreas Black") };
+            var plateStyles = new List<dynamic> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White 1"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateBlueWhite3", "Blue on White 3"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton") };
+            var plateStyleNativeIds = new[] { 3, 1, 2, 0, 4, 5 };
             var plateItem = new UIMenuListItem(Localization.Get("Customization", "PlateStyle", "Plate Style"), plateStyles, 0, Localization.Get("Customization", "PlateStyleDesc", "Changes the license plate style"));
             plateItem.OnListChanged += (sender, index) =>
             {
                 Vehicle v = GetPlayerVehicle();
-                if (v != null)
-                {
-                    v.NumberPlateType = (NumberPlateType)index;
-                }
+                if (v != null && index >= 0 && index < plateStyleNativeIds.Length) Function.Call((Hash)0x9088EB5A43FFB0A1, v.Handle, plateStyleNativeIds[index]);
+            };
+            plateMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle v = GetPlayerVehicle(); if (v == null) return;
+                int currentStyle = Function.Call<int>((Hash)0xF11BC2DD9A3E5D6F, v.Handle);
+                for (int i = 0; i < plateStyleNativeIds.Length; i++) if (plateStyleNativeIds[i] == currentStyle) { plateItem.Index = i; break; }
             };
             plateMenu.AddItem(plateItem);
 
