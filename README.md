@@ -11,7 +11,7 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 
 ## v0.9.24 — Diagnostics path correction
 - Corrected the diagnostics directory spelling to `AvernesBags` in runtime, installer, documentation and localization.
-- Existing files in the former misspelled `AvernesBags` folder are copied into the corrected folder without overwriting existing files.
+- Existing files in the former misspelled `AvermesBags` folder are copied into the corrected folder without overwriting existing files.
 
 ## v0.9.23 — Bug fixes
 - Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
