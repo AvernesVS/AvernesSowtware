@@ -527,7 +527,8 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
             }
             Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, false);
+            // Restore normal radio controls; disabling the optional mobile radio must not lock vehicle radio input.
+            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
             if (_neverWantedApplied)
             {
                 Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
