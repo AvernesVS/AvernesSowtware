@@ -56,11 +56,18 @@ namespace AvernesTreiner.Modules
         // GTA can recycle entity handles. Retain a model fingerprint to avoid treating
         // a different vehicle that inherited a handle as a trainer-spawned vehicle.
         private static readonly Dictionary<int, int> _trackedSpawnedVehicleModelHashes = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> _trackedVehicleGenerations = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
-        private readonly Queue<int> _vehicleDeletionQueue = new Queue<int>();
+        private sealed class PendingVehicleDeletion
+        {
+            public int Handle;
+            public int Generation;
+        }
+
+        private readonly Queue<PendingVehicleDeletion> _vehicleDeletionQueue = new Queue<PendingVehicleDeletion>();
         private readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
         private readonly List<int> _trackedVehicleRemovalBuffer = new List<int>();
         private readonly List<int> _explodedVehicleRemovalBuffer = new List<int>();
@@ -769,6 +776,11 @@ namespace AvernesTreiner.Modules
         {
             if (vehicle == null || !vehicle.Exists()) return;
             int handle = vehicle.Handle;
+            int generation;
+            _trackedVehicleGenerations.TryGetValue(handle, out generation);
+            _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
+            // Invalidate any queued deletion request from the previous entity that used this handle.
+            _pendingVehicleDeletion.Remove(handle);
             _trackedSpawnedVehicles[handle] = vehicle;
             _trackedSpawnedVehicleModelHashes[handle] = vehicle.Model.Hash;
             if (protectFromCleanup) _protectedSavedVehicles.Add(handle);
@@ -934,15 +946,27 @@ namespace AvernesTreiner.Modules
 
         private void QueueVehicleDeletion(int handle)
         {
-            if (_pendingVehicleDeletion.Add(handle))
-                _vehicleDeletionQueue.Enqueue(handle);
+            if (!_pendingVehicleDeletion.Add(handle)) return;
+            int generation;
+            if (!_trackedVehicleGenerations.TryGetValue(handle, out generation))
+            {
+                _pendingVehicleDeletion.Remove(handle);
+                return;
+            }
+            _vehicleDeletionQueue.Enqueue(new PendingVehicleDeletion { Handle = handle, Generation = generation });
         }
 
         private void ProcessNextVehicleDeletion(Ped player, int now)
         {
             if (_vehicleDeletionQueue.Count == 0) return;
 
-            int handle = _vehicleDeletionQueue.Dequeue();
+            PendingVehicleDeletion request = _vehicleDeletionQueue.Dequeue();
+            int handle = request.Handle;
+            int currentGeneration;
+            if (!_trackedVehicleGenerations.TryGetValue(handle, out currentGeneration) ||
+                currentGeneration != request.Generation)
+                return; // A newer entity has reused this handle; ignore the stale queue entry.
+
             Vehicle vehicle;
             if (!_trackedSpawnedVehicles.TryGetValue(handle, out vehicle) ||
                 !IsTrackedVehicleInstanceValid(handle, vehicle))
@@ -1031,6 +1055,9 @@ namespace AvernesTreiner.Modules
 
         private void ForgetTrackedVehicle(int handle)
         {
+            int generation;
+            _trackedVehicleGenerations.TryGetValue(handle, out generation);
+            _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
             _trackedSpawnedVehicles.Remove(handle);
             _trackedSpawnedVehicleModelHashes.Remove(handle);
             _abandonedSince.Remove(handle);
