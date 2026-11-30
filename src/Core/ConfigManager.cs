@@ -103,7 +103,12 @@ namespace AvernesTreiner.Core
 
             // Migrate existing files from the old game-local folder only when the
             // permanent Documents copy does not already exist. Never overwrite user data.
-            string[] userFiles = new string[] { "Config.ini", "SavedVehicles.json", "WeaponInventory.json", "addons.json" };
+            string[] userFiles = new string[] {
+                "Config.ini", "Config.ini.bak",
+                "SavedVehicles.json", "SavedVehicles.json.bak",
+                "WeaponInventory.json", "WeaponInventory.json.bak",
+                "addons.json"
+            };
             for (int i = 0; i < userFiles.Length; i++)
             {
                 string destination = Path.Combine(UserConfigDirectory, userFiles[i]);
@@ -150,6 +155,10 @@ namespace AvernesTreiner.Core
                     string backupPath = _configPath + ".bak";
                     if (File.Exists(backupPath))
                     {
+                        // Validate the backup before touching the unreadable primary file.
+                        ScriptSettings.Load(backupPath);
+                        if (File.Exists(_configPath) && new FileInfo(_configPath).Length > 0)
+                            PreserveCorruptConfigFile();
                         File.Copy(backupPath, _configPath, true);
                         _settings = ScriptSettings.Load(_configPath);
                         _language = _settings.GetValue("General", "Language", "en-US");
@@ -163,6 +172,13 @@ namespace AvernesTreiner.Core
                 LastError = ex.Message;
                 return false;
             }
+        }
+
+        private static void PreserveCorruptConfigFile()
+        {
+            if (string.IsNullOrEmpty(_configPath) || !File.Exists(_configPath)) return;
+            string corruptPath = _configPath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+            File.Copy(_configPath, corruptPath, false);
         }
 
         public static void Notify(string message)
@@ -239,6 +255,8 @@ namespace AvernesTreiner.Core
 
                     if (primaryIsValid)
                         File.Copy(_configPath, backupPath, true);
+                    else
+                        PreserveCorruptConfigFile();
                 }
                 _settings.Save();
 

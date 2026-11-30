@@ -451,6 +451,12 @@ namespace AvernesTreiner.Modules
                             // A valid backup remains usable in memory even if restoring the primary fails.
                             try
                             {
+                                if (File.Exists(WeaponInventoryPath))
+                                {
+                                    string corruptPath = WeaponInventoryPath + ".corrupt-" +
+                                        DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                                    File.Copy(WeaponInventoryPath, corruptPath, false);
+                                }
                                 File.Copy(candidate, WeaponInventoryPath, true);
                             }
                             catch (Exception ex)
