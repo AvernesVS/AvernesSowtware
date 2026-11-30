@@ -6,7 +6,7 @@ namespace AvernesTreiner.Modules
 {
     /// <summary>
     /// Deliberately disables whole-ped model replacement in Story Mode.
-    /// SET_PLAYER_MODEL replaces the protagonist ped and can detach Story Mode
+    /// Whole-ped replacement replaces the protagonist ped and can detach Story Mode
     /// identity/UI state (properties, map markers and character-specific data).
     /// A safe appearance-only implementation must use clothing components on the
     /// existing protagonist ped; arbitrary NPC/animal models cannot meet that contract.
