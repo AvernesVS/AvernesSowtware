@@ -366,6 +366,11 @@ namespace AvernesTreiner.Modules
                     Function.Call((Hash)0xADF692B254977C0C, bg.Handle, (uint)weapon, true);
                 bg.NeverLeavesGroup = true;
                 bg.Accuracy = sniper ? 95 : 85;
+                if (sniper)
+                {
+                    Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
+                    Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, 1);
+                }
                 bg.RelationshipGroup = player.RelationshipGroup;
 
                 playerGroup.Add(bg, false);
