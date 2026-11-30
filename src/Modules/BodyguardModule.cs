@@ -248,6 +248,9 @@ namespace AvernesTreiner.Modules
                 _wasGuardInCombat.Clear();
                 _defensePosition = holdPlayer.Position;
                 _lastDefenseScanTime = 0;
+            _lastPlayerThreatScanTime = 0;
+            _playerDefenseTargetHandle = 0;
+            _playerDefenseTargetModelHash = 0;
                 _defenseTargetHandle = 0;
                 _defenseTargetModelHash = 0;
                 foreach (var bg in _bodyguards)
