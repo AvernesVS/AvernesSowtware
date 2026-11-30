@@ -24,7 +24,7 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet2, NativeUI,
 
 ## Vehicle God Mode and radio
 
-- [ ] Enable Vehicle God Mode, collide with traffic and barriers at low and high speed; inspect body, engine, tires and detachable parts.
+- [ ] Enable Vehicle God Mode, collide with traffic and barriers at low and high speed; inspect body, engine, tires and detachable parts; check that broken glass is restored on the next maintenance pass (about 250 ms).
 - [ ] Drive through a train collision test; check whether all windows remain intact. Record any glass damage: the current implementation does not use the glass-processing suppression native.
 - [ ] Enable Vehicle God Mode on a vehicle with existing visual damage and verify whether deformation marks are cleared or remain.
 - [ ] Disable Vehicle God Mode and confirm normal vehicle damage behavior returns.
