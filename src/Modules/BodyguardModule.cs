@@ -47,30 +47,30 @@ namespace AvernesTreiner.Modules
 
             // 1. Single Bodyguards
             var singleMenu = menuPool.AddSubMenu(bgMenu, Localization.Get("Bodyguards", "SpawnIndividual", "Spawn Individual Bodyguard"));
-            AddSingleBgItem(singleMenu, "SWAT Officer", "s_m_y_swat_01", WeaponHash.CarbineRifle);
-            AddSingleBgItem(singleMenu, "Military Soldier", "s_m_y_marine_01", WeaponHash.CombatMG);
-            AddSingleBgItem(singleMenu, "Security Agent", "s_m_m_security_01", WeaponHash.SMG);
-            AddSingleBgItem(singleMenu, "Ballas Member", "g_m_y_ballaorig_01", WeaponHash.MicroSMG);
-            AddSingleBgItem(singleMenu, "Families Member (Grove Street)", "g_m_y_famdnf_01", WeaponHash.PumpShotgun);
-            AddSingleBgItem(singleMenu, "Vagos Member", "g_m_y_salvagoon_01", WeaponHash.CombatPistol);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "SwatOfficer", "SWAT Officer"), "s_m_y_swat_01", WeaponHash.CarbineRifle);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "MilitarySoldier", "Military Soldier"), "s_m_y_marine_01", WeaponHash.CombatMG);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "SecurityAgent", "Security Agent"), "s_m_m_security_01", WeaponHash.SMG);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "BallasMember", "Ballas Member"), "g_m_y_ballaorig_01", WeaponHash.MicroSMG);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "FamiliesMember", "Families Member (Grove Street)"), "g_m_y_famdnf_01", WeaponHash.PumpShotgun);
+            AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "VagosMember", "Vagos Member"), "g_m_y_salvagoon_01", WeaponHash.CombatPistol);
             AddSingleBgItem(singleMenu, Localization.Get("Bodyguards", "SpawnSniper", "Sniper Bodyguard"), "s_m_y_blackops_01", WeaponHash.SniperRifle);
 
             // 2. Squads
             var squadMenu = menuPool.AddSubMenu(bgMenu, Localization.Get("Bodyguards", "SpawnSquad", "Spawn Full Gang Squad"));
-            AddSquadItem(squadMenu, "Families Squad (Grove Street - 3 Members)", "g_m_y_famdnf_01", WeaponHash.CarbineRifle, 3);
-            AddSquadItem(squadMenu, "Ballas Squad (3 Members)", "g_m_y_ballaorig_01", WeaponHash.MicroSMG, 3);
-            AddSquadItem(squadMenu, "Los Vagos Squad (3 Members)", "g_m_y_salvagoon_01", WeaponHash.PumpShotgun, 3);
-            AddSquadItem(squadMenu, "SWAT Tactical Squad (4 Members)", "s_m_y_swat_01", WeaponHash.CarbineRifle, 4);
-            AddSquadItem(squadMenu, "Elite Military Squad (4 Members)", "s_m_y_marine_01", WeaponHash.CombatMG, 4);
+            AddSquadItem(squadMenu, Localization.Get("Bodyguards", "FamiliesSquad", "Families Squad (Grove Street - 3 Members)"), "g_m_y_famdnf_01", WeaponHash.CarbineRifle, 3);
+            AddSquadItem(squadMenu, Localization.Get("Bodyguards", "BallasSquad", "Ballas Squad (3 Members)"), "g_m_y_ballaorig_01", WeaponHash.MicroSMG, 3);
+            AddSquadItem(squadMenu, Localization.Get("Bodyguards", "VagosSquad", "Los Vagos Squad (3 Members)"), "g_m_y_salvagoon_01", WeaponHash.PumpShotgun, 3);
+            AddSquadItem(squadMenu, Localization.Get("Bodyguards", "SwatSquad", "SWAT Tactical Squad (4 Members)"), "s_m_y_swat_01", WeaponHash.CarbineRifle, 4);
+            AddSquadItem(squadMenu, Localization.Get("Bodyguards", "EliteMilitarySquad", "Elite Military Squad (4 Members)"), "s_m_y_marine_01", WeaponHash.CombatMG, 4);
 
             // 3. Gang Armory
             var armoryMenu = menuPool.AddSubMenu(bgMenu, Localization.Get("Bodyguards", "GangArmory", "Gang Armory & Equipment"));
-            AddWeaponEquipItem(armoryMenu, "Equip Assault Rifles (Carbine Rifle)", WeaponHash.CarbineRifle);
-            AddWeaponEquipItem(armoryMenu, "Equip Heavy Machine Guns (Combat MG)", WeaponHash.CombatMG);
-            AddWeaponEquipItem(armoryMenu, "Equip Combat Shotguns", WeaponHash.PumpShotgun);
-            AddWeaponEquipItem(armoryMenu, "Equip Submachine Guns (SMG)", WeaponHash.SMG);
-            AddWeaponEquipItem(armoryMenu, "Equip Rocket Launcher (RPG)", WeaponHash.RPG);
-            AddWeaponEquipItem(armoryMenu, "Equip Minigun", WeaponHash.Minigun);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipAssaultRifles", "Equip Assault Rifles (Carbine Rifle)"), WeaponHash.CarbineRifle);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipHeavyMachineGuns", "Equip Heavy Machine Guns (Combat MG)"), WeaponHash.CombatMG);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipCombatShotguns", "Equip Combat Shotguns"), WeaponHash.PumpShotgun);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipSubmachineGuns", "Equip Submachine Guns (SMG)"), WeaponHash.SMG);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipRocketLauncher", "Equip Rocket Launcher (RPG)"), WeaponHash.RPG);
+            AddWeaponEquipItem(armoryMenu, Localization.Get("Bodyguards", "EquipMinigun", "Equip Minigun"), WeaponHash.Minigun);
             AddWeaponEquipItem(armoryMenu,
                 Localization.Get("Bodyguards", "EquipSniperRifles", "Equip Sniper Rifles"),
                 WeaponHash.SniperRifle);
@@ -88,7 +88,7 @@ namespace AvernesTreiner.Modules
                         count++;
                     }
                 }
-                UI.Notify("~g~" + count + " members received full armor!");
+                UI.Notify(string.Format(Localization.Get("Bodyguards", "FullGangArmorApplied", "~g~{0} members received full armor!"), count));
             };
             armoryMenu.AddItem(armorAllItem);
 
@@ -105,7 +105,7 @@ namespace AvernesTreiner.Modules
                         bg.IsInvincible = _godModeSquad;
                     }
                 }
-                UI.Notify(_godModeSquad ? "~g~The gang is now invincible!" : "~y~Gang invincibility disabled.");
+                UI.Notify(Localization.Get("Bodyguards", _godModeSquad ? "GangInvincibleEnabled" : "GangInvincibleDisabled", _godModeSquad ? "~g~The gang is now invincible!" : "~y~Gang invincibility disabled."));
             };
             armoryMenu.AddItem(godSquadItem);
 
@@ -146,11 +146,11 @@ namespace AvernesTreiner.Modules
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Aimed hostile attack order issued. Target: " +
                         target.Handle + "; guards: " + ordered + ".");
-                    UI.Notify("~r~Bodyguards attacking hostile target! (" + ordered + ")");
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "AttackTargetSuccess", "~r~Bodyguards attacking hostile target! ({0})"), ordered));
                 }
                 else
                 {
-                    UI.Notify("~y~Aim at a hostile NPC first. Friends and squad members are ignored.");
+                    UI.Notify(Localization.Get("Bodyguards", "AimAtHostileFirst", "~y~Aim at a hostile NPC first. Friends and squad members are ignored."));
                 }
             };
             cmdMenu.AddItem(attackTargetItem);
@@ -165,7 +165,7 @@ namespace AvernesTreiner.Modules
                     FindNearestHostile(player.Position, player, 120.0f);
                 if (target == null)
                 {
-                    UI.Notify("~y~No hostile NPC found nearby.");
+                    UI.Notify(Localization.Get("Bodyguards", "NoHostileFound", "~y~No hostile NPC found nearby."));
                     return;
                 }
                 _followOrdersActive = false;
@@ -183,7 +183,7 @@ namespace AvernesTreiner.Modules
                         ordered++;
                     }
                 }
-                UI.Notify("~r~Bodyguards assaulting nearest hostile!");
+                UI.Notify(Localization.Get("Bodyguards", "AssaultNearestSuccess", "~r~Bodyguards assaulting nearest hostile!"));
                 DiagnosticsManager.LogInfo("Bodyguards", "Assault nearest hostile order issued. Target: " +
                     target.Handle + "; guards: " + ordered + ".");
             };
@@ -195,7 +195,7 @@ namespace AvernesTreiner.Modules
                 Ped holdPlayer = Game.Player.Character;
                 if (holdPlayer == null || !holdPlayer.Exists())
                 {
-                    UI.Notify("~y~Cannot hold position while the player character is unavailable.");
+                    UI.Notify(Localization.Get("Bodyguards", "CannotHoldPosition", "~y~Cannot hold position while the player character is unavailable."));
                     return;
                 }
                 _followOrdersActive = false;
@@ -216,7 +216,7 @@ namespace AvernesTreiner.Modules
                         bg.Task.StandStill(-1);
                     }
                 }
-                UI.Notify("~y~Members holding position.");
+                UI.Notify(Localization.Get("Bodyguards", "MembersHoldingPosition", "~y~Members holding position."));
             };
             cmdMenu.AddItem(holdItem);
 
@@ -234,7 +234,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player == null || !player.Exists() || GetPlayerGroup(player) == null)
                 {
-                    UI.Notify("~y~Cannot regroup: the player group is unavailable.");
+                    UI.Notify(Localization.Get("Bodyguards", "CannotRegroup", "~y~Cannot regroup: the player group is unavailable."));
                     return;
                 }
                 foreach (var bg in _bodyguards)
@@ -247,7 +247,7 @@ namespace AvernesTreiner.Modules
                     }
                 }
                 MaintainBodyguardFollow(player, true);
-                UI.Notify("~g~Gang regrouped with the player.");
+                UI.Notify(Localization.Get("Bodyguards", "GangRegrouped", "~g~Gang regrouped with the player."));
             };
             cmdMenu.AddItem(followItem);
 
@@ -265,7 +265,7 @@ namespace AvernesTreiner.Modules
 
         private void AddSingleBgItem(UIMenu menu, string label, string modelName, WeaponHash weapon)
         {
-            var item = new UIMenuItem(label, "Spawns " + label);
+            var item = new UIMenuItem(label, string.Format(Localization.Get("Bodyguards", "SpawnBodyguardDesc", "Spawns {0}"), label));
             item.Activated += (sender, selected) =>
             {
                 SpawnBodyguard(modelName, weapon, label);
@@ -275,7 +275,7 @@ namespace AvernesTreiner.Modules
 
         private void AddSquadItem(UIMenu menu, string label, string modelName, WeaponHash weapon, int count)
         {
-            var item = new UIMenuItem(label, "Spawns " + count + " members at once");
+            var item = new UIMenuItem(label, string.Format(Localization.Get("Bodyguards", "SpawnSquadDesc", "Spawns {0} members at once"), count));
             item.Activated += (sender, selected) =>
             {
                 int spawned = 0;
@@ -283,14 +283,14 @@ namespace AvernesTreiner.Modules
                 {
                     if (SpawnBodyguard(modelName, weapon, label)) spawned++;
                 }
-                UI.Notify(spawned == count ? "~g~" + label + " spawned: " + spawned + "." : "~y~" + label + ": spawned " + spawned + " of " + count + ".");
+                UI.Notify(spawned == count ? string.Format(Localization.Get("Bodyguards", "SquadSpawnSuccess", "~g~{0} spawned: {1}."), label, spawned) : string.Format(Localization.Get("Bodyguards", "SquadSpawnPartial", "~y~{0}: spawned {1} of {2}."), label, spawned, count));
             };
             menu.AddItem(item);
         }
 
         private void AddWeaponEquipItem(UIMenu menu, string label, WeaponHash weapon)
         {
-            var item = new UIMenuItem(label, "Gives the weapon to all active members");
+            var item = new UIMenuItem(label, Localization.Get("Bodyguards", "EquipWeaponDesc", "Gives the weapon to all active members"));
             item.Activated += (sender, selected) =>
             {
                 int count = 0;
@@ -317,7 +317,7 @@ namespace AvernesTreiner.Modules
                 }
                 DiagnosticsManager.LogInfo("Bodyguards", "Armory command " + label +
                     " completed. Equipped: " + count + "; failed: " + failed + ".");
-                UI.Notify("~g~" + count + " members equipped; ~r~" + failed + " failed.");
+                UI.Notify(string.Format(Localization.Get("Bodyguards", "WeaponEquipResult", "~g~{0} members equipped; ~r~{1} failed."), count, failed));
             };
             menu.AddItem(item);
         }
@@ -333,24 +333,24 @@ namespace AvernesTreiner.Modules
                 PedGroup playerGroup = GetPlayerGroup(player);
                 if (playerGroup == null)
                 {
-                    UI.Notify("~y~The current character has no valid group. Spawn cancelled.");
+                    UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
                 if (playerGroup.MemberCount >= 7)
                 {
-                    UI.Notify("~y~Your group is full (maximum 7 bodyguards).");
+                    UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
                 }
 
                 if (!model.IsInCdImage || !model.IsValid)
                 {
-                    UI.Notify("~r~Bodyguard model is invalid: " + modelName);
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelInvalid", "~r~Bodyguard model is invalid: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Rejected invalid bodyguard model " + modelName + ".");
                     return false;
                 }
                 if (!model.Request(5000) || !model.IsLoaded)
                 {
-                    UI.Notify("~r~Bodyguard model could not be loaded: " + modelName);
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), modelName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + modelName + ".");
                     return false;
                 }
@@ -362,7 +362,7 @@ namespace AvernesTreiner.Modules
                 Ped bg = createdBodyguard;
                 if (bg == null || !bg.Exists())
                 {
-                    UI.Notify("~r~Could not create bodyguard: " + displayName);
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnCreateFailed", "~r~Could not create bodyguard: {0}"), displayName));
                     DiagnosticsManager.LogWarning("Bodyguards.Spawn", "World.CreatePed returned no entity for " + modelName + ".");
                     return false;
                 }
@@ -415,7 +415,7 @@ namespace AvernesTreiner.Modules
                 {
                     DiagnosticsManager.LogException("Bodyguards.Spawn.Cleanup", cleanupException);
                 }
-                UI.Notify("~r~Could not spawn bodyguard: " + ex.Message);
+                UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 return false;
             }
             finally
@@ -460,7 +460,7 @@ namespace AvernesTreiner.Modules
             _bodyguards.Clear();
             _defenseGuardPositions.Clear();
             ClearTrackingState();
-            UI.Notify("~y~" + count + " members dismissed.");
+            UI.Notify(string.Format(Localization.Get("Bodyguards", "MembersDismissed", "~y~{0} members dismissed."), count));
             DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
         }
 
