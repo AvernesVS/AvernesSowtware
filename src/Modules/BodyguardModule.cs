@@ -23,6 +23,7 @@ namespace AvernesTreiner.Modules
         private readonly Dictionary<int, int> _lastBodyguardProgressTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _lastBodyguardFollowTaskTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, Vector3> _defenseGuardPositions = new Dictionary<int, Vector3>();
+        private readonly Dictionary<int, bool> _wasGuardInCombat = new Dictionary<int, bool>();
         private const float BodyguardTeleportDistanceSquared = 3600.0f;
         private const int BodyguardTeleportIntervalMilliseconds = 2500;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
@@ -153,6 +154,7 @@ namespace AvernesTreiner.Modules
                     _followOrdersActive = false;
                     _defendPositionActive = false;
                     _defenseGuardPositions.Clear();
+                    _wasGuardInCombat.Clear();
                     _attackTargetHandle = target.Handle;
                     _defenseTargetHandle = 0;
                     _lastVehicleEntryOrderTimes.Clear();
@@ -194,6 +196,7 @@ namespace AvernesTreiner.Modules
                 _followOrdersActive = false;
                 _defendPositionActive = false;
                 _defenseGuardPositions.Clear();
+                _wasGuardInCombat.Clear();
                 _attackTargetHandle = target.Handle;
                 int ordered = 0;
                 foreach (var bg in _bodyguards)
@@ -225,6 +228,7 @@ namespace AvernesTreiner.Modules
                 _attackTargetHandle = 0;
                 _defendPositionActive = true;
                 _defenseGuardPositions.Clear();
+                _wasGuardInCombat.Clear();
                 _defensePosition = holdPlayer.Position;
                 _lastDefenseScanTime = 0;
                 _defenseTargetHandle = 0;
@@ -233,6 +237,7 @@ namespace AvernesTreiner.Modules
                     if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         _defenseGuardPositions[bg.Handle] = bg.Position;
+                        _wasGuardInCombat[bg.Handle] = false;
                         // Remove group-follow behavior before issuing the stationary order.
                         Function.Call((Hash)0xED74007FFB146BC2, bg.Handle);
                         bg.Task.ClearAll();
@@ -251,6 +256,7 @@ namespace AvernesTreiner.Modules
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
                 _defenseGuardPositions.Clear();
+                _wasGuardInCombat.Clear();
                 _lastBodyguardPositions.Clear();
                 _lastBodyguardProgressTimes.Clear();
                 _lastBodyguardFollowTaskTimes.Clear();
@@ -636,6 +642,7 @@ namespace AvernesTreiner.Modules
             }
             _bodyguards.Clear();
             _defenseGuardPositions.Clear();
+            _wasGuardInCombat.Clear();
             ClearTrackingState();
             UI.Notify(string.Format(Localization.Get("Bodyguards", "MembersDismissed", "~y~{0} members dismissed."), count));
             DiagnosticsManager.LogInfo("Bodyguards", "Dismiss all completed. Removed: " + count + ".");
@@ -697,6 +704,7 @@ namespace AvernesTreiner.Modules
             }
             _bodyguards.Clear();
             _defenseGuardPositions.Clear();
+            _wasGuardInCombat.Clear();
             ClearTrackingState();
         }
 
@@ -825,9 +833,35 @@ namespace AvernesTreiner.Modules
                 candidate.Handle, player.Handle);
         }
 
+        private void MonitorDefenseCombatRecovery()
+        {
+            for (int i = 0; i < _bodyguards.Count; i++)
+            {
+                Ped guard = _bodyguards[i];
+                if (guard == null || !guard.Exists() || guard.IsDead) continue;
+
+                bool inCombat = Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0);
+                bool wasInCombat;
+                _wasGuardInCombat.TryGetValue(guard.Handle, out wasInCombat);
+                if (inCombat)
+                {
+                    _wasGuardInCombat[guard.Handle] = true;
+                    continue;
+                }
+
+                if (wasInCombat)
+                {
+                    guard.Task.ClearAll();
+                    ReturnBodyguardToDefensePosition(guard);
+                    _wasGuardInCombat[guard.Handle] = false;
+                }
+            }
+        }
+
         private void ReturnBodyguardToDefensePosition(Ped guard)
         {
             if (guard == null || !guard.Exists() || guard.IsDead) return;
+            _wasGuardInCombat[guard.Handle] = false;
             Vector3 destination;
             if (!_defenseGuardPositions.TryGetValue(guard.Handle, out destination))
             {
@@ -861,6 +895,7 @@ namespace AvernesTreiner.Modules
                         ReturnBodyguardToDefensePosition(guard);
                     }
                 }
+                MonitorDefenseCombatRecovery();
                 return;
             }
             if (_defenseTargetHandle == threat.Handle) return;
@@ -872,6 +907,7 @@ namespace AvernesTreiner.Modules
                 if (guard == null || !guard.Exists() || guard.IsDead) continue;
                 guard.Task.ClearAll();
                 guard.Task.FightAgainst(threat);
+                _wasGuardInCombat[guard.Handle] = true;
                 ordered++;
             }
             DiagnosticsManager.LogInfo("Bodyguards", "Defensive order engaged hostile. Target: " +
@@ -1117,6 +1153,7 @@ namespace AvernesTreiner.Modules
                         _lastBodyguardProgressTimes.Remove(handle);
                         _lastBodyguardFollowTaskTimes.Remove(handle);
                         _defenseGuardPositions.Remove(handle);
+                        _wasGuardInCombat.Remove(handle);
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard removed from active tracking. Entity handle: " +
                         handle + "; reason: " + reason + "; active count: " + _bodyguards.Count + ".");
