@@ -672,14 +672,9 @@ namespace AvernesTreiner.Modules
                 }
                 bg.RelationshipGroup = player.RelationshipGroup;
 
-                bool joinedPlayerGroup = false;
                 if (playerGroup != null && playerGroup.MemberCount < 7)
                 {
-                    try
-                    {
-                        playerGroup.Add(bg, false);
-                        joinedPlayerGroup = playerGroup.Contains(bg);
-                    }
+                    try { playerGroup.Add(bg, false); }
                     catch (Exception groupException)
                     {
                         DiagnosticsManager.LogException("Bodyguards.Spawn.GroupJoin", groupException);
