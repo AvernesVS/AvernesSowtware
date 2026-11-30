@@ -21,6 +21,7 @@ A successful CI build verifies compilation and static regression guards. It does
 
 ## 3. Existing feature smoke tests
 - [ ] Test vehicle God Mode, Drift Mode, Seatbelt, Auto Repair, Auto Flip and Super Torque; verify each can be disabled and restores normal behavior.
+- [ ] Unload/reload the script while Vehicle God Mode, Drift Mode, Seatbelt, Super Torque, Autopilot and spawned ramps are active; verify vehicle/player state is restored, autopilot stops, ramps are removed, and no stale deletion queue remains.
 - [ ] Test Saved Vehicles spawn, customization, rename and delete; confirm saved data remains intact after restart.
 - [ ] Test bodyguard spawn, follow, Hold Position, Assault Nearest, vehicle boarding, dismissal and God Mode Squad.
 - [ ] Test player God Mode, Invisibility, Fast Swim, Unlimited Oxygen, Mobile Radio, Never Wanted and Max Stats.
