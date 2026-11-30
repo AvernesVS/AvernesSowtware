@@ -148,7 +148,7 @@ namespace AvernesTreiner.Modules
                             // Keep the damaged primary for manual recovery before restoring the valid backup.
                             if (primaryExists)
                             {
-                                string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                                string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
                                 File.Copy(StoragePath, corruptPath, false);
                             }
                             File.Copy(backupPath, StoragePath, true);
@@ -659,7 +659,8 @@ namespace AvernesTreiner.Modules
                     {
                         int handle = vehicle.Handle;
                         Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
-                        Function.Call(Hash.DELETE_VEHICLE, handle);
+                        using (OutputArgument vehicleHandle = new OutputArgument(handle))
+                            Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
                     }
                 }
                 catch { }
