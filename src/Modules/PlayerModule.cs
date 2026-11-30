@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class PlayerModule : IAvernesModule
+    public class PlayerModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Player"; } }
 
@@ -47,6 +47,7 @@ namespace AvernesTreiner.Modules
             "SPECIAL_ABILITY", "STAMINA", "STRENGTH", "LUNG_CAPACITY",
             "WHEELIE_ABILITY", "FLYING_ABILITY", "SHOOTING_ABILITY", "STEALTH_ABILITY"
         };
+        private static readonly Dictionary<string, int> StatHashCache = new Dictionary<string, int>();
         private bool _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
         private bool _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
         private int _lastMaintenanceTime = 0;
@@ -98,10 +99,12 @@ namespace AvernesTreiner.Modules
 
             // Wanted Level List
             var wantedList = new List<dynamic> { 0, 1, 2, 3, 4, 5 };
-            var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, Game.Player.WantedLevel, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
+            int initialWantedIndex = Math.Max(0, Math.Min(5, Game.Player.WantedLevel));
+            var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, initialWantedIndex, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
             wantedItem.OnListChanged += (sender, index) =>
             {
-                Game.Player.WantedLevel = (int)wantedList[index];
+                int safeIndex = Math.Max(0, Math.Min(wantedList.Count - 1, index));
+                Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
 
@@ -160,8 +163,12 @@ namespace AvernesTreiner.Modules
 
             // Fast Swim
             var swimItem = new UIMenuCheckboxItem(Localization.Get("Player", "FastSwim", "Fast Swim"), _fastSwim, Localization.Get("Player", "FastSwimDesc", "Fast swimming"));
-            swimItem.CheckboxEvent += (sender, state) => { _fastSwim = state;
- ConfigManager.SetBool("Player", "FastSwim", _fastSwim); };
+            swimItem.CheckboxEvent += (sender, state) =>
+            {
+                _fastSwim = state;
+                ConfigManager.SetBool("Player", "FastSwim", _fastSwim);
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
+            };
             playerMenu.AddItem(swimItem);
 
             // Unlimited Stamina
@@ -172,8 +179,14 @@ namespace AvernesTreiner.Modules
 
             // Unlimited Oxygen
             var oxyItem = new UIMenuCheckboxItem(Localization.Get("Player", "UnlimitedOxygen", "Infinite Oxygen"), _unlimitedOxygen, Localization.Get("Player", "UnlimitedOxygenDesc", "Unlimited breathing"));
-            oxyItem.CheckboxEvent += (sender, state) => { _unlimitedOxygen = state;
- ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen); };
+            oxyItem.CheckboxEvent += (sender, state) =>
+            {
+                _unlimitedOxygen = state;
+                ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen);
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
+                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 9999.0f : 10.0f);
+            };
             playerMenu.AddItem(oxyItem);
 
             // Infinite Special Ability
@@ -190,10 +203,18 @@ namespace AvernesTreiner.Modules
             playerMenu.AddItem(specialAbilityItem);
 
             // Max all protagonist skills
-            var maxStatsItem = new UIMenuItem(
-                Localization.Get("Player", "MaxAllStats", "Max All Character Stats"),
+            var maxStatsItem = new UIMenuCheckboxItem(
+                Localization.Get("Player", "MaxAllStats", "Max All Character Stats"), _maxStatsEnabled,
                 Localization.Get("Player", "MaxAllStatsDesc", "Set all eight skills to 100% for Michael, Franklin and Trevor"));
-            maxStatsItem.Activated += (sender, selected) => MaxAllCharacterStats();
+            maxStatsItem.CheckboxEvent += (sender, state) =>
+            {
+                if (state) MaxAllCharacterStats();
+                else
+                {
+                    _maxStatsEnabled = false;
+                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
+                }
+            };
             playerMenu.AddItem(maxStatsItem);
 
             // Money Submenu
@@ -260,48 +281,48 @@ namespace AvernesTreiner.Modules
             return null;
         }
 
+        private static int GetCachedStatHash(string statName)
+        {
+            int hash;
+            if (StatHashCache.TryGetValue(statName, out hash)) return hash;
+            hash = Function.Call<int>(Hash.GET_HASH_KEY, statName);
+            StatHashCache[statName] = hash;
+            return hash;
+        }
+
         private void ApplyStatsForPrefix(string prefix, ref int updated, ref int verified, bool logDetails = false)
         {
-            // Story Mode keeps a separate integer stat for each skill and protagonist.
-            // Write all eight values directly on every refresh instead of trusting a cached
-            // read or stopping Rockstar scripts; those approaches did not reliably update
-            // the affected protagonist skill bars in the user's Legacy build.
             for (int statIndex = 0; statIndex < MaxSkillStatNames.Length; statIndex++)
             {
-                int statHash = Function.Call<int>(Hash.GET_HASH_KEY,
-                    prefix + MaxSkillStatNames[statIndex]);
+                int statHash = GetCachedStatHash(prefix + MaxSkillStatNames[statIndex]);
+                if (!logDetails)
+                {
+                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
+                    continue;
+                }
 
                 bool readBackAtMaximum = false;
                 int observedValue = int.MinValue;
-                for (int attempt = 0; attempt < 3; attempt++)
+                for (int attempt = 0; attempt < 1; attempt++)
                 {
-                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true))
-                        updated++;
-
+                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
                     using (OutputArgument statValue = new OutputArgument())
                     {
-                        bool readBack = Function.Call<bool>(Hash.STAT_GET_INT,
-                            statHash, statValue, -1);
+                        bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
                         if (readBack)
                         {
                             observedValue = statValue.GetResult<int>();
-                            if (observedValue >= 100)
-                            {
-                                readBackAtMaximum = true;
-                                break;
-                            }
+                            readBackAtMaximum = observedValue >= 100;
                         }
                     }
+                    if (readBackAtMaximum) break;
                 }
 
                 if (readBackAtMaximum) verified++;
-                if (logDetails)
-                {
-                    DiagnosticsManager.LogInfo("PlayerStats",
-                        prefix + MaxSkillStatNames[statIndex] + " readback=" +
-                        (observedValue == int.MinValue ? "unavailable" : observedValue.ToString()) +
-                        (readBackAtMaximum ? " (maximum)" : " (below maximum)"));
-                }
+                DiagnosticsManager.LogInfo("PlayerStats",
+                    prefix + MaxSkillStatNames[statIndex] + " readback=" +
+                    (observedValue == int.MinValue ? "unavailable" : observedValue.ToString()) +
+                    (readBackAtMaximum ? " (maximum)" : " (below maximum)"));
             }
         }
 
@@ -360,8 +381,9 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, "Deposited " + label + " immediately");
             item.Activated += (sender, selected) =>
             {
-                Game.Player.Money += amount;
-                UI.Notify("~g~+" + amount.ToString("C0") + " added successfully!");
+                long newBalance = (long)Game.Player.Money + amount;
+                Game.Player.Money = (int)Math.Min(int.MaxValue, Math.Max(0L, newBalance));
+                UI.Notify("~g~+" + amount.ToString("N0") + " added successfully!");
             };
             menu.AddItem(item);
         }
@@ -424,24 +446,36 @@ namespace AvernesTreiner.Modules
                 if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
                 if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
-                if (!_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
+                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
+                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
             }
 
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
             else if (_neverWanted) EnableNeverWanted();
         }
 
+        public void OnAborted()
+        {
+            Ped player = Game.Player.Character;
+            if (player != null && player.Exists())
+            {
+                ApplyGodModeProtection(player, false);
+                if (_isInvisible) player.IsVisible = true;
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+            }
+            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
+            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, false);
+            if (_neverWantedApplied)
+            {
+                Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
+                _neverWantedApplied = false;
+            }
+        }
+
         public void OnTick()
         {
             Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
-
-            // These natives are explicitly frame-scoped and must run every frame.
-            if (_superJump) Game.Player.SetSuperJumpThisFrame();
-            if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
-
-            // Never Wanted is enforced every frame to prevent transient stars and
-            // the wanted-level flash between slower maintenance checks.
             if (_neverWanted)
             {
                 Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
@@ -451,6 +485,11 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
+            if (player == null || !player.Exists()) return;
+
+            // These natives are explicitly frame-scoped and must run every frame.
+            if (_superJump) Game.Player.SetSuperJumpThisFrame();
+            if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
 
             // Persistent states and maintenance do not need per-frame native calls.
             int now = Game.GameTime;
@@ -503,7 +542,7 @@ namespace AvernesTreiner.Modules
             // Refill the meter directly; never simulate aiming or alter weapon controls.
             // The native is called only while the ability is inactive and the meter
             // is not full, so it cannot interrupt an active special-ability animation.
-            if (_infiniteSpecialAbility && now - _lastSpecialAbilityRefillTime >= 500)
+            if (_infiniteSpecialAbility && !_maxStatsEnabled && now - _lastSpecialAbilityRefillTime >= 500)
             {
                 _lastSpecialAbilityRefillTime = now;
                 bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
