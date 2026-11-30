@@ -118,7 +118,10 @@ namespace AvernesTreiner.Modules
         {
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists()) return;
-            int targetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
+            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
+            int targetHandle = currentVehicle != null && currentVehicle.Exists()
+                ? currentVehicle.Handle
+                : player.Handle;
             BeginDirectTeleport(targetHandle, pos, true, label);
         }
 
@@ -177,6 +180,13 @@ namespace AvernesTreiner.Modules
         private void ProcessDirectTeleport()
         {
             int now = Game.GameTime;
+            if (now < _directTeleportStartTime)
+            {
+                // GameTime can reset during a session transition; restart the bounded wait.
+                _directTeleportStartTime = now;
+                _directTeleportLastCollisionRequestTime = 0;
+                _directTeleportLastProbeTime = 0;
+            }
             if (_directTeleportTargetHandle == 0 ||
                 !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _directTeleportTargetHandle))
             {
@@ -191,7 +201,10 @@ namespace AvernesTreiner.Modules
                 CancelDirectTeleport();
                 return;
             }
-            int currentTargetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
+            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
+            int currentTargetHandle = currentVehicle != null && currentVehicle.Exists()
+                ? currentVehicle.Handle
+                : player.Handle;
             if (currentTargetHandle != _directTeleportTargetHandle)
             {
                 CancelDirectTeleport();
