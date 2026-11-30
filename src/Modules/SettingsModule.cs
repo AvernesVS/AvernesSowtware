@@ -58,6 +58,16 @@ namespace AvernesTreiner.Modules
             };
             settingsMenu.AddItem(unitItem);
 
+            var notificationsItem = new UIMenuCheckboxItem(
+                Localization.Get("Settings", "ActionNotifications", "Action notifications"),
+                ConfigManager.GetBool("General", "ActionNotifications", true),
+                Localization.Get("Settings", "ActionNotificationsDesc", "Show or hide trainer action notifications"));
+            notificationsItem.CheckboxEvent += (sender, state) =>
+            {
+                ConfigManager.SetBool("General", "ActionNotifications", state);
+            };
+            settingsMenu.AddItem(notificationsItem);
+
             var saveItem = new UIMenuItem(
                 Localization.Get("Settings", "SaveSettings", "Save Settings"),
                 Localization.Get("Settings", "SaveSettingsDesc", "Writes the current settings to Config.ini"));
