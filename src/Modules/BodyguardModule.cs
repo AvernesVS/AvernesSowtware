@@ -123,9 +123,6 @@ namespace AvernesTreiner.Modules
                         target = (Ped)ray.HitEntity;
                 }
 
-                int playerGroup = player == null || !player.Exists()
-                    ? 0
-                    : Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
                 if (target != null && IsHostilePed(target, player))
                 {
                     _followOrdersActive = false;
