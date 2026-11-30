@@ -1,4 +1,15 @@
-# AvernesTreiner v0.9.27
+# AvernesTreiner v0.9.28
+
+## v0.9.28 — vehicle protection, tuning and bodyguard response
+- Corrected license plate style mapping using GTA native style IDs; the old display order did not match native indices.
+- Maximum tuning now applies full limo tint, the yellow/black plate style and white neon on all four sides, while preserving the existing horn.
+- Vehicle God Mode detects residual collision damage and repairs it on the existing maintenance cadence before reapplying protection.
+- Trainer-spawned vehicles whose engines fail while submerged are retired after all occupants leave, even if they later reach dry land.
+- Bodyguards scan for active threats to the player every 350 ms in normal follow mode; explicit assault and Hold Position commands retain priority.
+- Shortened speed-unit labels in Settings to prevent NativeUI text overlap.
+- Corrected installer batch title/banner to v0.9.28. In-game validation is still required.
+
+## v0.9.27 — Story Mode safety and vehicle reliability
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
