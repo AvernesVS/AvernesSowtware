@@ -12,7 +12,7 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 ## v0.9.24 — Player and Bodyguard reliability
 - Corrected the diagnostics directory spelling to `AvernesBags`; files from the former misspelled `AvermesBags` folder are copied without overwriting existing files.
 - Replaced blocking bodyguard model requests with an asynchronous queue, bounded streaming timeout, group-slot reservation, accurate squad completion counts, and cancellation on dismissal or script teardown.
-- Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed.
+- Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed. Automatic regroup teleport now targets only genuinely stalled guards and runs at a throttled interval to reduce navmesh hitching.
 - Localized bodyguard labels, descriptions, and notifications in English and Russian.
 - Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization.
 - Max Stats no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
