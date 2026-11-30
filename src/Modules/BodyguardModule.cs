@@ -558,7 +558,7 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.LogInfo("Bodyguards", (sniper ? "Sniper bodyguard" : "Bodyguard") +
                     " spawned. Entity handle: " + bg.Handle + "; active count: " + _bodyguards.Count +
                     "; health: " + bg.MaxHealth + "; armor: " + bg.Armor + ".");
-                if (_followOrdersActive) MaintainBodyguardFollow(player, true);
+                if (_followOrdersActive) MaintainBodyguardFollow(player, false);
                 return true;
             }
             catch (Exception ex)
