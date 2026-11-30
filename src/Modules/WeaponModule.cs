@@ -809,7 +809,13 @@ namespace AvernesTreiner.Modules
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
             Ped current = Game.Player.Character;
             if (current != null && current.Exists())
+            {
+                // ReloadSettings must apply both enabled and disabled ped-scoped states immediately.
+                Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, current.Handle, _infiniteClip);
                 ApplyFireRateBoost(current);
+                _lastWeaponPedHandle = current.Handle;
+                _lastClipRefreshTime = Game.GameTime;
+            }
             _lastAmmoRefreshTime = 0;
             _lastForcedReloadTime = 0;
         }
