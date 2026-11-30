@@ -32,7 +32,16 @@ jobs:
           if (-not (Test-Path $hashFile)) { throw 'Pinned dependency hash manifest is missing.' }
           $hashes = @{}
           Get-Content $hashFile | ForEach-Object {
-            if ($_ -match '^([^#][^=]+)=([A-Fa-f0-9]{64})
+            $parts = $_.Split('=')
+            if ($parts.Length -eq 2) { $hashes[$parts[0]] = $parts[1].ToUpperInvariant() }
+          }
+          $shvdnHash = (Get-FileHash $shvdn.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
+          $nativeHash = (Get-FileHash $native.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($hashes['ScriptHookVDotNet2.dll'] -ne $shvdnHash) { throw "ScriptHookVDotNet2.dll SHA256 mismatch: $shvdnHash" }
+          if ($hashes['NativeUI.dll'] -ne $nativeHash) { throw "NativeUI.dll SHA256 mismatch: $nativeHash" }
+          Write-Host "Verified ScriptHookVDotNet2.dll SHA256: $shvdnHash"
+          Write-Host "Verified NativeUI.dll SHA256: $nativeHash"
+          "SHVDN2_DLL=$($shvdn.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "NATIVEUI_DLL=$($native.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
       - name: Compile against .NET Framework 4.8
         shell: pwsh
