@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class VehicleModule : IAvernesModule
+    public class VehicleModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Vehicle"; } }
 
@@ -1119,6 +1119,50 @@ namespace AvernesTreiner.Modules
             if (_driftVehicle != null && _driftVehicle.Exists())
                 Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, _driftVehicle.Handle, false);
             _driftVehicle = null;
+        }
+
+        public void OnAborted()
+        {
+            try { CancelAutopilot(true); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
+
+            try { RestoreVehicleGodMode(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.GodMode", ex); }
+
+            try { RestoreDriftMode(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.DriftMode", ex); }
+
+            try
+            {
+                Ped player = Game.Player.Character;
+                if (player != null && player.Exists())
+                {
+                    Function.Call(Hash.SET_PED_CONFIG_FLAG, player.Handle, 32, true);
+                    Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 0);
+                    if (player.IsInVehicle())
+                        player.CurrentVehicle.EnginePowerMultiplier = 1.0f;
+                }
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
+
+            for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
+            {
+                try
+                {
+                    Prop ramp = _spawnedRamps[i];
+                    if (ramp != null && ramp.Exists()) ramp.Delete();
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.RampCleanup", ex); }
+            }
+            _spawnedRamps.Clear();
+
+            _pendingRadioVehicleHandle = 0;
+            _pendingRadioUntil = 0;
+            _lastRadioRetryTime = 0;
+            _lastEnteredVehicleHandle = 0;
+            _vehicleDeletionQueue.Clear();
+            _pendingVehicleDeletion.Clear();
+            _missionCleanupTrackingActive = false;
         }
 
         public void ReloadSettings()
