@@ -571,7 +571,7 @@ namespace AvernesTreiner.Modules
             RequestSavedVehicleMenuRefresh();
             // Return to the catalog now; rebuild its list after NativeUI finishes this frame.
             _savedMenu.Visible = true;
-            ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted."));
         }
 
         private void ConfirmDeleteAllSavedVehicles()
