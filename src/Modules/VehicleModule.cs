@@ -68,7 +68,7 @@ namespace AvernesTreiner.Modules
         }
 
         private readonly Queue<PendingVehicleDeletion> _vehicleDeletionQueue = new Queue<PendingVehicleDeletion>();
-        private readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
+        private static readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
         private readonly List<int> _trackedVehicleRemovalBuffer = new List<int>();
         private readonly List<int> _explodedVehicleRemovalBuffer = new List<int>();
         private int _lastSpawnCleanupTime = 0;
