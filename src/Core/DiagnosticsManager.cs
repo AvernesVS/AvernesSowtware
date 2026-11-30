@@ -15,6 +15,7 @@ namespace AvernesTreiner.Core
         private const int FlushIntervalMilliseconds = 5000;
         private const long MaxLogBytes = 2097152;
         private const int MaxEntryCharacters = 2000;
+        private const int MaxDiagnosticArchives = 10;
 
         private static readonly object SyncRoot = new object();
         private static readonly object FlushRoot = new object();
@@ -214,6 +215,15 @@ namespace AvernesTreiner.Core
         public static void OnTick(int gameTime)
         {
             if (!_enabled || !_sessionStarted) return;
+
+            // Script reloads and game-time rollover can move GameTime backwards.
+            // Reset the interval anchor instead of waiting for an integer-overflow-sized delay.
+            if (gameTime < _lastFlushGameTime)
+            {
+                _lastFlushGameTime = gameTime;
+                return;
+            }
+
             if (gameTime - _lastFlushGameTime < FlushIntervalMilliseconds) return;
             _lastFlushGameTime = gameTime;
             Flush();
@@ -407,6 +417,7 @@ namespace AvernesTreiner.Core
                 return false;
             }
 
+            string createdArchivePath = null;
             try
             {
                 Flush();
@@ -420,8 +431,10 @@ namespace AvernesTreiner.Core
                     Encoding.UTF8);
                 archivePath = Path.Combine(Path.GetDirectoryName(_diagnosticsDirectory),
                     "AvernesTreiner-Diagnostics-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip");
+                createdArchivePath = archivePath;
                 if (File.Exists(archivePath)) File.Delete(archivePath);
                 ZipFile.CreateFromDirectory(_diagnosticsDirectory, archivePath, CompressionLevel.Optimal, false);
+                CleanupOldDiagnosticReports(archivePath);
                 LastError = null;
                 return true;
             }
@@ -429,8 +442,49 @@ namespace AvernesTreiner.Core
             {
                 error = Sanitize(ex.Message);
                 LastError = error;
+                try
+                {
+                    if (!string.IsNullOrEmpty(createdArchivePath) && File.Exists(createdArchivePath))
+                        File.Delete(createdArchivePath);
+                }
+                catch { }
                 archivePath = null;
                 return false;
+            }
+        }
+
+        private static void CleanupOldDiagnosticReports(string currentArchivePath)
+        {
+            try
+            {
+                string directory = Path.GetDirectoryName(currentArchivePath);
+                if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return;
+
+                string[] archives = Directory.GetFiles(directory, "AvernesTreiner-Diagnostics-*.zip",
+                    SearchOption.TopDirectoryOnly);
+                Array.Sort(archives, delegate(string left, string right)
+                {
+                    return File.GetLastWriteTimeUtc(right).CompareTo(File.GetLastWriteTimeUtc(left));
+                });
+
+                int retainedOlderArchives = 0;
+                for (int i = 0; i < archives.Length; i++)
+                {
+                    if (string.Equals(Path.GetFullPath(archives[i]), Path.GetFullPath(currentArchivePath),
+                        StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    retainedOlderArchives++;
+                    if (retainedOlderArchives >= MaxDiagnosticArchives)
+                    {
+                        try { File.Delete(archives[i]); }
+                        catch (Exception ex) { LogWarning("Diagnostics", "Could not remove an old diagnostics archive: " + ex.Message); }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogWarning("Diagnostics", "Archive retention cleanup failed: " + ex.Message);
             }
         }
 

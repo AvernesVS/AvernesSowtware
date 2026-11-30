@@ -32,6 +32,12 @@ namespace AvernesTreiner.Modules
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
+        private Vehicle _nitroVehicle;
+        private int _nitroVehicleModelHash;
+        private float _nitroOriginalMaxSpeed;
+        private Vehicle _superTorqueVehicle;
+        private int _superTorqueVehicleModelHash;
+        private float _superTorqueOriginalMultiplier;
         private bool _autoFlip = ConfigManager.GetBool("Vehicle", "AutoFlip", false);
         private readonly Dictionary<string, int> _categorySelectionByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private int _lastCategorySelection;
@@ -43,7 +49,7 @@ namespace AvernesTreiner.Modules
         private int _autopilotStartTime = 0;
         private int _autopilotStyle = 786603; // Safe / Legal by default
         private float _autopilotAggressiveness = 0.0f;
-        private float _autopilotSpeed = 28.0f; // ~100 km/h
+        private float _autopilotSpeed = 25.0f; // 90 km/h, matching the menu default
         private Vector3 _autopilotDestination = Vector3.Zero;
         private int _brakeHoldCounter = 0;
         private int _lastMaintenanceTime = 0;
@@ -327,6 +333,10 @@ namespace AvernesTreiner.Modules
                 ConfigManager.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
             };
             vehMenu.AddItem(speedUnitItem);
+            vehMenu.OnMenuOpen += (sender) =>
+            {
+                speedUnitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            };
 
             // Flip Vehicle
             var flipItem = new UIMenuItem(Localization.Get("Vehicle", "FlipVehicle", "Manually Flip Vehicle"), Localization.Get("Vehicle", "FlipVehicleDesc", "Rights the vehicle"));
@@ -430,7 +440,7 @@ namespace AvernesTreiner.Modules
 
             AddCategoryMenu(origCatsMenu, menuPool, Localization.Get("Vehicle", "CategoryClassics", "Sports Classics"), new[]
             {
-                "casco", "cheetah2", "coquette2", "coquette3", "deluxo", "dynasty", "gt500", "jb700", "jb7002", "mamba", "manana", "manana2", "michelli", "monroe", "nebula", "peyote", "peyote2",
+                "casco", "cheetah2", "coquette2", "deluxo", "dynasty", "gt500", "jb700", "jb7002", "mamba", "manana", "manana2", "michelli", "monroe", "nebula", "peyote", "peyote2",
                 "pigalle", "retinue", "retinue2", "savestra", "stinger", "stingergt", "stromberg", "swinger", "torero",
                 "turismo2", "viseris", "ztype", "zion3"
             });
@@ -530,14 +540,16 @@ namespace AvernesTreiner.Modules
             if (v == null || !v.Exists()) return;
 
             Vector3 wp = World.GetWaypointPosition();
-            OutputArgument groundZ = new OutputArgument();
-            if (Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD, wp.X, wp.Y, 500.0f, groundZ, false))
+            using (OutputArgument groundZ = new OutputArgument())
             {
-                wp.Z = groundZ.GetResult<float>();
-            }
-            else
-            {
-                wp.Z = player.Position.Z;
+                if (Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD, wp.X, wp.Y, 500.0f, groundZ, false))
+                {
+                    wp.Z = groundZ.GetResult<float>();
+                }
+                else
+                {
+                    wp.Z = player.Position.Z;
+                }
             }
 
             _autopilotDestination = wp;
@@ -669,6 +681,22 @@ namespace AvernesTreiner.Modules
             {
                 try { vehicle.ToggleMod(toggle, true); } catch { }
             }
+
+            // Visual max-tuning defaults: full blackout tint, yellow plate with black lettering,
+            // and all four neon positions enabled in white.
+            try { vehicle.WindowTint = VehicleWindowTint.PureBlack; }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.WindowTint", ex); }
+            try { vehicle.NumberPlateType = (NumberPlateType)1; }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Plate", ex); }
+            try
+            {
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Left, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Right, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Front, true);
+                vehicle.SetNeonLightsOn(VehicleNeonLight.Back, true);
+                vehicle.NeonLightsColor = Color.White;
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Neons", ex); }
         }
 
         private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
@@ -742,6 +770,13 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
+                if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
+                {
+                    ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
+                    return;
+                }
+
                 // Do not call CreateVehicle until the validated model is fully streamed.
                 if (!model.Request(5000) || !model.IsLoaded)
                 {
@@ -803,7 +838,8 @@ namespace AvernesTreiner.Modules
                     {
                         int failedHandle = createdVehicle.Handle;
                         Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, failedHandle, true, true);
-                        Function.Call(Hash.DELETE_VEHICLE, failedHandle);
+                        using (OutputArgument vehicleHandle = new OutputArgument(failedHandle))
+                            Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
                     }
                 }
                 catch (Exception cleanupException)
@@ -1118,7 +1154,7 @@ namespace AvernesTreiner.Modules
             try
             {
                 vehicle.IsPersistent = true;
-                using (OutputArgument vehicleHandle = new OutputArgument(vehicle))
+                using (OutputArgument vehicleHandle = new OutputArgument(handle))
                     Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
             }
             catch { }
@@ -1228,6 +1264,95 @@ namespace AvernesTreiner.Modules
             _driftVehicle = null;
         }
 
+        private void RestoreNitroSpeedLimit()
+        {
+            if (_nitroVehicle != null)
+            {
+                try
+                {
+                    if (_nitroVehicle.Exists() &&
+                        Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+                        _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
+            }
+            _nitroVehicle = null;
+            _nitroVehicleModelHash = 0;
+            _nitroOriginalMaxSpeed = 0.0f;
+        }
+
+        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
+        {
+            if (vehicle == null || !vehicle.Exists())
+            {
+                RestoreNitroSpeedLimit();
+                return;
+            }
+
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (!active)
+            {
+                RestoreNitroSpeedLimit();
+                return;
+            }
+
+            if (_nitroVehicle == null || !_nitroVehicle.Exists() ||
+                _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
+            {
+                RestoreNitroSpeedLimit();
+                _nitroVehicle = vehicle;
+                _nitroVehicleModelHash = modelHash;
+                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+            }
+
+            vehicle.MaxSpeed = 400.0f;
+        }
+
+        private void RestoreSuperTorqueMultiplier()
+        {
+            if (_superTorqueVehicle != null)
+            {
+                try
+                {
+                    if (_superTorqueVehicle.Exists() &&
+                        Function.Call<int>(Hash.GET_ENTITY_MODEL, _superTorqueVehicle.Handle) == _superTorqueVehicleModelHash)
+                        _superTorqueVehicle.EnginePowerMultiplier = _superTorqueOriginalMultiplier;
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.TorqueRestore", ex); }
+            }
+            _superTorqueVehicle = null;
+            _superTorqueVehicleModelHash = 0;
+            _superTorqueOriginalMultiplier = 1.0f;
+        }
+
+        private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool active)
+        {
+            if (vehicle == null || !vehicle.Exists())
+            {
+                RestoreSuperTorqueMultiplier();
+                return;
+            }
+
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (!active)
+            {
+                RestoreSuperTorqueMultiplier();
+                return;
+            }
+
+            if (_superTorqueVehicle == null || !_superTorqueVehicle.Exists() ||
+                _superTorqueVehicle.Handle != vehicle.Handle || _superTorqueVehicleModelHash != modelHash)
+            {
+                RestoreSuperTorqueMultiplier();
+                _superTorqueVehicle = vehicle;
+                _superTorqueVehicleModelHash = modelHash;
+                // SHVDN 2.10.13 exposes this property as write-only; stock vehicle multiplier is 1.0f.
+                _superTorqueOriginalMultiplier = 1.0f;
+            }
+
+            vehicle.EnginePowerMultiplier = 2.5f;
+        }
+
         public void OnAborted()
         {
             try { CancelAutopilot(true); }
@@ -1246,11 +1371,12 @@ namespace AvernesTreiner.Modules
                 {
                     Function.Call(Hash.SET_PED_CONFIG_FLAG, player.Handle, 32, true);
                     Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 0);
-                    if (player.IsInVehicle())
-                        player.CurrentVehicle.EnginePowerMultiplier = 1.0f;
                 }
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
+
+            RestoreNitroSpeedLimit();
+            RestoreSuperTorqueMultiplier();
 
             for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
             {
@@ -1300,15 +1426,20 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_PED_CONFIG_FLAG, player.Handle, 32, true);
                 Function.Call(Hash.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE, player.Handle, 0);
             }
-            if (wasSuperTorque && !_superTorque && player != null && player.Exists() && player.IsInVehicle())
-                player.CurrentVehicle.EnginePowerMultiplier = 1.0f;
+            if (wasSuperTorque && !_superTorque)
+                RestoreSuperTorqueMultiplier();
             _lastEnteredVehicleHandle = 0;
         }
 
         public void OnTick()
         {
             Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
+            if (player == null || !player.Exists())
+            {
+                RestoreNitroSpeedLimit();
+                RestoreSuperTorqueMultiplier();
+                return;
+            }
 
             int currentTime = Game.GameTime;
             MaintainSpawnedVehicleRadio(player, currentTime);
@@ -1334,7 +1465,11 @@ namespace AvernesTreiner.Modules
             }
 
             if (!player.IsInVehicle())
+            {
                 _lastRadioControlVehicleHandle = 0;
+                RestoreNitroSpeedLimit();
+                RestoreSuperTorqueMultiplier();
+            }
 
             if (player.IsInVehicle())
             {
@@ -1383,8 +1518,10 @@ namespace AvernesTreiner.Modules
                     }
 
                     // Nitro is bound to the dedicated numeric keypad 0 key.
-                    // Keep the original force and speed cap, with horizontal force to avoid unwanted lift.
-                    if (_speedBoost && Game.IsKeyPressed(Keys.NumPad0))
+                    // Restore the vehicle's original speed cap as soon as the key is released.
+                    bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
+                    MaintainNitroSpeedLimit(v, nitroActive);
+                    if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
                         float horizontalLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y);
@@ -1396,13 +1533,12 @@ namespace AvernesTreiner.Modules
                                 0.0f);
                             v.ApplyForce(horizontalForce);
                         }
-                        v.MaxSpeed = 400.0f;
                     }
 
-                    if (_superTorque && Game.IsControlPressed(0, GTA.Control.VehicleAccelerate))
-                    {
-                        v.EnginePowerMultiplier = 2.5f;
-                    }
+                    // Restore the original multiplier whenever acceleration or the feature stops.
+                    bool torqueActive = _superTorque &&
+                        Game.IsControlPressed(0, GTA.Control.VehicleAccelerate);
+                    MaintainSuperTorqueMultiplier(v, torqueActive);
 
                     if (_driftMode && maintenanceTick)
                         ApplyDriftMode(v);
@@ -1519,14 +1655,14 @@ namespace AvernesTreiner.Modules
                                     v.Speed = 8.0f;
                                     v.ApplyForce(v.ForwardVector * 2.0f);
 
-                                    Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, player.Handle, 1.0f);
-                                    Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, 262143);
+                                    Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, player.Handle, _autopilotAggressiveness);
+                                    Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, _autopilotStyle);
                                     Function.Call(Hash.TASK_VEHICLE_DRIVE_TO_COORD_LONGRANGE,
                                         player.Handle,
                                         v.Handle,
                                         _autopilotDestination.X, _autopilotDestination.Y, _autopilotDestination.Z,
                                         _autopilotSpeed,
-                                        262143,
+                                        _autopilotStyle,
                                         20.0f
                                     );
                                 }

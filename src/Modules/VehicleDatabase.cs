@@ -9,7 +9,7 @@ namespace AvernesTreiner.Modules
     public static class VehicleDatabase
     {
         public const string TargetGameVersion = "1.0.2245.0";
-        public const int AdditionalModelCount = 246;
+        public const int AdditionalModelCount = 236;
 
         public static readonly string[] AdditionalModels = new string[]
         {
@@ -23,7 +23,7 @@ namespace AvernesTreiner.Modules
             "brioso", "brioso2", "brutus", "brutus2",
             "brutus3", "btype", "btype2", "btype3",
             "bulldozer", "burrito", "burrito2", "burrito3",
-            "burrito4", "burrito5", "bus", "cablecar",
+            "burrito4", "burrito5", "bus", 
             "caddy", "caddy2", "caddy3", "camper",
             "cerberus", "cerberus2", "cerberus3", "cheburek",
             "club", "coach", "cog552", "cogcabrio",
@@ -32,15 +32,15 @@ namespace AvernesTreiner.Modules
             "dominator5", "dominator6", "dukes3", "dump",
             "emperor2", "emperor3", "fagaloa", "feltzer3",
             "flatbed", "forklift", "formula", "formula2",
-            "freight", "freightcar", "freightcar2", "freightcont1",
-            "freightcont2", "freightgrain", "freighttrailer", "gauntlet5",
+               
+               "gauntlet5",
             "gburrito", "gburrito2", "glendale2", "graintrailer",
             "guardian", "handler", "hauler", "hauler2",
             "imorgon", "impaler2", "impaler3", "impaler4",
             "issi2", "issi3", "issi4", "issi5",
             "issi6", "italirsx", "jester3", "journey",
             "kanjo", "kosatka", "kuruma2", "lguard",
-            "limo2", "longfin", "manchez2", "metrotrain",
+            "limo2", "longfin", "manchez2", 
             "minivan", "minivan2", "mixer", "mixer2",
             "monster3", "monster4", "monster5", "mower",
             "mule", "mule2", "mule3", "mule4",
@@ -61,7 +61,7 @@ namespace AvernesTreiner.Modules
             "stalion2", "stockade", "stockade3", "stretch",
             "stunt", "sultan2", "superd", "surfer",
             "surfer2", "taco", "tampa2", "tanker",
-            "tanker2", "tankercar", "taxi", "terbyte",
+            "tanker2",  "taxi", "terbyte",
             "tiptruck", "tiptruck2", "toreador", "tornado",
             "tornado2", "tornado3", "tornado4", "tornado5",
             "tornado6", "tourbus", "towtruck", "towtruck2",

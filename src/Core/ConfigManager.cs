@@ -14,7 +14,7 @@ namespace AvernesTreiner.Core
 
         private static string _language = "en-US";
         private static string _menuKey = "F10";
-        private static string _version = "v0.9.27";
+        private static string _version = "v0.9.29";
         private static string _title = "AvernesTreiner";
         private static string _speedUnit = "KM/H";
 
@@ -69,7 +69,7 @@ namespace AvernesTreiner.Core
             return "[General]\r\n" +
                 "Language=en-US\r\n" +
                 "MenuKey=F10\r\n" +
-                "Version=v0.9.27\r\n" +
+                "Version=v0.9.29\r\n" +
                 "Title=AvernesTreiner\r\n" +
                 "SpeedUnit=KM/H\r\n" +
                 "\r\n[Diagnostics]\r\n" +
@@ -103,7 +103,12 @@ namespace AvernesTreiner.Core
 
             // Migrate existing files from the old game-local folder only when the
             // permanent Documents copy does not already exist. Never overwrite user data.
-            string[] userFiles = new string[] { "Config.ini", "SavedVehicles.json", "WeaponInventory.json", "addons.json" };
+            string[] userFiles = new string[] {
+                "Config.ini", "Config.ini.bak",
+                "SavedVehicles.json", "SavedVehicles.json.bak",
+                "WeaponInventory.json", "WeaponInventory.json.bak",
+                "addons.json"
+            };
             for (int i = 0; i < userFiles.Length; i++)
             {
                 string destination = Path.Combine(UserConfigDirectory, userFiles[i]);
@@ -137,7 +142,7 @@ namespace AvernesTreiner.Core
                 if (!string.Equals(_language, "ru-RU", StringComparison.OrdinalIgnoreCase)) _language = "en-US";
                 _speedUnit = _settings.GetValue("General", "SpeedUnit", "KM/H");
                 _menuKey = "F10";
-                _version = "v0.9.27";
+                _version = "v0.9.29";
                 _title = "AvernesTreiner";
                 // Loading must not write the file; saving is explicit through Settings.
                 LastError = null;
@@ -150,6 +155,10 @@ namespace AvernesTreiner.Core
                     string backupPath = _configPath + ".bak";
                     if (File.Exists(backupPath))
                     {
+                        // Validate the backup before touching the unreadable primary file.
+                        ScriptSettings.Load(backupPath);
+                        if (File.Exists(_configPath) && new FileInfo(_configPath).Length > 0)
+                            PreserveCorruptConfigFile();
                         File.Copy(backupPath, _configPath, true);
                         _settings = ScriptSettings.Load(_configPath);
                         _language = _settings.GetValue("General", "Language", "en-US");
@@ -163,6 +172,13 @@ namespace AvernesTreiner.Core
                 LastError = ex.Message;
                 return false;
             }
+        }
+
+        private static void PreserveCorruptConfigFile()
+        {
+            if (string.IsNullOrEmpty(_configPath) || !File.Exists(_configPath)) return;
+            string corruptPath = _configPath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+            File.Copy(_configPath, corruptPath, false);
         }
 
         public static void Notify(string message)
@@ -217,23 +233,38 @@ namespace AvernesTreiner.Core
             try
             {
                 EnsureConfigFile();
-                if (_settings == null)
-                    _settings = ScriptSettings.Load(_configPath);
+                if (_settings == null && !Load())
+                    throw new InvalidDataException(LastError ?? "Config.ini could not be loaded or recovered.");
 
                 _settings.SetValue("General", "Language", _language);
                 _settings.SetValue("General", "MenuKey", "F10");
-                _settings.SetValue("General", "Version", "v0.9.27");
+                _settings.SetValue("General", "Version", "v0.9.29");
                 _settings.SetValue("General", "Title", "AvernesTreiner");
                 _settings.SetValue("General", "SpeedUnit", _speedUnit);
                 string backupPath = _configPath + ".bak";
-                if (File.Exists(_configPath)) File.Copy(_configPath, backupPath, true);
+                if (File.Exists(_configPath))
+                {
+                    // Do not replace a known-good backup with a corrupt or unreadable primary file.
+                    bool primaryIsValid = false;
+                    try
+                    {
+                        ScriptSettings.Load(_configPath);
+                        primaryIsValid = true;
+                    }
+                    catch { }
+
+                    if (primaryIsValid)
+                        File.Copy(_configPath, backupPath, true);
+                    else
+                        PreserveCorruptConfigFile();
+                }
                 _settings.Save();
 
                 if (!File.Exists(_configPath))
                     throw new IOException("Config.ini was not created.");
 
                 _menuKey = "F10";
-                _version = "v0.9.27";
+                _version = "v0.9.29";
                 _title = "AvernesTreiner";
                 LastError = null;
                 return true;

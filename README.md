@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.27
+# AvernesTreiner v0.9.29
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -9,6 +9,24 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
 
+
+## v0.9.29 — stability, persistence and gameplay fixes
+
+Manual in-game regression checklist: [docs/QA-0.9.29.md](docs/QA-0.9.29.md).
+
+- Protected persistent configuration, saved vehicles and weapon inventory against unreadable/corrupt files; valid backups are recovered and corrupt originals are preserved.
+- Added safe module teardown for player radio, world effects, weapon modifiers, teleport streaming and vehicle boost state.
+- Improved bodyguard regrouping while driving, command inheritance, safe navmesh spawning and repeated-model spawn queue handling.
+- Corrected Max Tuning visual setup, purple paint, plate indices, neon positions and vehicle-menu state synchronization.
+- Autopilot now keeps the selected Safe/Fast/Aggressive driving style when tasks are reissued; its default cruise speed matches the displayed 90 km/h.
+- Settings and Vehicle menus synchronize the shared KM/H/MPH selection whenever opened; saved-vehicle deletion no longer claims IDs are renumbered.
+- Removed the unused AddonManager code while retaining legacy `addons.json` data during migration for compatibility.
+- Direct teleports wait for collision/scene streaming and cancel when a safe loaded destination cannot be confirmed.
+- Added an optional recommended-weapon-attachments setting; removed an undocumented native call from the fire-rate path.
+- Standard vehicle database now contains 236 supported road models; train locomotives and carriages are excluded from the ordinary vehicle spawner.
+- Installer checks Script Hook V, ScriptHookVDotNet v2, NativeUI and .NET Framework 4.8; uninstall backs up the Documents data directory without deleting it.
+
+This is a development build for GTA V Legacy Story Mode 1.0.2245.0. Static CI success does not replace in-game regression testing.
 
 ## v0.9.27 — Story Mode safety and vehicle reliability
 
@@ -70,7 +88,7 @@ Manual in-game regression checklist: [docs/QA-0.9.24.md](docs/QA-0.9.24.md).
 - Max Stats now records per-skill readback diagnostics for each protagonist when activated, so failed or incomplete writes can be identified from the diagnostic log.
 
 ## v0.4 changes (retained)
-- Added 246 additional built-in vehicle model names missing from the original trainer categories, including DLC, service, utility, industrial, aircraft and watercraft models.
+- Added 236 supported road-vehicle model names missing from the original trainer categories, including DLC, service, utility, industrial, aircraft and watercraft models; train locomotives and carriages are excluded from the standard vehicle spawner.
 - Added a dedicated **Additional Vehicles (Build 2245)** submenu; the existing nine categories and add-on JSON/manual model input remain available.
 - Removed four invalid model-name entries from the old built-in list.
 - The catalog targets GTA V Legacy **1.0.2245.0** (PC build 2245 / Online 1.54). It is reconstructed from the public DurtyFree GTA V data dump at build 2545 / Online 1.58, with vehicles introduced by Los Santos Tuners and The Contract excluded because those updates post-date build 2245. This is a filtered public-data reconstruction, not a direct extraction from the user's local game files.

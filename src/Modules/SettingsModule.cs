@@ -57,6 +57,10 @@ namespace AvernesTreiner.Modules
                     ". Press Save Settings to keep this change.");
             };
             settingsMenu.AddItem(unitItem);
+            settingsMenu.OnMenuOpen += (sender) =>
+            {
+                unitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            };
 
             var notificationsItem = new UIMenuCheckboxItem(
                 Localization.Get("Settings", "ActionNotifications", "Action notifications"),

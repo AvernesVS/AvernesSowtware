@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class WeaponModule : IAvernesModule
+    public class WeaponModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Weapon"; } }
 
@@ -27,11 +27,13 @@ namespace AvernesTreiner.Modules
         private bool _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
         private bool _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
         private bool _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
+        private bool _recommendedAttachments = ConfigManager.GetBool("Weapons", "RecommendedAttachments", true);
         private uint _lastRecommendedAttachmentWeaponHash;
         private int _lastRecommendedAttachmentPedHandle;
         private int _lastAmmoRefreshTime = 0;
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
+        private readonly HashSet<int> _affectedWeaponPedHandles = new HashSet<int>();
         private int _lastForcedReloadTime = 0;
         private readonly Dictionary<string, WeaponInventoryData> _savedInventories =
             new Dictionary<string, WeaponInventoryData>(StringComparer.OrdinalIgnoreCase);
@@ -72,6 +74,7 @@ namespace AvernesTreiner.Modules
         private int _restoreInventoryAt;
         private bool _inventoryRestorePending;
         private bool _inventoryFileLoaded;
+        private bool _inventoryStorageRecoveryRequired;
         private bool _inventorySaveErrorNotified;
         private static bool _inventoryModelHashesInitialized;
         private static int _michaelInventoryModelHash;
@@ -289,6 +292,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player != null && player.Exists())
                 {
+                    _affectedWeaponPedHandles.Add(player.Handle);
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
                 }
             };
@@ -367,6 +371,19 @@ namespace AvernesTreiner.Modules
                     ApplyFireRateBoost(current);
             };
             weapMenu.AddItem(fireRateItem);
+
+            var recommendedAttachmentsItem = new UIMenuCheckboxItem(
+                Localization.Get("Weapons", "RecommendedAttachments", "Auto Recommended Attachments"),
+                _recommendedAttachments,
+                Localization.Get("Weapons", "RecommendedAttachmentsDesc", "Automatically add recommended scopes and suppressors to compatible weapons."));
+            recommendedAttachmentsItem.CheckboxEvent += (sender, state) =>
+            {
+                _recommendedAttachments = state;
+                ConfigManager.SetBool("Weapons", "RecommendedAttachments", _recommendedAttachments);
+                _lastRecommendedAttachmentWeaponHash = 0;
+                _lastRecommendedAttachmentPedHandle = 0;
+            };
+            weapMenu.AddItem(recommendedAttachmentsItem);
         }
 
         private static void EnsureInventoryModelHashes()
@@ -391,12 +408,15 @@ namespace AvernesTreiner.Modules
         {
             if (_inventoryFileLoaded) return;
 
+            bool inventoryFilesFound = false;
             try
             {
                 string directory = Path.GetDirectoryName(WeaponInventoryPath);
                 if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
 
-                string[] candidates = new string[] { WeaponInventoryPath, WeaponInventoryPath + ".bak" };
+                string backupPath = WeaponInventoryPath + ".bak";
+                inventoryFilesFound = File.Exists(WeaponInventoryPath) || File.Exists(backupPath);
+                string[] candidates = new string[] { WeaponInventoryPath, backupPath };
                 for (int candidateIndex = 0; candidateIndex < candidates.Length; candidateIndex++)
                 {
                     string candidate = candidates[candidateIndex];
@@ -430,22 +450,48 @@ namespace AvernesTreiner.Modules
                         _lastInventoryJson = json;
                         if (candidateIndex == 1)
                         {
-                            // Restore a valid backup over a damaged/missing primary file.
-                            File.Copy(candidate, WeaponInventoryPath, true);
+                            // A valid backup remains usable in memory even if restoring the primary fails.
+                            try
+                            {
+                                if (File.Exists(WeaponInventoryPath))
+                                {
+                                    string corruptPath = WeaponInventoryPath + ".corrupt-" +
+                                        DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                                    File.Copy(WeaponInventoryPath, corruptPath, false);
+                                }
+                                File.Copy(candidate, WeaponInventoryPath, true);
+                            }
+                            catch (Exception ex)
+                            {
+                                _inventoryStorageRecoveryRequired = true;
+                                DiagnosticsManager.LogException("Weapons.InventoryBackupRestore", ex);
+                            }
                         }
                         return;
                     }
                     catch
                     {
-                        // Try the backup if the primary file is damaged or incompatible.
+                        // Try the backup if the primary is damaged or incompatible.
                     }
                 }
+
+                if (inventoryFilesFound)
+                {
+                    // Do not replace unreadable inventory files with a fresh snapshot automatically.
+                    _inventoryStorageRecoveryRequired = true;
+                    DiagnosticsManager.LogWarning("Weapons",
+                        "Weapon inventory files are unreadable; automatic writes are disabled to preserve them.");
+                    ConfigManager.Notify("~r~Weapon inventory data is damaged. Original files have been preserved.");
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                // A damaged optional inventory file must never prevent the trainer from loading.
                 _savedInventories.Clear();
                 _lastInventoryJson = string.Empty;
+                _inventoryStorageRecoveryRequired = inventoryFilesFound;
+                DiagnosticsManager.LogException("Weapons.InventoryLoad", ex);
+                if (_inventoryStorageRecoveryRequired)
+                    ConfigManager.Notify("~r~Weapon inventory could not be recovered. Original files have been preserved.");
             }
             finally
             {
@@ -455,6 +501,7 @@ namespace AvernesTreiner.Modules
 
         private bool SaveWeaponInventories()
         {
+            if (_inventoryStorageRecoveryRequired) return false;
             try
             {
                 string json = new JavaScriptSerializer().Serialize(_savedInventories);
@@ -744,6 +791,39 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        public void OnAborted()
+        {
+            try
+            {
+                Ped player = Game.Player.Character;
+                if (player != null && player.Exists())
+                    _affectedWeaponPedHandles.Add(player.Handle);
+
+                foreach (int pedHandle in _affectedWeaponPedHandles)
+                {
+                    if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, pedHandle)) continue;
+                    // Player-ped scoped controls can survive a protagonist switch and script unload.
+                    Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, pedHandle, false);
+                    Function.Call((Hash)0x614DA022990752DC, pedHandle, 100);
+                }
+                Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, 1.0f);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Weapons.AbortCleanup", ex);
+            }
+            finally
+            {
+                _affectedWeaponPedHandles.Clear();
+            }
+
+            _lastWeaponPedHandle = 0;
+            _lastClipRefreshTime = 0;
+            _lastAmmoRefreshTime = 0;
+            _lastRecommendedAttachmentWeaponHash = 0;
+            _lastRecommendedAttachmentPedHandle = 0;
+        }
+
         public void ReloadSettings()
         {
             _infiniteAmmo = ConfigManager.GetBool("Weapons", "InfiniteAmmo", false);
@@ -757,9 +837,17 @@ namespace AvernesTreiner.Modules
             _infiniteClip = ConfigManager.GetBool("Weapons", "InfiniteClip", false);
             _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
+            _recommendedAttachments = ConfigManager.GetBool("Weapons", "RecommendedAttachments", true);
             Ped current = Game.Player.Character;
             if (current != null && current.Exists())
+            {
+                // ReloadSettings must apply both enabled and disabled ped-scoped states immediately.
+                _affectedWeaponPedHandles.Add(current.Handle);
+                Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, current.Handle, _infiniteClip);
                 ApplyFireRateBoost(current);
+                _lastWeaponPedHandle = current.Handle;
+                _lastClipRefreshTime = Game.GameTime;
+            }
             _lastAmmoRefreshTime = 0;
             _lastForcedReloadTime = 0;
         }
@@ -767,6 +855,7 @@ namespace AvernesTreiner.Modules
         private void ApplyFireRateBoost(Ped player)
         {
             if (player == null || !player.Exists()) return;
+            _affectedWeaponPedHandles.Add(player.Handle);
             Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
         }
 
@@ -830,12 +919,18 @@ namespace AvernesTreiner.Modules
             if (player == null || !player.Exists()) return;
 
             uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
-            if (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
-                player.Handle != _lastRecommendedAttachmentPedHandle)
+            if (_recommendedAttachments &&
+                (selectedWeaponHash != _lastRecommendedAttachmentWeaponHash ||
+                 player.Handle != _lastRecommendedAttachmentPedHandle))
             {
                 _lastRecommendedAttachmentWeaponHash = selectedWeaponHash;
                 _lastRecommendedAttachmentPedHandle = player.Handle;
                 EnsureRecommendedWeaponComponents(player, selectedWeaponHash);
+            }
+            else if (!_recommendedAttachments)
+            {
+                _lastRecommendedAttachmentWeaponHash = 0;
+                _lastRecommendedAttachmentPedHandle = 0;
             }
 
             bool needsUpdate = _infiniteAmmo || _infiniteClip || _explosiveAmmo || _fireAmmo || _superDamage ||
@@ -863,7 +958,6 @@ namespace AvernesTreiner.Modules
             {
                 // Refresh both ped-scoped controls every script tick, including between shots.
                 ApplyFireRateBoost(player);
-                Function.Call((Hash)0xA52D5247A4227E14, player.Handle);
             }
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))
@@ -883,16 +977,18 @@ namespace AvernesTreiner.Modules
             // Avoid querying the impact coordinate unless a shot-triggered feature is enabled.
             if ((_teleportGun || _forceGun || _rpgAmmo) && player.IsShooting)
             {
-                OutputArgument outCoord = new OutputArgument();
-                bool hit = Function.Call<bool>(Hash.GET_PED_LAST_WEAPON_IMPACT_COORD, player.Handle, outCoord);
-                if (hit)
+                using (OutputArgument outCoord = new OutputArgument())
                 {
-                    Vector3 hitPos = outCoord.GetResult<Vector3>();
-                    if (hitPos != Vector3.Zero)
+                    bool hit = Function.Call<bool>(Hash.GET_PED_LAST_WEAPON_IMPACT_COORD, player.Handle, outCoord);
+                    if (hit)
                     {
-                        if (_teleportGun) player.Position = hitPos + new Vector3(0, 0, 1.0f);
-                        if (_forceGun) World.AddExplosion(hitPos, ExplosionType.Extinguisher, 6.0f, 0.0f, false, true);
-                        if (_rpgAmmo) World.AddExplosion(hitPos, ExplosionType.GrenadeL, 3.5f, 1.0f, true, false);
+                        Vector3 hitPos = outCoord.GetResult<Vector3>();
+                        if (hitPos != Vector3.Zero)
+                        {
+                            if (_teleportGun) player.Position = hitPos + new Vector3(0, 0, 1.0f);
+                            if (_forceGun) World.AddExplosion(hitPos, ExplosionType.Extinguisher, 6.0f, 0.0f, false, true);
+                            if (_rpgAmmo) World.AddExplosion(hitPos, ExplosionType.GrenadeL, 3.5f, 1.0f, true, false);
+                        }
                     }
                 }
             }

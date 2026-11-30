@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class WorldModule : IAvernesModule
+    public class WorldModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "World"; } }
 
@@ -46,10 +46,11 @@ namespace AvernesTreiner.Modules
             // Visual Filters
             var filterMenu = menuPool.AddSubMenu(worldMenu, Localization.Get("World", "VisualFiltersMenu", "Camera Visual Filters (Timecycle)"));
             AddFilterItem(filterMenu, "Matrix Effect (Futuristic Green)", "spectator5");
-            AddFilterItem(filterMenu, "Black & White (Film Noir)", "cinema");
+            AddFilterItem(filterMenu, "Black & White (Film Noir)", "blackNwhite");
+            AddFilterItem(filterMenu, "Cinematic Film Look", "cinema");
             AddFilterItem(filterMenu, "Dramatic Sunset (Vivid Colors)", "v_sundown");
             AddFilterItem(filterMenu, "Eerie Fog (Silent Hill)", "prologue_fog");
-            AddFilterItem(filterMenu, "Sepia / Old West Filter", "hud_def_desat_cold");
+            AddFilterItem(filterMenu, "Sepia / Vintage", "CAMERA_BW");
 
             var resetFilterItem = new UIMenuItem(Localization.Get("World", "RestoreVisuals", "Restore Normal Visuals"), Localization.Get("World", "RestoreVisualsDesc", "Disables all camera filters"));
             resetFilterItem.Activated += (sender, selected) =>
@@ -166,6 +167,16 @@ namespace AvernesTreiner.Modules
             _lastWorldSettingsApplyTime = now;
             if (_freezeTime) Function.Call(Hash.PAUSE_CLOCK, true);
             if (_moonGravity) World.GravityLevel = 1;
+        }
+
+        public void OnAborted()
+        {
+            // These are global game states; do not leave them altered after script unload.
+            Function.Call(Hash.PAUSE_CLOCK, false);
+            World.GravityLevel = 0;
+            Game.TimeScale = 1.0f;
+            Function.Call(Hash.SET_TIME_SCALE, 1.0f);
+            Function.Call(Hash.CLEAR_TIMECYCLE_MODIFIER);
         }
     }
 }

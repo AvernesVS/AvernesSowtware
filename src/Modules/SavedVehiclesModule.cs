@@ -14,7 +14,7 @@ namespace AvernesTreiner.Modules
 {
     /// <summary>
     /// Manual personal vehicle catalog. Saves vehicle model and customization to
-    /// scripts/AvernesTreiner/SavedVehicles.json; no per-frame or automatic disk writes.
+    /// Documents/AvernesTreiner/SavedVehicles.json; no per-frame or automatic disk writes.
     /// </summary>
     public class SavedVehiclesModule : IAvernesModule
     {
@@ -24,6 +24,7 @@ namespace AvernesTreiner.Modules
         private MenuPool _menuPool;
         private JavaScriptSerializer _serializer;
         private bool _hasLoadedFromDisk;
+        private bool _storageRecoveryRequired;
         private UIMenuItem _saveCurrentVehicleItem;
         private readonly List<UIMenu> _vehicleSubMenus = new List<UIMenu>();
         private readonly List<UIMenuItem> _vehicleSubMenuItems = new List<UIMenuItem>();
@@ -54,112 +55,172 @@ namespace AvernesTreiner.Modules
 
         private void LoadFromDisk()
         {
+            _saved.Clear();
+            _nextVehicleId = 0;
+            _storageRecoveryRequired = false;
+
             try
             {
-                // Menu rebuilds reuse this module instance; replace, do not append, cached records.
-                _saved.Clear();
                 string directory = Path.GetDirectoryName(StoragePath);
                 if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
-                if (!File.Exists(StoragePath))
+
+                string backupPath = StoragePath + ".bak";
+                bool primaryExists = File.Exists(StoragePath);
+                bool backupExists = File.Exists(backupPath);
+                if (!primaryExists && !backupExists)
                 {
                     File.WriteAllText(StoragePath, "[]", Encoding.UTF8);
                     _hasLoadedFromDisk = true;
                     return;
                 }
 
-                string json = File.ReadAllText(StoragePath, Encoding.UTF8);
-                List<SavedVehicleData> loaded = _serializer.Deserialize<List<SavedVehicleData>>(json);
-                if (loaded == null)
+                string[] candidates = new string[] { StoragePath, backupPath };
+                Exception lastLoadError = null;
+                for (int candidateIndex = 0; candidateIndex < candidates.Length; candidateIndex++)
                 {
-                    _hasLoadedFromDisk = true;
-                    return;
-                }
-                // Legacy catalogs were alphabetically sorted. Their original creation order
-                // is recoverable from SavedAtUtcTicks, so use a stable insertion sort. Records
-                // without timestamps retain their original file order at the end of the catalog.
-                for (int i = 1; i < loaded.Count; i++)
-                {
-                    SavedVehicleData current = loaded[i];
-                    long currentTicks = current == null ? 0 : current.SavedAtUtcTicks;
-                    int insertAt = i;
-                    while (insertAt > 0)
+                    string candidatePath = candidates[candidateIndex];
+                    if (!File.Exists(candidatePath)) continue;
+
+                    try
                     {
-                        SavedVehicleData previous = loaded[insertAt - 1];
-                        long previousTicks = previous == null ? 0 : previous.SavedAtUtcTicks;
-                        bool currentHasTime = currentTicks > 0;
-                        bool previousHasTime = previousTicks > 0;
-                        bool shouldMoveBefore = currentHasTime && (!previousHasTime || currentTicks < previousTicks);
-                        if (!shouldMoveBefore) break;
-                        loaded[insertAt] = previous;
-                        insertAt--;
+                        string json = File.ReadAllText(candidatePath, Encoding.UTF8);
+                        List<SavedVehicleData> loaded = _serializer.Deserialize<List<SavedVehicleData>>(json);
+                        if (loaded == null)
+                            throw new InvalidDataException("Saved vehicle catalog contains an empty or invalid JSON document.");
+
+                        // Legacy catalogs were alphabetically sorted. Their original creation order
+                        // is recoverable from SavedAtUtcTicks, so use a stable insertion sort. Records
+                        // without timestamps retain their original file order at the end of the catalog.
+                        for (int i = 1; i < loaded.Count; i++)
+                        {
+                            SavedVehicleData current = loaded[i];
+                            long currentTicks = current == null ? 0 : current.SavedAtUtcTicks;
+                            int insertAt = i;
+                            while (insertAt > 0)
+                            {
+                                SavedVehicleData previous = loaded[insertAt - 1];
+                                long previousTicks = previous == null ? 0 : previous.SavedAtUtcTicks;
+                                bool currentHasTime = currentTicks > 0;
+                                bool previousHasTime = previousTicks > 0;
+                                bool shouldMoveBefore = currentHasTime && (!previousHasTime || currentTicks < previousTicks);
+                                if (!shouldMoveBefore) break;
+                                loaded[insertAt] = previous;
+                                insertAt--;
+                            }
+                            loaded[insertAt] = current;
+                        }
+
+                        bool normalized = false;
+                        HashSet<long> usedIds = new HashSet<long>();
+                        _saved.Clear();
+                        _nextVehicleId = 0;
+                        for (int i = 0; i < loaded.Count; i++)
+                        {
+                            SavedVehicleData item = loaded[i];
+                            if (item == null || item.ModelHash == 0 || string.IsNullOrWhiteSpace(item.Name))
+                            {
+                                normalized = true;
+                                continue;
+                            }
+
+                            string cleanName = item.Name.Trim();
+                            if (!string.Equals(cleanName, item.Name, StringComparison.Ordinal))
+                                normalized = true;
+                            item.Name = MakeUniqueLoadedName(cleanName);
+                            if (!string.Equals(item.Name, cleanName, StringComparison.Ordinal))
+                                normalized = true;
+                            if (item.Id <= 0 || !usedIds.Add(item.Id))
+                            {
+                                do { _nextVehicleId++; } while (usedIds.Contains(_nextVehicleId));
+                                item.Id = _nextVehicleId;
+                                usedIds.Add(item.Id);
+                                normalized = true;
+                            }
+                            else if (item.Id > _nextVehicleId)
+                            {
+                                _nextVehicleId = item.Id;
+                            }
+                            _saved.Add(item);
+                        }
+
+                        if (candidateIndex == 1)
+                        {
+                            // Keep the damaged primary for manual recovery before restoring the valid backup.
+                            if (primaryExists)
+                            {
+                                string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
+                                File.Copy(StoragePath, corruptPath, false);
+                            }
+                            File.Copy(backupPath, StoragePath, true);
+                            DiagnosticsManager.LogWarning("SavedVehicles",
+                                "The primary catalog was invalid; the saved catalog was recovered from its backup.");
+                        }
+
+                        SortSavedVehicles();
+                        _hasLoadedFromDisk = true;
+                        _storageRecoveryRequired = false;
+                        if (normalized) SaveToDisk();
+                        return;
                     }
-                    loaded[insertAt] = current;
+                    catch (Exception ex)
+                    {
+                        lastLoadError = ex;
+                        _saved.Clear();
+                        _nextVehicleId = 0;
+                    }
                 }
 
-                bool normalized = false;
-                HashSet<long> usedIds = new HashSet<long>();
-                for (int i = 0; i < loaded.Count; i++)
-                {
-                    SavedVehicleData item = loaded[i];
-                    if (item == null || item.ModelHash == 0 || string.IsNullOrWhiteSpace(item.Name))
-                    {
-                        normalized = true;
-                        continue;
-                    }
-
-                    string cleanName = item.Name.Trim();
-                    if (!string.Equals(cleanName, item.Name, StringComparison.Ordinal))
-                        normalized = true;
-                    item.Name = MakeUniqueLoadedName(cleanName);
-                    if (!string.Equals(item.Name, cleanName, StringComparison.Ordinal))
-                        normalized = true;
-                    if (item.Id <= 0 || !usedIds.Add(item.Id))
-                    {
-                        do { _nextVehicleId++; } while (usedIds.Contains(_nextVehicleId));
-                        item.Id = _nextVehicleId;
-                        usedIds.Add(item.Id);
-                        normalized = true;
-                    }
-                    else if (item.Id > _nextVehicleId)
-                    {
-                        _nextVehicleId = item.Id;
-                    }
-                    _saved.Add(item);
-                }
-                SortSavedVehicles();
+                // Never turn an unreadable catalog into an empty one and overwrite the user's data.
+                _storageRecoveryRequired = true;
                 _hasLoadedFromDisk = true;
-                if (normalized) SaveToDisk();
+                DiagnosticsManager.LogException("SavedVehicles.LoadRecovery", lastLoadError ??
+                    new InvalidDataException("No valid saved vehicle catalog or backup was found."));
+                ConfigManager.Notify("~r~Saved vehicle data is damaged. Saving is disabled to protect the original files.");
             }
-            catch
+            catch (Exception ex)
             {
-                // Keep the trainer usable if the optional saved-car file is damaged.
                 _saved.Clear();
-                _hasLoadedFromDisk = false;
+                _storageRecoveryRequired = true;
+                _hasLoadedFromDisk = true;
+                DiagnosticsManager.LogException("SavedVehicles.Load", ex);
+                ConfigManager.Notify("~r~Could not read saved vehicles. Original files have been preserved.");
             }
         }
 
         private bool SaveToDisk()
         {
+            if (_storageRecoveryRequired) return false;
+
+            string tempPath = StoragePath + ".tmp";
+            string backupPath = StoragePath + ".bak";
+            string previousBackupPath = StoragePath + ".bak.previous";
+            bool previousBackupMoved = false;
             try
             {
                 string directory = Path.GetDirectoryName(StoragePath);
                 if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
                 string json = _serializer.Serialize(_saved);
-                string tempPath = StoragePath + ".tmp";
                 File.WriteAllText(tempPath, json, Encoding.UTF8);
                 if (File.Exists(StoragePath))
                 {
-                    string backupPath = StoragePath + ".bak";
+                    // Keep the previous recovery point until the new atomic replacement succeeds.
                     if (File.Exists(backupPath))
                     {
-                        try { File.Delete(backupPath); }
-                        catch { backupPath = StoragePath + ".bak." + DateTime.UtcNow.Ticks.ToString(); }
+                        if (File.Exists(previousBackupPath)) File.Delete(previousBackupPath);
+                        File.Move(backupPath, previousBackupPath);
+                        previousBackupMoved = true;
                     }
-                    File.Replace(tempPath, StoragePath, backupPath);
-                    // The new catalog is committed after File.Replace. A stale backup
-                    // must not make a successful write look like a failed deletion.
-                    try { if (File.Exists(backupPath)) File.Delete(backupPath); }
-                    catch { }
+
+                    try
+                    {
+                        File.Replace(tempPath, StoragePath, backupPath);
+                    }
+                    catch
+                    {
+                        if (previousBackupMoved && !File.Exists(backupPath) && File.Exists(previousBackupPath))
+                            File.Move(previousBackupPath, backupPath);
+                        throw;
+                    }
                 }
                 else
                 {
@@ -167,14 +228,10 @@ namespace AvernesTreiner.Modules
                 }
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
-                try
-                {
-                    string tempPath = StoragePath + ".tmp";
-                    if (File.Exists(tempPath)) File.Delete(tempPath);
-                }
-                catch { }
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                DiagnosticsManager.LogException("SavedVehicles.Save", ex);
                 return false;
             }
         }
@@ -253,17 +310,21 @@ namespace AvernesTreiner.Modules
             for (int i = 0; i < toggleSlots.Length; i++)
                 data.ToggleMods[i] = Function.Call<bool>(Hash.IS_TOGGLE_MOD_ON, handle, toggleSlots[i]);
 
-            OutputArgument primary = new OutputArgument();
-            OutputArgument secondary = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_COLOURS, handle, primary, secondary);
-            data.PrimaryColor = primary.GetResult<int>();
-            data.SecondaryColor = secondary.GetResult<int>();
+            using (OutputArgument primary = new OutputArgument())
+            using (OutputArgument secondary = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_COLOURS, handle, primary, secondary);
+                data.PrimaryColor = primary.GetResult<int>();
+                data.SecondaryColor = secondary.GetResult<int>();
+            }
 
-            OutputArgument pearlescent = new OutputArgument();
-            OutputArgument wheel = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_EXTRA_COLOURS, handle, pearlescent, wheel);
-            data.PearlescentColor = pearlescent.GetResult<int>();
-            data.WheelColor = wheel.GetResult<int>();
+            using (OutputArgument pearlescent = new OutputArgument())
+            using (OutputArgument wheel = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_EXTRA_COLOURS, handle, pearlescent, wheel);
+                data.PearlescentColor = pearlescent.GetResult<int>();
+                data.WheelColor = wheel.GetResult<int>();
+            }
             data.WheelType = Function.Call<int>(Hash.GET_VEHICLE_WHEEL_TYPE, handle);
             data.WindowTint = Function.Call<int>(Hash.GET_VEHICLE_WINDOW_TINT, handle);
             data.PlateStyle = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT_INDEX, handle);
@@ -274,21 +335,25 @@ namespace AvernesTreiner.Modules
             data.NeonEnabled = new bool[4];
             for (int i = 0; i < 4; i++)
                 data.NeonEnabled[i] = Function.Call<bool>(Hash._IS_VEHICLE_NEON_LIGHT_ENABLED, handle, i);
-            OutputArgument neonR = new OutputArgument();
-            OutputArgument neonG = new OutputArgument();
-            OutputArgument neonB = new OutputArgument();
-            Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR, handle, neonR, neonG, neonB);
-            data.NeonR = neonR.GetResult<int>();
-            data.NeonG = neonG.GetResult<int>();
-            data.NeonB = neonB.GetResult<int>();
+            using (OutputArgument neonR = new OutputArgument())
+            using (OutputArgument neonG = new OutputArgument())
+            using (OutputArgument neonB = new OutputArgument())
+            {
+                Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR, handle, neonR, neonG, neonB);
+                data.NeonR = neonR.GetResult<int>();
+                data.NeonG = neonG.GetResult<int>();
+                data.NeonB = neonB.GetResult<int>();
+            }
 
-            OutputArgument smokeR = new OutputArgument();
-            OutputArgument smokeG = new OutputArgument();
-            OutputArgument smokeB = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_TYRE_SMOKE_COLOR, handle, smokeR, smokeG, smokeB);
-            data.SmokeR = smokeR.GetResult<int>();
-            data.SmokeG = smokeG.GetResult<int>();
-            data.SmokeB = smokeB.GetResult<int>();
+            using (OutputArgument smokeR = new OutputArgument())
+            using (OutputArgument smokeG = new OutputArgument())
+            using (OutputArgument smokeB = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_TYRE_SMOKE_COLOR, handle, smokeR, smokeG, smokeB);
+                data.SmokeR = smokeR.GetResult<int>();
+                data.SmokeG = smokeG.GetResult<int>();
+                data.SmokeB = smokeB.GetResult<int>();
+            }
 
             data.Extras = new bool[15];
             data.ExtraExists = new bool[15];
@@ -506,7 +571,7 @@ namespace AvernesTreiner.Modules
             RequestSavedVehicleMenuRefresh();
             // Return to the catalog now; rebuild its list after NativeUI finishes this frame.
             _savedMenu.Visible = true;
-            ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted. The list has been renumbered."));
+            ConfigManager.Notify(Localization.Get("Vehicle", "SavedVehicleDeleted", "Saved vehicle deleted."));
         }
 
         private void ConfirmDeleteAllSavedVehicles()
@@ -602,7 +667,8 @@ namespace AvernesTreiner.Modules
                     {
                         int handle = vehicle.Handle;
                         Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
-                        Function.Call(Hash.DELETE_VEHICLE, handle);
+                        using (OutputArgument vehicleHandle = new OutputArgument(handle))
+                            Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
                     }
                 }
                 catch { }

@@ -13,11 +13,21 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class TeleportModule : IAvernesModule
+    public class TeleportModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Teleport"; } }
 
         private bool _waypointTeleportPending;
+        private bool _directTeleportPending;
+        private bool _directTeleportLoadSceneStarted;
+        private bool _directTeleportFocusActive;
+        private int _directTeleportTargetHandle;
+        private Vector3 _directTeleportDestination;
+        private bool _directTeleportSettleLandVehicle;
+        private int _directTeleportStartTime;
+        private int _directTeleportLastCollisionRequestTime;
+        private int _directTeleportLastProbeTime;
+        private string _directTeleportLabel;
         private float _waypointX;
         private float _waypointY;
         private int _waypointTargetHandle;
@@ -44,6 +54,7 @@ namespace AvernesTreiner.Modules
                 Vector3 wp = World.GetWaypointPosition();
                 if (Game.IsWaypointActive && wp != Vector3.Zero)
                 {
+                    if (_directTeleportPending) CancelDirectTeleport();
                     if (_waypointTeleportPending) CancelWaypointTeleport();
                     _waypointLastCollisionRequestTime = 0;
                     _waypointLastProbeTime = 0;
@@ -75,7 +86,8 @@ namespace AvernesTreiner.Modules
             fwdItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                Teleport(player.Position + player.ForwardVector * 3.0f);
+                if (player != null && player.Exists())
+                    Teleport(player.Position + player.ForwardVector * 3.0f, "3m Forward");
             };
             teleMenu.AddItem(fwdItem);
 
@@ -97,21 +109,47 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, "Teleport to " + label);
             item.Activated += (sender, selected) =>
             {
-                Teleport(coords);
-                ConfigManager.Notify("~b~Teleported: " + label);
+                Teleport(coords, label);
             };
             menu.AddItem(item);
         }
 
-        private void Teleport(Vector3 pos)
+        private void Teleport(Vector3 pos, string label = null)
         {
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists()) return;
-            int targetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
-            TeleportEntity(targetHandle, pos, true);
+            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
+            int targetHandle = currentVehicle != null && currentVehicle.Exists()
+                ? currentVehicle.Handle
+                : player.Handle;
+            BeginDirectTeleport(targetHandle, pos, true, label);
         }
 
-        private void TeleportEntity(int targetHandle, Vector3 pos, bool settleLandVehicle)
+        private void BeginDirectTeleport(int targetHandle, Vector3 destination, bool settleLandVehicle, string label)
+        {
+            if (targetHandle == 0 || !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, targetHandle)) return;
+            if (_waypointTeleportPending) CancelWaypointTeleport();
+            if (_directTeleportPending) CancelDirectTeleport();
+
+            _directTeleportTargetHandle = targetHandle;
+            _directTeleportDestination = destination;
+            _directTeleportSettleLandVehicle = settleLandVehicle;
+            _directTeleportStartTime = Game.GameTime;
+            _directTeleportLastCollisionRequestTime = 0;
+            _directTeleportLastProbeTime = 0;
+            _directTeleportLabel = label;
+            _directTeleportPending = true;
+            _directTeleportFocusActive = true;
+            Function.Call(Hash._SET_FOCUS_AREA, destination.X, destination.Y, destination.Z,
+                0.0f, 0.0f, 0.0f);
+            _directTeleportLoadSceneStarted = Function.Call<bool>(Hash.NEW_LOAD_SCENE_START,
+                destination.X, destination.Y, destination.Z,
+                0.0f, 0.0f, 0.0f, 300.0f, 0);
+            RequestDirectTeleportCollision();
+            ConfigManager.Notify("~b~Loading destination and collision...");
+        }
+
+        private void ApplyTeleportEntity(int targetHandle, Vector3 pos, bool settleLandVehicle)
         {
             if (targetHandle == 0 || !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, targetHandle)) return;
             Function.Call(Hash.REQUEST_COLLISION_AT_COORD, pos.X, pos.Y, pos.Z);
@@ -129,10 +167,147 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void RequestDirectTeleportCollision()
+        {
+            Function.Call(Hash.REQUEST_COLLISION_AT_COORD, _directTeleportDestination.X,
+                _directTeleportDestination.Y, _directTeleportDestination.Z);
+            Function.Call(Hash.REQUEST_COLLISION_AT_COORD, _directTeleportDestination.X,
+                _directTeleportDestination.Y, _directTeleportDestination.Z + 100.0f);
+            Function.Call(Hash.REQUEST_COLLISION_AT_COORD, _directTeleportDestination.X,
+                _directTeleportDestination.Y, _directTeleportDestination.Z + 500.0f);
+        }
+
+        private void ProcessDirectTeleport()
+        {
+            int now = Game.GameTime;
+            if (now < _directTeleportStartTime)
+            {
+                // GameTime can reset during a session transition; restart the bounded wait.
+                _directTeleportStartTime = now;
+                _directTeleportLastCollisionRequestTime = 0;
+                _directTeleportLastProbeTime = 0;
+            }
+            if (_directTeleportTargetHandle == 0 ||
+                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _directTeleportTargetHandle))
+            {
+                CancelDirectTeleport();
+                ConfigManager.Notify("~r~Teleport cancelled: target no longer exists.");
+                return;
+            }
+
+            Ped player = Game.Player.Character;
+            if (player == null || !player.Exists())
+            {
+                CancelDirectTeleport();
+                return;
+            }
+            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
+            int currentTargetHandle = currentVehicle != null && currentVehicle.Exists()
+                ? currentVehicle.Handle
+                : player.Handle;
+            if (currentTargetHandle != _directTeleportTargetHandle)
+            {
+                CancelDirectTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the active player or vehicle changed.");
+                return;
+            }
+
+            if (now - _directTeleportLastCollisionRequestTime >= 250)
+            {
+                _directTeleportLastCollisionRequestTime = now;
+                Function.Call(Hash._SET_FOCUS_AREA, _directTeleportDestination.X,
+                    _directTeleportDestination.Y, _directTeleportDestination.Z,
+                    0.0f, 0.0f, 0.0f);
+                RequestDirectTeleportCollision();
+            }
+
+            int elapsed = now - _directTeleportStartTime;
+            bool sceneLoaded = Function.Call<bool>(Hash.IS_NEW_LOAD_SCENE_LOADED);
+            bool streamingReady = sceneLoaded || !_directTeleportLoadSceneStarted || elapsed >= 4000;
+            if (elapsed >= 1000 && streamingReady &&
+                now - _directTeleportLastProbeTime >= 250)
+            {
+                _directTeleportLastProbeTime = now;
+                float groundZ;
+                bool groundFound = TryGetGroundHeight(_directTeleportDestination.X,
+                    _directTeleportDestination.Y, out groundZ);
+
+                float waterZ = 0.0f;
+                bool waterFound = false;
+                if (!groundFound)
+                {
+                    using (OutputArgument waterHeight = new OutputArgument())
+                    {
+                        waterFound = Function.Call<bool>(Hash.GET_WATER_HEIGHT,
+                            _directTeleportDestination.X, _directTeleportDestination.Y,
+                            _directTeleportDestination.Z + 1000.0f, waterHeight);
+                        if (waterFound) waterZ = waterHeight.GetResult<float>();
+                    }
+                    waterFound = waterFound && !float.IsNaN(waterZ) &&
+                        !float.IsInfinity(waterZ) && waterZ > -200.0f && waterZ < 1200.0f;
+                }
+
+                if (sceneLoaded || groundFound || waterFound)
+                {
+                    Vector3 destination = _directTeleportDestination;
+                    if (groundFound && Math.Abs(groundZ - destination.Z) <= 15.0f)
+                        destination.Z = groundZ + 1.0f;
+                    else if (waterFound && Math.Abs(waterZ - destination.Z) <= 15.0f)
+                        destination.Z = waterZ + 1.0f;
+
+                    ApplyTeleportEntity(_directTeleportTargetHandle, destination,
+                        _directTeleportSettleLandVehicle);
+                    string message = string.IsNullOrEmpty(_directTeleportLabel)
+                        ? "~g~Teleport completed."
+                        : "~g~Teleported: " + _directTeleportLabel;
+                    StopDirectTeleportStreaming();
+                    ConfigManager.Notify(message);
+                    return;
+                }
+            }
+
+            if (elapsed > 20000)
+            {
+                CancelDirectTeleport();
+                ConfigManager.Notify("~r~Destination collision did not load. No teleport was made.");
+            }
+        }
+
+        private void CancelDirectTeleport()
+        {
+            _directTeleportPending = false;
+            _directTeleportTargetHandle = 0;
+            StopDirectTeleportStreaming();
+        }
+
+        private void StopDirectTeleportStreaming()
+        {
+            if (_directTeleportLoadSceneStarted)
+                Function.Call(Hash.NEW_LOAD_SCENE_STOP);
+            if (_directTeleportFocusActive)
+                Function.Call(Hash.CLEAR_FOCUS);
+            _directTeleportLoadSceneStarted = false;
+            _directTeleportFocusActive = false;
+            _directTeleportLabel = null;
+        }
+
         public void ReloadSettings() { }
+
+        public void OnAborted()
+        {
+            if (_directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive)
+                CancelDirectTeleport();
+            if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
+                CancelWaypointTeleport();
+        }
 
         public void OnTick()
         {
+            if (_directTeleportPending)
+            {
+                ProcessDirectTeleport();
+                return;
+            }
             if (!_waypointTeleportPending) return;
 
             _waypointAttempts++;
@@ -166,16 +341,18 @@ namespace AvernesTreiner.Modules
                 }
 
                 // A waypoint can be placed over water, where terrain ground does not exist.
-                OutputArgument waterHeight = new OutputArgument();
-                if (Function.Call<bool>(Hash.GET_WATER_HEIGHT, _waypointX, _waypointY, 1000.0f, waterHeight))
+                using (OutputArgument waterHeight = new OutputArgument())
                 {
-                    float waterZ = waterHeight.GetResult<float>();
-                    if (!float.IsNaN(waterZ) && !float.IsInfinity(waterZ) &&
-                        waterZ > -200.0f && waterZ < 1200.0f)
+                    if (Function.Call<bool>(Hash.GET_WATER_HEIGHT, _waypointX, _waypointY, 1000.0f, waterHeight))
                     {
-                        CompleteWaypointTeleport(new Vector3(_waypointX, _waypointY, waterZ + 1.0f),
-                            "~g~Teleported to waypoint at water level.", false);
-                        return;
+                        float waterZ = waterHeight.GetResult<float>();
+                        if (!float.IsNaN(waterZ) && !float.IsInfinity(waterZ) &&
+                            waterZ > -200.0f && waterZ < 1200.0f)
+                        {
+                            CompleteWaypointTeleport(new Vector3(_waypointX, _waypointY, waterZ + 1.0f),
+                                "~g~Teleported to waypoint at water level.", false);
+                            return;
+                        }
                     }
                 }
 
@@ -221,7 +398,7 @@ namespace AvernesTreiner.Modules
                 Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _waypointTargetHandle);
             if (targetExists)
             {
-                TeleportEntity(_waypointTargetHandle, destination, settleLandVehicle);
+                ApplyTeleportEntity(_waypointTargetHandle, destination, settleLandVehicle);
                 StopWaypointStreaming();
                 ConfigManager.Notify(message);
             }
@@ -255,24 +432,25 @@ namespace AvernesTreiner.Modules
         {
             for (int i = 0; i < WaypointProbeHeights.Length; i++)
             {
-                OutputArgument result = new OutputArgument();
-                bool found = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
-                    x, y, WaypointProbeHeights[i], result, false, false);
-                if (!found)
+                using (OutputArgument result = new OutputArgument())
                 {
-                    // Some streamed surfaces are reported only when water is included
-                    // in the ground query. Keep the explicit water-height fallback too.
-                    result = new OutputArgument();
-                    found = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
-                        x, y, WaypointProbeHeights[i], result, true, false);
-                }
-                if (!found) continue;
+                    bool found = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
+                        x, y, WaypointProbeHeights[i], result, false, false);
+                    if (!found)
+                    {
+                        // Some streamed surfaces are reported only when water is included
+                        // in the ground query. Keep the explicit water-height fallback too.
+                        found = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
+                            x, y, WaypointProbeHeights[i], result, true, false);
+                    }
+                    if (!found) continue;
 
-                float z = result.GetResult<float>();
-                if (float.IsNaN(z) || float.IsInfinity(z)) continue;
-                if (z > WaypointProbeHeights[i] + 1.0f || z < -200.0f) continue;
-                groundZ = z;
-                return true;
+                    float z = result.GetResult<float>();
+                    if (float.IsNaN(z) || float.IsInfinity(z)) continue;
+                    if (z > WaypointProbeHeights[i] + 1.0f || z < -200.0f) continue;
+                    groundZ = z;
+                    return true;
+                }
             }
             groundZ = 0.0f;
             return false;
