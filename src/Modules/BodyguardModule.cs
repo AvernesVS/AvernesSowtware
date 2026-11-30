@@ -13,7 +13,7 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class BodyguardModule : IAvernesModule
+    public class BodyguardModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Bodyguards"; } }
         private int _lastCleanupTime = 0;
@@ -33,12 +33,15 @@ namespace AvernesTreiner.Modules
         private Vector3 _defensePosition;
         private int _lastDefenseScanTime;
         private int _defenseTargetHandle;
+        private int _lastObservedPlayerHandle;
+        private int _attackTargetHandle;
 
         private List<Ped> _bodyguards = new List<Ped>();
-        private bool _godModeSquad = ConfigManager.GetBool("Bodyguards", "GodModeSquad", false);
+        private bool _godModeSquad = false;
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
+            _godModeSquad = ConfigManager.GetBool("Bodyguards", "GodModeSquad", false);
             var bgMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuBodyguards", "Bodyguards & Gang"));
 
             // 1. Single Bodyguards
@@ -306,6 +309,17 @@ namespace AvernesTreiner.Modules
             {
                 Ped player = Game.Player.Character;
                 if (player == null || !player.Exists()) return;
+                PedGroup playerGroup = GetPlayerGroup(player);
+                if (playerGroup == null)
+                {
+                    UI.Notify("~y~The current character has no valid group. Spawn cancelled.");
+                    return;
+                }
+                if (playerGroup.MemberCount >= 7)
+                {
+                    UI.Notify("~y~Your group is full (maximum 7 bodyguards).");
+                    return;
+                }
 
                 if (!model.IsInCdImage || !model.IsValid)
                 {
@@ -345,8 +359,7 @@ namespace AvernesTreiner.Modules
                 bg.Accuracy = sniper ? 95 : 85;
                 bg.RelationshipGroup = player.RelationshipGroup;
 
-                player.CurrentPedGroup.Add(bg, false);
-                Function.Call(Hash.SET_PED_AS_GROUP_MEMBER, bg.Handle, player.CurrentPedGroup.Handle);
+                playerGroup.Add(bg, false);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
                 Function.Call(Hash.SET_PED_CAN_BE_TARGETTED, bg.Handle, false);
@@ -364,9 +377,11 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.LogException("Bodyguards.Spawn", ex);
                 try
                 {
-                    if (createdBodyguard != null && createdBodyguard.Exists() &&
-                        !_bodyguards.Contains(createdBodyguard))
+                    if (createdBodyguard != null && createdBodyguard.Exists())
                     {
+                        _bodyguards.Remove(createdBodyguard);
+                        createdBodyguard.IsInvincible = false;
+                        createdBodyguard.NeverLeavesGroup = false;
                         createdBodyguard.LeaveGroup();
                         createdBodyguard.Delete();
                     }
