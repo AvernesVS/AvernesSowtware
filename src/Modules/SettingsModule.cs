@@ -35,10 +35,10 @@ namespace AvernesTreiner.Modules
                 bool saved = ConfigManager.Save();
                 if (!saved)
                 {
-                    UI.Notify("~r~Could not save language: " + ConfigManager.LastError);
+                    ConfigManager.Notify("~r~Could not save language: " + ConfigManager.LastError);
                     return;
                 }
-                UI.Notify(Localization.Get("Settings", "LanguageChanged", "Language changed."));
+                ConfigManager.Notify(Localization.Get("Settings", "LanguageChanged", "Language changed."));
                 if (_requestMenuRebuild != null) _requestMenuRebuild(false);
             };
             settingsMenu.AddItem(languageItem);
@@ -53,7 +53,7 @@ namespace AvernesTreiner.Modules
             unitItem.OnListChanged += (sender, index) =>
             {
                 ConfigManager.SpeedUnit = (index == 1) ? "MPH" : "KM/H";
-                UI.Notify("~b~Speedometer unit changed to " + ConfigManager.SpeedUnit +
+                ConfigManager.Notify("~b~Speedometer unit changed to " + ConfigManager.SpeedUnit +
                     ". Press Save Settings to keep this change.");
             };
             settingsMenu.AddItem(unitItem);
@@ -64,7 +64,7 @@ namespace AvernesTreiner.Modules
             saveItem.Activated += (sender, selected) =>
             {
                 bool saved = ConfigManager.Save();
-                UI.Notify(saved
+                ConfigManager.Notify(saved
                     ? "~g~Settings saved (" + ConfigManager.SaveLocationDescription + ")."
                     : "~r~Could not save Config.ini: " + ConfigManager.LastError);
             };
@@ -78,12 +78,12 @@ namespace AvernesTreiner.Modules
                 if (ConfigManager.Load())
                 {
                     Localization.LoadLanguage(ConfigManager.Language);
-                    UI.Notify(Localization.Get("Settings", "SettingsLoaded", "Settings loaded."));
+                    ConfigManager.Notify(Localization.Get("Settings", "SettingsLoaded", "Settings loaded."));
                     if (_requestMenuRebuild != null) _requestMenuRebuild(true);
                 }
                 else
                 {
-                    UI.Notify("~r~Could not load Config.ini: " + ConfigManager.LastError);
+                    ConfigManager.Notify("~r~Could not load Config.ini: " + ConfigManager.LastError);
                 }
             };
             settingsMenu.AddItem(loadItem);
