@@ -130,6 +130,7 @@ namespace AvernesTreiner.Modules
                 {
                     _followOrdersActive = false;
                     _defendPositionActive = false;
+                    _attackTargetHandle = target.Handle;
                     _defenseTargetHandle = 0;
                     _lastVehicleEntryOrderTimes.Clear();
                     int ordered = 0;
@@ -169,6 +170,7 @@ namespace AvernesTreiner.Modules
                 }
                 _followOrdersActive = false;
                 _defendPositionActive = false;
+                _attackTargetHandle = target.Handle;
                 int ordered = 0;
                 foreach (var bg in _bodyguards)
                 {
