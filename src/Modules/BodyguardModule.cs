@@ -822,7 +822,7 @@ namespace AvernesTreiner.Modules
             // Use the navmesh task to return to the exact position captured when
             // Hold Position was activated, then let the task settle the ped there.
             Function.Call((Hash)0x15D3A79D4E44B913, guard.Handle,
-                destination.X, destination.Y, destination.Z, 2.0f, -1, 1.25f, 0, -1.0f);
+                destination.X, destination.Y, destination.Z, 2.0f, -1, 0.5f, 0, -1.0f);
         }
 
         private void MaintainPositionDefense(int now)
