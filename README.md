@@ -9,10 +9,19 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
 
-## v0.9.23 — wheel customization and diagnostics
+## v0.9.23 — Bug fixes
+- Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
+- Dead bodyguards are deleted instead of only being removed from tracking; dismissal now continues safely after an individual deletion failure.
+- Guard spawning checks the player's group capacity, rejects invalid groups and reports the actual number spawned.
+- Bodyguards are rebound after protagonist changes, leave vehicles when the player exits, and resume follow orders after an attack target is eliminated.
+- Fixed player wanted-level list bounds and money overflow; Max All Character Stats can now be disabled from its menu checkbox and performs fewer same-frame stat retries.
+- Restored mobile-radio controls consistently on settings reload and cleaned up player effects on script abort.
+- Updated release metadata and installer to v0.9.23. GTA V Legacy in-game verification remains required.
+
+## v0.9.22 — wheel customization and diagnostics
 - Added wheel-category selection and dynamic rim options for front wheels and motorcycle rear wheels.
 - Added the available custom tire-variation selector for installed aftermarket rims; bulletproof tires remain a separate setting.
-- Synchronized the installer, runtime configuration and displayed version labels to v0.9.23.
+- Synchronized the installer, runtime configuration and displayed version labels to v0.9.22.
 - Max Stats now records per-skill readback diagnostics for each protagonist when activated, so failed or incomplete writes can be identified from the diagnostic log.
 
 ## v0.4 changes (retained)
