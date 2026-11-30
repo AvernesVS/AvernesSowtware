@@ -414,36 +414,62 @@ namespace AvernesTreiner.Modules
 
         private void ProcessPendingBodyguardSpawn()
         {
-            if (_pendingBodyguardSpawns.Count == 0) return;
-            PendingBodyguardSpawn pending = _pendingBodyguardSpawns.Peek();
-            bool loaded = false;
-            try { loaded = pending.Model.IsLoaded; }
-            catch (Exception ex)
+            int queuedCount = _pendingBodyguardSpawns.Count;
+            if (queuedCount == 0) return;
+
+            PendingBodyguardSpawn ready = null;
+            bool modelLoaded = false;
+            Exception streamingException = null;
+            int now = Game.GameTime;
+
+            // Inspect the whole queue so one slow model cannot block unrelated requests.
+            // At most one bodyguard is created per tick to avoid a squad-spawn hitch.
+            for (int i = 0; i < queuedCount; i++)
             {
-                _pendingBodyguardSpawns.Dequeue();
-                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
-                DiagnosticsManager.LogException("Bodyguards.Spawn.Streaming", ex);
-                if (pending.Batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
-                CompleteSpawnBatch(pending.Batch, false);
+                PendingBodyguardSpawn candidate = _pendingBodyguardSpawns.Dequeue();
+                bool loaded = false;
+                try { loaded = candidate.Model.IsLoaded; }
+                catch (Exception ex)
+                {
+                    ready = candidate;
+                    streamingException = ex;
+                    break;
+                }
+
+                bool timedOut = now - candidate.RequestedAt >= ModelStreamingTimeoutMilliseconds;
+                if (loaded || timedOut)
+                {
+                    ready = candidate;
+                    modelLoaded = loaded;
+                    break;
+                }
+
+                _pendingBodyguardSpawns.Enqueue(candidate);
+            }
+
+            if (ready == null) return;
+            if (streamingException != null)
+            {
+                try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
+                DiagnosticsManager.LogException("Bodyguards.Spawn.Streaming", streamingException);
+                if (ready.Batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
+                CompleteSpawnBatch(ready.Batch, false);
                 return;
             }
 
-            if (!loaded)
+            if (!modelLoaded)
             {
-                if (Game.GameTime - pending.RequestedAt < ModelStreamingTimeoutMilliseconds) return;
-                _pendingBodyguardSpawns.Dequeue();
-                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
-                DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + pending.ModelName + ".");
-                if (pending.Batch == null)
-                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), pending.ModelName));
-                CompleteSpawnBatch(pending.Batch, false);
+                try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
+                DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + ready.ModelName + ".");
+                if (ready.Batch == null)
+                    UI.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), ready.ModelName));
+                CompleteSpawnBatch(ready.Batch, false);
                 return;
             }
 
-            _pendingBodyguardSpawns.Dequeue();
-            bool spawned = SpawnBodyguard(pending.Model, pending.ModelName, pending.Weapon,
-                pending.DisplayName, pending.Batch == null);
-            CompleteSpawnBatch(pending.Batch, spawned);
+            bool spawned = SpawnBodyguard(ready.Model, ready.ModelName, ready.Weapon,
+                ready.DisplayName, ready.Batch == null);
+            CompleteSpawnBatch(ready.Batch, spawned);
         }
 
         private void CancelPendingBodyguardSpawns()
