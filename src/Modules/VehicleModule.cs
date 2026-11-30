@@ -536,14 +536,16 @@ namespace AvernesTreiner.Modules
             if (v == null || !v.Exists()) return;
 
             Vector3 wp = World.GetWaypointPosition();
-            OutputArgument groundZ = new OutputArgument();
-            if (Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD, wp.X, wp.Y, 500.0f, groundZ, false))
+            using (OutputArgument groundZ = new OutputArgument())
             {
-                wp.Z = groundZ.GetResult<float>();
-            }
-            else
-            {
-                wp.Z = player.Position.Z;
+                if (Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD, wp.X, wp.Y, 500.0f, groundZ, false))
+                {
+                    wp.Z = groundZ.GetResult<float>();
+                }
+                else
+                {
+                    wp.Z = player.Position.Z;
+                }
             }
 
             _autopilotDestination = wp;
@@ -1148,7 +1150,7 @@ namespace AvernesTreiner.Modules
             try
             {
                 vehicle.IsPersistent = true;
-                using (OutputArgument vehicleHandle = new OutputArgument(vehicle))
+                using (OutputArgument vehicleHandle = new OutputArgument(handle))
                     Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
             }
             catch { }

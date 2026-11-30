@@ -310,17 +310,21 @@ namespace AvernesTreiner.Modules
             for (int i = 0; i < toggleSlots.Length; i++)
                 data.ToggleMods[i] = Function.Call<bool>(Hash.IS_TOGGLE_MOD_ON, handle, toggleSlots[i]);
 
-            OutputArgument primary = new OutputArgument();
-            OutputArgument secondary = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_COLOURS, handle, primary, secondary);
-            data.PrimaryColor = primary.GetResult<int>();
-            data.SecondaryColor = secondary.GetResult<int>();
+            using (OutputArgument primary = new OutputArgument())
+            using (OutputArgument secondary = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_COLOURS, handle, primary, secondary);
+                data.PrimaryColor = primary.GetResult<int>();
+                data.SecondaryColor = secondary.GetResult<int>();
+            }
 
-            OutputArgument pearlescent = new OutputArgument();
-            OutputArgument wheel = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_EXTRA_COLOURS, handle, pearlescent, wheel);
-            data.PearlescentColor = pearlescent.GetResult<int>();
-            data.WheelColor = wheel.GetResult<int>();
+            using (OutputArgument pearlescent = new OutputArgument())
+            using (OutputArgument wheel = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_EXTRA_COLOURS, handle, pearlescent, wheel);
+                data.PearlescentColor = pearlescent.GetResult<int>();
+                data.WheelColor = wheel.GetResult<int>();
+            }
             data.WheelType = Function.Call<int>(Hash.GET_VEHICLE_WHEEL_TYPE, handle);
             data.WindowTint = Function.Call<int>(Hash.GET_VEHICLE_WINDOW_TINT, handle);
             data.PlateStyle = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT_INDEX, handle);
@@ -331,21 +335,25 @@ namespace AvernesTreiner.Modules
             data.NeonEnabled = new bool[4];
             for (int i = 0; i < 4; i++)
                 data.NeonEnabled[i] = Function.Call<bool>(Hash._IS_VEHICLE_NEON_LIGHT_ENABLED, handle, i);
-            OutputArgument neonR = new OutputArgument();
-            OutputArgument neonG = new OutputArgument();
-            OutputArgument neonB = new OutputArgument();
-            Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR, handle, neonR, neonG, neonB);
-            data.NeonR = neonR.GetResult<int>();
-            data.NeonG = neonG.GetResult<int>();
-            data.NeonB = neonB.GetResult<int>();
+            using (OutputArgument neonR = new OutputArgument())
+            using (OutputArgument neonG = new OutputArgument())
+            using (OutputArgument neonB = new OutputArgument())
+            {
+                Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR, handle, neonR, neonG, neonB);
+                data.NeonR = neonR.GetResult<int>();
+                data.NeonG = neonG.GetResult<int>();
+                data.NeonB = neonB.GetResult<int>();
+            }
 
-            OutputArgument smokeR = new OutputArgument();
-            OutputArgument smokeG = new OutputArgument();
-            OutputArgument smokeB = new OutputArgument();
-            Function.Call(Hash.GET_VEHICLE_TYRE_SMOKE_COLOR, handle, smokeR, smokeG, smokeB);
-            data.SmokeR = smokeR.GetResult<int>();
-            data.SmokeG = smokeG.GetResult<int>();
-            data.SmokeB = smokeB.GetResult<int>();
+            using (OutputArgument smokeR = new OutputArgument())
+            using (OutputArgument smokeG = new OutputArgument())
+            using (OutputArgument smokeB = new OutputArgument())
+            {
+                Function.Call(Hash.GET_VEHICLE_TYRE_SMOKE_COLOR, handle, smokeR, smokeG, smokeB);
+                data.SmokeR = smokeR.GetResult<int>();
+                data.SmokeG = smokeG.GetResult<int>();
+                data.SmokeB = smokeB.GetResult<int>();
+            }
 
             data.Extras = new bool[15];
             data.ExtraExists = new bool[15];
