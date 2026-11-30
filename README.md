@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.22
+# AvernesTreiner v0.9.23
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -9,10 +9,10 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
 
-## v0.9.22 — wheel customization and diagnostics
+## v0.9.23 — wheel customization and diagnostics
 - Added wheel-category selection and dynamic rim options for front wheels and motorcycle rear wheels.
 - Added the available custom tire-variation selector for installed aftermarket rims; bulletproof tires remain a separate setting.
-- Synchronized the installer, runtime configuration and displayed version labels to v0.9.22.
+- Synchronized the installer, runtime configuration and displayed version labels to v0.9.23.
 - Max Stats now records per-skill readback diagnostics for each protagonist when activated, so failed or incomplete writes can be identified from the diagnostic log.
 
 ## v0.4 changes (retained)
