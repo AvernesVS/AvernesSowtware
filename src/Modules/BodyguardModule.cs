@@ -1017,6 +1017,14 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
+            if (Game.IsLoading || Game.IsScreenFadedOut)
+            {
+                int transitionTime = Game.GameTime;
+                foreach (PendingBodyguardSpawn pending in _pendingBodyguardSpawns)
+                    pending.RequestedAt = transitionTime;
+                return;
+            }
+
             ProcessPendingBodyguardSpawn();
             int now = Game.GameTime;
             if (now - _lastCleanupTime < 1000) return;
