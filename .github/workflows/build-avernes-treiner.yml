@@ -143,6 +143,15 @@ jobs:
           if ($core -notmatch 'MouseControlsEnabled = false' -or $core -match 'UseCursor = false|_SHOW_CURSOR_THIS_FRAME') { throw 'NativeUI cursor must remain disabled.' }
           if ($core -notmatch 'MenuMouseWheelControls' -or $core -notmatch 'IS_CONTROL_PRESSED' -or $core -notmatch 'DisableMenuNavigationControls\(!weaponWheelActive\)') { throw 'Weapon-wheel mouse input must not be captured by trainer menu navigation.' }
           if ($core -notmatch 'if \(!weaponWheelActive\) _menuPool.ProcessControl\(\)') { throw 'Trainer menu must suspend input processing while GTA weapon wheel is active.' }
+          $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
+          $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
+          if ($vehicleSource -notmatch 'private float _autopilotSpeed = 25\.0f' -or $vehicleSource -notmatch 'Function.Call\(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, _autopilotStyle\)' -or $vehicleSource -notmatch '_autopilotSpeed,\s*_autopilotStyle' -or $vehicleSource -match 'Function.Call\(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, 262143\)' -or $vehicleSource -notmatch 'speedUnitItem.Index = string.Equals\(ConfigManager.SpeedUnit' -or $settingsSource -notmatch 'unitItem.Index = string.Equals\(ConfigManager.SpeedUnit') { throw 'Autopilot speed/style or shared speed-unit menu synchronization is incorrect.' }
+          $savedVehicleSource = Get-Content (Join-Path $root 'src\Modules\SavedVehiclesModule.cs') -Raw
+          if ($savedVehicleSource -match 'Saved vehicle deleted\. The list has been renumbered') { throw 'Saved vehicle deletion message must not claim IDs are renumbered.' }
+          foreach ($sourceFile in (Get-ChildItem (Join-Path $root 'src') -Filter '*.cs' -Recurse -File)) {
+            $sourceText = Get-Content $sourceFile.FullName -Raw
+            if ($sourceText -match '(?m)^\s*OutputArgument\s+\w+\s*=\s*new OutputArgument') { throw "Undisposed OutputArgument allocation in $($sourceFile.FullName)." }
+          }
           $savedVehicleSource = Get-Content (Join-Path $root 'src\Modules\SavedVehiclesModule.cs') -Raw
           foreach ($requiredToken in @('IS_MODEL_A_VEHICLE','GET_NUM_VEHICLE_MODS','GET_VEHICLE_LIVERY_COUNT','SavedVehicles.Spawn','DiagnosticsManager.Flush()')) { if ($savedVehicleSource -notmatch [regex]::Escape($requiredToken)) { throw "Saved vehicle safety/diagnostics check missing: $requiredToken" } }
           if ($savedVehicleSource -notmatch 'vehicle\.PlaceOnGround\(\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization started' -or $savedVehicleSource -notmatch 'ApplyCustomization\(vehicle, data\);\s*DiagnosticsManager\.LogInfo\("SavedVehicles", "Customization completed') { throw 'Saved vehicle placement/customization sequence is missing.' }
