@@ -1128,7 +1128,7 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
-            if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE))
+            if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS))
             {
                 int transitionTime = Game.GameTime;
                 foreach (PendingBodyguardSpawn pending in _pendingBodyguardSpawns)
