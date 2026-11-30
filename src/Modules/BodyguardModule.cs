@@ -126,7 +126,7 @@ namespace AvernesTreiner.Modules
                 int playerGroup = player == null || !player.Exists()
                     ? 0
                     : Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
-                if (target != null && IsHostilePed(target, player, playerGroup))
+                if (target != null && IsHostilePed(target, player))
                 {
                     _followOrdersActive = false;
                     _defendPositionActive = false;
@@ -558,11 +558,10 @@ namespace AvernesTreiner.Modules
             Ped[] nearby = World.GetNearbyPeds(center, radius);
             Ped best = null;
             float bestDistanceSquared = radius * radius;
-            int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
             for (int i = 0; i < nearby.Length; i++)
             {
                 Ped candidate = nearby[i];
-                if (!IsHostilePed(candidate, player, playerGroup)) continue;
+                if (!IsHostilePed(candidate, player)) continue;
 
                 float dx = candidate.Position.X - center.X;
                 float dy = candidate.Position.Y - center.Y;
@@ -577,15 +576,15 @@ namespace AvernesTreiner.Modules
             return best;
         }
 
-        private bool IsHostilePed(Ped candidate, Ped player, int playerGroup)
+        private bool IsHostilePed(Ped candidate, Ped player)
         {
             if (candidate == null || !candidate.Exists() || candidate.IsDead ||
                 player == null || !player.Exists() || candidate.Handle == player.Handle)
                 return false;
             if (!Function.Call<bool>((Hash)0xB980061DA992779D, candidate.Handle))
                 return false;
-            if (player.IsInGroup && Function.Call<bool>(Hash.IS_PED_GROUP_MEMBER,
-                candidate.Handle, player.CurrentPedGroup.Handle)) return false;
+            PedGroup currentGroup = GetPlayerGroup(player);
+            if (currentGroup != null && currentGroup.Contains(candidate)) return false;
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
@@ -597,7 +596,8 @@ namespace AvernesTreiner.Modules
                 Ped guard = _bodyguards[i];
                 if (guard == null || !guard.Exists() || guard.IsDead || guard.Handle == candidate.Handle)
                     continue;
-                if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, candidate.Handle, guard.Handle))
+                if (Function.Call<bool>((Hash)0x4859F1FC66A6278E, candidate.Handle, guard.Handle) ||
+                    Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, candidate.Handle))
                     return true;
             }
             return false;
