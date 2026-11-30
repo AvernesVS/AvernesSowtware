@@ -189,6 +189,7 @@ namespace AvernesTreiner.Modules
             holdItem.Activated += (sender, selected) =>
             {
                 _followOrdersActive = false;
+                _attackTargetHandle = 0;
                 _defendPositionActive = true;
                 _defensePosition = Game.Player.Character.Position;
                 _lastDefenseScanTime = 0;
@@ -211,6 +212,7 @@ namespace AvernesTreiner.Modules
             followItem.Activated += (sender, selected) =>
             {
                 _followOrdersActive = true;
+                _attackTargetHandle = 0;
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
                 _lastBodyguardPositions.Clear();
