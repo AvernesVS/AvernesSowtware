@@ -512,7 +512,7 @@ namespace AvernesTreiner.Modules
             enabledItem.CheckboxEvent += (sender, state) =>
             {
                 bool saved = DiagnosticsManager.SetEnabled(state);
-                GTA.ConfigManager.Notify(saved ? (state ? "~g~Diagnostics enabled." : "~y~Diagnostics disabled.")
+                ConfigManager.Notify(saved ? (state ? "~g~Diagnostics enabled." : "~y~Diagnostics disabled.")
                     : "~r~Could not save diagnostics setting: " + ConfigManager.LastError);
             };
             diagnosticsMenu.AddItem(enabledItem);
@@ -524,7 +524,7 @@ namespace AvernesTreiner.Modules
             detailedItem.CheckboxEvent += (sender, state) =>
             {
                 bool saved = DiagnosticsManager.SetDetailedLogging(state);
-                GTA.ConfigManager.Notify(saved ? (state ? "~g~Detailed logging enabled." : "~y~Detailed logging disabled.")
+                ConfigManager.Notify(saved ? (state ? "~g~Detailed logging enabled." : "~y~Detailed logging disabled.")
                     : "~r~Could not save detailed logging setting.");
             };
             diagnosticsMenu.AddItem(detailedItem);
@@ -537,9 +537,9 @@ namespace AvernesTreiner.Modules
                 string archivePath;
                 string error;
                 if (DiagnosticsManager.TryCreateReport(out archivePath, out error))
-                    GTA.ConfigManager.Notify("~g~Diagnostics report created: " + Path.GetFileName(archivePath));
+                    ConfigManager.Notify("~g~Diagnostics report created: " + Path.GetFileName(archivePath));
                 else
-                    GTA.ConfigManager.Notify("~r~Diagnostics report failed: " + error);
+                    ConfigManager.Notify("~r~Diagnostics report failed: " + error);
             };
             diagnosticsMenu.AddItem(exportItem);
         }
