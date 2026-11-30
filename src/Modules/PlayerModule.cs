@@ -117,6 +117,11 @@ namespace AvernesTreiner.Modules
                 Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
+            playerMenu.OnMenuOpen += (sender) =>
+            {
+                int currentWantedIndex = Math.Max(0, Math.Min(wantedList.Count - 1, Game.Player.WantedLevel));
+                wantedItem.Index = _neverWanted ? 0 : currentWantedIndex;
+            };
 
             // Heal Player
             var healItem = new UIMenuItem(Localization.Get("Player", "HealPlayer", "Restore Health & Armor"), Localization.Get("Player", "HealPlayerDesc", "Restores health and armor"));
