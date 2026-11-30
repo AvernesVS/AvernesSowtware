@@ -22,6 +22,7 @@ namespace AvernesTreiner.Modules
         private readonly Dictionary<int, Vector3> _lastBodyguardPositions = new Dictionary<int, Vector3>();
         private readonly Dictionary<int, int> _lastBodyguardProgressTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _lastBodyguardFollowTaskTimes = new Dictionary<int, int>();
+        private readonly Dictionary<int, Vector3> _defenseGuardPositions = new Dictionary<int, Vector3>();
         private const float BodyguardTeleportDistanceSquared = 3600.0f;
         private const int BodyguardTeleportIntervalMilliseconds = 1200;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
@@ -128,6 +129,7 @@ namespace AvernesTreiner.Modules
                 {
                     _followOrdersActive = false;
                     _defendPositionActive = false;
+                    _defenseGuardPositions.Clear();
                     _attackTargetHandle = target.Handle;
                     _defenseTargetHandle = 0;
                     _lastVehicleEntryOrderTimes.Clear();
@@ -168,6 +170,7 @@ namespace AvernesTreiner.Modules
                 }
                 _followOrdersActive = false;
                 _defendPositionActive = false;
+                _defenseGuardPositions.Clear();
                 _attackTargetHandle = target.Handle;
                 int ordered = 0;
                 foreach (var bg in _bodyguards)
@@ -192,6 +195,7 @@ namespace AvernesTreiner.Modules
                 _followOrdersActive = false;
                 _attackTargetHandle = 0;
                 _defendPositionActive = true;
+                _defenseGuardPositions.Clear();
                 _defensePosition = Game.Player.Character.Position;
                 _lastDefenseScanTime = 0;
                 _defenseTargetHandle = 0;
@@ -199,6 +203,7 @@ namespace AvernesTreiner.Modules
                 {
                     if (bg != null && bg.Exists() && !bg.IsDead)
                     {
+                        _defenseGuardPositions[bg.Handle] = bg.Position;
                         // Remove group-follow behavior before issuing the stationary order.
                         Function.Call((Hash)0xED74007FFB146BC2, bg.Handle);
                         bg.Task.ClearAll();
@@ -216,6 +221,7 @@ namespace AvernesTreiner.Modules
                 _attackTargetHandle = 0;
                 _defendPositionActive = false;
                 _defenseTargetHandle = 0;
+                _defenseGuardPositions.Clear();
                 _lastBodyguardPositions.Clear();
                 _lastBodyguardProgressTimes.Clear();
                 _lastBodyguardFollowTaskTimes.Clear();
@@ -376,9 +382,7 @@ namespace AvernesTreiner.Modules
                 playerGroup.Add(bg, false);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 5, true);
                 Function.Call(Hash.SET_PED_COMBAT_ATTRIBUTES, bg.Handle, 46, true);
-                Function.Call(Hash.SET_PED_CAN_BE_TARGETTED, bg.Handle, false);
-
-                if (_godModeSquad) bg.IsInvincible = true;
+                    if (_godModeSquad) bg.IsInvincible = true;
 
                 _bodyguards.Add(bg);
                 DiagnosticsManager.LogInfo("Bodyguards", (sniper ? "Sniper bodyguard" : "Bodyguard") +
@@ -432,7 +436,13 @@ namespace AvernesTreiner.Modules
                         bg.NeverLeavesGroup = false;
                         bg.LeaveGroup();
                         bg.Delete();
-                        count++;
+                        if (!bg.Exists()) count++;
+                        else
+                        {
+                            bg.MarkAsNoLongerNeeded();
+                            DiagnosticsManager.LogWarning("Bodyguards.Dismiss",
+                                "Delete did not remove bodyguard entity " + bg.Handle + ".");
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -453,6 +463,7 @@ namespace AvernesTreiner.Modules
             _lastBodyguardPositions.Clear();
             _lastBodyguardProgressTimes.Clear();
             _lastBodyguardFollowTaskTimes.Clear();
+            _defenseGuardPositions.Clear();
             _nextRegroupGuardIndex = 0;
             _lastRegroupTeleportTime = 0;
             _lastFollowMaintenanceTime = 0;
@@ -616,6 +627,22 @@ namespace AvernesTreiner.Modules
             return false;
         }
 
+        private void ReturnBodyguardToDefensePosition(Ped guard)
+        {
+            if (guard == null || !guard.Exists() || guard.IsDead) return;
+            Vector3 destination;
+            if (!_defenseGuardPositions.TryGetValue(guard.Handle, out destination))
+            {
+                guard.Task.StandStill(-1);
+                return;
+            }
+
+            // Use the navmesh task to return to the exact position captured when
+            // Hold Position was activated, then let the task settle the ped there.
+            Function.Call((Hash)0x15D3A79D4E44B913, guard.Handle,
+                destination.X, destination.Y, destination.Z, 2.0f, -1, 1.25f, 0, -1.0f);
+        }
+
         private void MaintainPositionDefense(int now)
         {
             if (!_defendPositionActive || now - _lastDefenseScanTime < 1000) return;
@@ -633,7 +660,7 @@ namespace AvernesTreiner.Modules
                         Ped guard = _bodyguards[i];
                         if (guard == null || !guard.Exists() || guard.IsDead) continue;
                         guard.Task.ClearAll();
-                        guard.Task.StandStill(-1);
+                        ReturnBodyguardToDefensePosition(guard);
                     }
                 }
                 return;
@@ -879,6 +906,7 @@ namespace AvernesTreiner.Modules
                         _lastBodyguardPositions.Remove(handle);
                         _lastBodyguardProgressTimes.Remove(handle);
                         _lastBodyguardFollowTaskTimes.Remove(handle);
+                        _defenseGuardPositions.Remove(handle);
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Bodyguard removed from active tracking. Entity handle: " +
                         handle + "; reason: " + reason + "; active count: " + _bodyguards.Count + ".");
