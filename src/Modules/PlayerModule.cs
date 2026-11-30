@@ -205,7 +205,9 @@ namespace AvernesTreiner.Modules
                 Ped current = Game.Player.Character;
                 if (current != null && current.Exists())
                 {
-                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 9999.0f : 10.0f);
+                    current.DrownsInWater = !_unlimitedOxygen;
+                    current.DrownsInSinkingVehicle = !_unlimitedOxygen;
+                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 50.0f : 10.0f);
                     _lastOxygenPedHandle = _unlimitedOxygen ? current.Handle : 0;
                 }
                 else
@@ -490,7 +492,9 @@ namespace AvernesTreiner.Modules
                 player.IsVisible = !_isInvisible;
                 _lastInvisiblePedHandle = _isInvisible ? player.Handle : 0;
                 Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
-                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 9999.0f : 10.0f);
+                player.DrownsInWater = !_unlimitedOxygen;
+                player.DrownsInSinkingVehicle = !_unlimitedOxygen;
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 50.0f : 10.0f);
                 _lastOxygenPedHandle = _unlimitedOxygen ? player.Handle : 0;
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
@@ -509,6 +513,8 @@ namespace AvernesTreiner.Modules
                 if (_isInvisible) player.IsVisible = true;
                 _lastInvisiblePedHandle = 0;
                 _lastOxygenPedHandle = 0;
+                player.DrownsInWater = true;
+                player.DrownsInSinkingVehicle = true;
                 Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
             }
@@ -626,7 +632,9 @@ namespace AvernesTreiner.Modules
             }
             if (_unlimitedOxygen && _lastOxygenPedHandle != player.Handle)
             {
-                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
+                player.DrownsInWater = false;
+                player.DrownsInSinkingVehicle = false;
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 50.0f);
                 _lastOxygenPedHandle = player.Handle;
             }
 
