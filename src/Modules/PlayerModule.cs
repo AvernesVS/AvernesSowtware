@@ -440,6 +440,25 @@ namespace AvernesTreiner.Modules
             else if (_neverWanted) EnableNeverWanted();
         }
 
+        public void OnAborted()
+        {
+            Ped player = Game.Player.Character;
+            if (player != null && player.Exists())
+            {
+                ApplyGodModeProtection(player, false);
+                if (_isInvisible) player.IsVisible = true;
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+            }
+            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
+            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, false);
+            if (_neverWantedApplied)
+            {
+                Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
+                _neverWantedApplied = false;
+            }
+        }
+
         public void OnTick()
         {
             Ped player = Game.Player.Character;
