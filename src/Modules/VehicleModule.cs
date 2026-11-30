@@ -54,6 +54,11 @@ namespace AvernesTreiner.Modules
         private int _lastAutopilotReissueTime = 0;
         private bool _trafficRammer = ConfigManager.GetBool("Vehicle", "TrafficRammer", false);
         private readonly List<Prop> _spawnedRamps = new List<Prop>();
+        private static readonly string[] KnownDriftVehicleModels = new string[]
+        {
+            "futo", "futo2", "zr350", "jester3", "remus", "rt3000",
+            "euros", "tampa", "yosemite", "faction", "nebula", "sentinel3"
+        };
         private static readonly Dictionary<int, Vehicle> _trackedSpawnedVehicles = new Dictionary<int, Vehicle>();
         // GTA can recycle entity handles. Retain a model fingerprint to avoid treating
         // a different vehicle that inherited a handle as a trainer-spawned vehicle.
@@ -615,6 +620,16 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private static bool IsKnownDriftVehicle(int modelHash)
+        {
+            for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+            {
+                if (Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]) == modelHash)
+                    return true;
+            }
+            return false;
+        }
+
         private void ApplyMaximumVehicleTuning(Vehicle vehicle)
         {
             if (vehicle == null || !vehicle.Exists()) return;
@@ -625,7 +640,8 @@ namespace AvernesTreiner.Modules
             // 7=super, 9=off-road. Wheel type indices follow GTA's native enum.
             int vehicleClass = Function.Call<int>(Hash.GET_VEHICLE_CLASS, vehicle.Handle);
             int wheelType = 0; // Sport is the safe general-purpose default.
-            if (vehicleClass == 9) wheelType = 4;          // Off-road
+            if (IsKnownDriftVehicle(vehicle.Model.Hash)) wheelType = 5; // Tuner / drift style
+            else if (vehicleClass == 9) wheelType = 4;     // Off-road
             else if (vehicleClass == 2) wheelType = 3;     // SUV
             else if (vehicleClass == 4) wheelType = 1;     // Muscle
             else if (vehicleClass == 5 || vehicleClass == 7) wheelType = 7; // High End
