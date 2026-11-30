@@ -271,7 +271,8 @@ namespace AvernesTreiner.Modules
                     if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         bg.Task.ClearAll();
-                        bg.RelationshipGroup = player.RelationshipGroup;
+                        // Inherit the active protagonist's faction relationships to preserve ally/enemy behavior.
+                bg.RelationshipGroup = player.RelationshipGroup;
                         TryJoinPlayerGroup(bg, player);
                     }
                 }
@@ -1092,6 +1093,7 @@ namespace AvernesTreiner.Modules
                 {
                     Ped guard = _bodyguards[p];
                     if (guard == null || !guard.Exists() || guard.IsDead) continue;
+                    // Keep the guard aligned with the new protagonist's faction relationships.
                     guard.RelationshipGroup = player.RelationshipGroup;
                     if (_followOrdersActive)
                     {
