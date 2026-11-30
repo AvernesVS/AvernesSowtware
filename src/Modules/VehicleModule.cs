@@ -1273,7 +1273,7 @@ namespace AvernesTreiner.Modules
                 RestoreNitroSpeedLimit();
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
-                _nitroOriginalMaxSpeed = vehicle.MaxSpeed;
+                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
             }
 
             vehicle.MaxSpeed = 400.0f;
