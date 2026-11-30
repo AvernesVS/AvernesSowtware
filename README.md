@@ -9,9 +9,14 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
 
-## v0.9.24 — Diagnostics path correction
-- Corrected the diagnostics directory spelling to `AvernesBags` in runtime, installer, documentation and localization.
-- Existing files in the former misspelled `AvermesBags` folder are copied into the corrected folder without overwriting existing files.
+## v0.9.24 — Player and Bodyguard reliability
+- Corrected the diagnostics directory spelling to `AvernesBags`; files from the former misspelled `AvermesBags` folder are copied without overwriting existing files.
+- Replaced blocking bodyguard model requests with an asynchronous queue, bounded streaming timeout, group-slot reservation, accurate squad completion counts, and cancellation on dismissal or script teardown.
+- Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed.
+- Localized bodyguard labels, descriptions, and notifications in English and Russian.
+- Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization.
+- Max Stats no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
+- Improved Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
 
 ## v0.9.23 — Bug fixes
 - Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
