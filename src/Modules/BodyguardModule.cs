@@ -30,6 +30,7 @@ namespace AvernesTreiner.Modules
         private const int BodyguardTeleportIntervalMilliseconds = 2500;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
         private static readonly float[] BodyguardTeleportProbeOffsets = new float[] { 0.0f, 25.0f, -25.0f, 50.0f };
+        private static readonly float[] BodyguardSpawnProbeHeights = new float[] { 0.0f, 5.0f, 15.0f, 25.0f, -5.0f };
         private int _lastRegroupTeleportTime;
         private int _nextRegroupGuardIndex;
         private bool _followOrdersActive = true;
@@ -253,7 +254,8 @@ namespace AvernesTreiner.Modules
                     {
                         _defenseGuardPositions[bg.Handle] = bg.Position;
                         _wasGuardInCombat[bg.Handle] = false;
-                        // Remove group-follow behavior before issuing the stationary order.
+                        // Release the group lock before removing the ped from the player group.
+                        bg.NeverLeavesGroup = false;
                         Function.Call((Hash)0xED74007FFB146BC2, bg.Handle);
                         bg.Task.ClearAll();
                         bg.Task.StandStill(-1);
@@ -288,7 +290,8 @@ namespace AvernesTreiner.Modules
                     if (bg != null && bg.Exists() && !bg.IsDead)
                     {
                         bg.Task.ClearAll();
-                        // Inherit the active protagonist's faction relationships to preserve ally/enemy behavior.
+                        bg.NeverLeavesGroup = true;
+                        // Inherit the active protagonist's faction relationships to preserve ally/enemy behavior;
                 bg.RelationshipGroup = player.RelationshipGroup;
                         TryJoinPlayerGroup(bg, player);
                     }
@@ -444,7 +447,8 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex)
             {
-                try { model.MarkAsNoLongerNeeded(); } catch { }
+                if (!HasPendingBodyguardModel(model.Hash))
+                    try { model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogException("Bodyguards.Spawn.Queue", ex);
                 if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 CompleteSpawnBatch(batch, false);
@@ -489,7 +493,8 @@ namespace AvernesTreiner.Modules
             if (ready == null) return;
             if (streamingException != null)
             {
-                try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
+                if (!HasPendingBodyguardModel(ready.Model.Hash))
+                    try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogException("Bodyguards.Spawn.Streaming", streamingException);
                 if (ready.Batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnFailed", "~r~Could not spawn bodyguard."));
                 CompleteSpawnBatch(ready.Batch, false);
@@ -498,7 +503,8 @@ namespace AvernesTreiner.Modules
 
             if (!modelLoaded)
             {
-                try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
+                if (!HasPendingBodyguardModel(ready.Model.Hash))
+                    try { ready.Model.MarkAsNoLongerNeeded(); } catch { }
                 DiagnosticsManager.LogWarning("Bodyguards.Spawn", "Model streaming timed out for " + ready.ModelName + ".");
                 if (ready.Batch == null)
                     ConfigManager.Notify(string.Format(Localization.Get("Bodyguards", "SpawnModelLoadFailed", "~r~Bodyguard model could not be loaded: {0}"), ready.ModelName));
@@ -506,22 +512,65 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
+            bool releaseModel = !HasPendingBodyguardModel(ready.Model.Hash);
             bool spawned = SpawnBodyguard(ready.Model, ready.ModelName, ready.Weapon,
-                ready.DisplayName, ready.Batch == null);
+                ready.DisplayName, ready.Batch == null, releaseModel);
             CompleteSpawnBatch(ready.Batch, spawned);
         }
 
         private void CancelPendingBodyguardSpawns()
         {
+            HashSet<int> releasedModels = new HashSet<int>();
             while (_pendingBodyguardSpawns.Count > 0)
             {
                 PendingBodyguardSpawn pending = _pendingBodyguardSpawns.Dequeue();
-                try { pending.Model.MarkAsNoLongerNeeded(); } catch { }
+                try
+                {
+                    if (pending.Model != null && releasedModels.Add(pending.Model.Hash))
+                        pending.Model.MarkAsNoLongerNeeded();
+                }
+                catch { }
                 CompleteSpawnBatch(pending.Batch, false, false);
             }
         }
 
-        private bool SpawnBodyguard(Model model, string modelName, WeaponHash weapon, string displayName, bool notifyFailure)
+        private bool HasPendingBodyguardModel(int modelHash)
+        {
+            foreach (PendingBodyguardSpawn pending in _pendingBodyguardSpawns)
+            {
+                if (pending != null && pending.Model != null && pending.Model.Hash == modelHash)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool SpawnBodyguard(Model model, string modelName, WeaponHash weapon, string displayName,
+            bool notifyFailure, bool releaseModelWhenFinished)
+        private bool TryGetBodyguardSpawnPosition(Ped player, int index, out Vector3 spawnPosition)
+        {
+            spawnPosition = Vector3.Zero;
+            if (player == null || !player.Exists()) return false;
+            float angle = index * 0.8f;
+            Vector3 offset = new Vector3((float)Math.Cos(angle) * 3.0f,
+                (float)Math.Sin(angle) * 3.0f, 0.0f);
+            Vector3 target = player.Position + offset;
+            for (int i = 0; i < BodyguardSpawnProbeHeights.Length; i++)
+            {
+                Vector3 probe = new Vector3(target.X, target.Y,
+                    player.Position.Z + BodyguardSpawnProbeHeights[i]);
+                Vector3 safe = World.GetSafeCoordForPed(probe, false, 0);
+                if (safe == Vector3.Zero ||
+                    Math.Abs(safe.X - target.X) > 8.0f ||
+                    Math.Abs(safe.Y - target.Y) > 8.0f ||
+                    Math.Abs(safe.Z - player.Position.Z) > 12.0f)
+                    continue;
+                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, safe.X, safe.Y, safe.Z);
+                spawnPosition = safe + new Vector3(0.0f, 0.0f, 0.5f);
+                return true;
+            }
+            return false;
+        }
+
         {
             Ped createdBodyguard = null;
             try
@@ -559,9 +608,14 @@ namespace AvernesTreiner.Modules
                     return false;
                 }
 
-                float angle = _bodyguards.Count * 0.8f;
-                Vector3 offset = new Vector3((float)Math.Cos(angle) * 3.0f, (float)Math.Sin(angle) * 3.0f, 0f);
-                Vector3 spawnPos = player.Position + offset;
+                Vector3 spawnPos;
+                if (!TryGetBodyguardSpawnPosition(player, _bodyguards.Count, out spawnPos))
+                {
+                    if (notifyFailure)
+                        ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnNoSafePosition", "~y~No safe nearby position was found. Bodyguard was not spawned."));
+                    DiagnosticsManager.LogWarning("Bodyguards.Spawn", "No safe navmesh spawn position found for " + modelName + ".");
+                    return false;
+                }
                 createdBodyguard = World.CreatePed(model, spawnPos, player.Heading);
                 Ped bg = createdBodyguard;
                 if (bg == null || !bg.Exists())
@@ -595,10 +649,42 @@ namespace AvernesTreiner.Modules
                 if (_godModeSquad) ApplyBodyguardInvincibility(bg, true);
 
                 _bodyguards.Add(bg);
+                if (_attackTargetHandle != 0)
+                {
+                    Ped attackTarget = new Ped(_attackTargetHandle);
+                    if (attackTarget.Exists() && !attackTarget.IsDead &&
+                        attackTarget.Model.Hash == _attackTargetModelHash)
+                    {
+                        bg.NeverLeavesGroup = false;
+                        Function.Call((Hash)0xED74007FFB146BC2, bg.Handle);
+                        bg.Task.ClearAll();
+                        bg.Task.FightAgainst(attackTarget);
+                    }
+                    else
+                    {
+                        _attackTargetHandle = 0;
+                        _attackTargetModelHash = 0;
+                        _followOrdersActive = true;
+                    }
+                }
+                if (_defendPositionActive)
+                {
+                    bg.NeverLeavesGroup = false;
+                    Function.Call((Hash)0xED74007FFB146BC2, bg.Handle);
+                    _defenseGuardPositions[bg.Handle] = bg.Position;
+                    _wasGuardInCombat[bg.Handle] = false;
+                    bg.Task.ClearAll();
+                    bg.Task.StandStill(-1);
+                }
+                else if (_followOrdersActive && _attackTargetHandle == 0)
+                {
+                    bg.NeverLeavesGroup = true;
+                    TryJoinPlayerGroup(bg, player);
+                    MaintainBodyguardFollow(player, false);
+                }
                 DiagnosticsManager.LogInfo("Bodyguards", (sniper ? "Sniper bodyguard" : "Bodyguard") +
                     " spawned. Entity handle: " + bg.Handle + "; active count: " + _bodyguards.Count +
                     "; health: " + bg.MaxHealth + "; armor: " + bg.Armor + ".");
-                if (_followOrdersActive) MaintainBodyguardFollow(player, false);
                 return true;
             }
             catch (Exception ex)
@@ -633,14 +719,15 @@ namespace AvernesTreiner.Modules
             }
             finally
             {
-                try { model.MarkAsNoLongerNeeded(); } catch { }
+                if (releaseModelWhenFinished)
+                    try { model.MarkAsNoLongerNeeded(); } catch { }
             }
         }
 
         private void DismissAllBodyguards()
         {
             CancelPendingBodyguardSpawns();
-            _followOrdersActive = false;
+            _followOrdersActive = true;
             _defendPositionActive = false;
             _attackTargetHandle = 0;
             _attackTargetModelHash = 0;
@@ -763,6 +850,44 @@ namespace AvernesTreiner.Modules
         }
 
         private void MaintainBodyguardVehicleEntry(Vehicle vehicle)
+        private void MaintainBodyguardVehicleRegroup(Ped player, Vehicle vehicle, int now)
+        {
+            if (player == null || !player.Exists() || vehicle == null || !vehicle.Exists() ||
+                vehicle.Speed < 1.0f || _bodyguards.Count == 0 ||
+                now - _lastRegroupTeleportTime < BodyguardTeleportIntervalMilliseconds)
+                return;
+
+            int count = _bodyguards.Count;
+            int startIndex = _nextRegroupGuardIndex % count;
+            for (int scan = 0; scan < count; scan++)
+            {
+                int i = (startIndex + scan) % count;
+                Ped guard = _bodyguards[i];
+                if (guard == null || !guard.Exists() || guard.IsDead ||
+                    guard.IsInVehicle() || guard.IsGettingIntoAVehicle ||
+                    Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0))
+                    continue;
+
+                float dx = guard.Position.X - vehicle.Position.X;
+                float dy = guard.Position.Y - vehicle.Position.Y;
+                float dz = guard.Position.Z - vehicle.Position.Z;
+                float distanceSquared = dx * dx + dy * dy + dz * dz;
+                if (distanceSquared < BodyguardTeleportDistanceSquared ||
+                    !IsBodyguardStuck(guard, player, now, vehicle.Speed))
+                    continue;
+
+                _lastRegroupTeleportTime = now;
+                _nextRegroupGuardIndex = (i + 1) % count;
+                if (TryTeleportBodyguardNearPlayer(guard, player, i))
+                {
+                    _lastBodyguardPositions.Remove(guard.Handle);
+                    _lastBodyguardProgressTimes.Remove(guard.Handle);
+                    _lastBodyguardFollowTaskTimes.Remove(guard.Handle);
+                }
+                return;
+            }
+        }
+
         {
             if (vehicle == null || !vehicle.Exists())
             {
@@ -861,12 +986,13 @@ namespace AvernesTreiner.Modules
         private Ped FindNearestHostile(Vector3 center, Ped player, float radius)
         {
             Ped[] nearby = World.GetNearbyPeds(center, radius);
+            PedGroup playerGroup = GetPlayerGroup(player);
             Ped best = null;
             float bestDistanceSquared = radius * radius;
             for (int i = 0; i < nearby.Length; i++)
             {
                 Ped candidate = nearby[i];
-                if (!IsHostilePed(candidate, player)) continue;
+                if (!IsHostilePed(candidate, player, playerGroup)) continue;
 
                 float dx = candidate.Position.X - center.X;
                 float dy = candidate.Position.Y - center.Y;
@@ -883,12 +1009,16 @@ namespace AvernesTreiner.Modules
 
         private bool IsHostilePed(Ped candidate, Ped player)
         {
+            return IsHostilePed(candidate, player, GetPlayerGroup(player));
+        }
+
+        private bool IsHostilePed(Ped candidate, Ped player, PedGroup currentGroup)
+        {
             if (candidate == null || !candidate.Exists() || candidate.IsDead ||
                 player == null || !player.Exists() || candidate.Handle == player.Handle)
                 return false;
             if (!Function.Call<bool>((Hash)0xB980061DA992779D, candidate.Handle))
                 return false;
-            PedGroup currentGroup = GetPlayerGroup(player);
             if (currentGroup != null && currentGroup.Contains(candidate)) return false;
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
@@ -993,7 +1123,7 @@ namespace AvernesTreiner.Modules
             return new Vector3(side, -3.25f - row * 2.5f, 0.0f);
         }
 
-        private bool IsBodyguardStuck(Ped guard, Ped player, int now)
+        private bool IsBodyguardStuck(Ped guard, Ped player, int now, float playerSpeed)
         {
             if (guard == null || !guard.Exists() || player == null || !player.Exists()) return false;
             int handle = guard.Handle;
@@ -1017,7 +1147,7 @@ namespace AvernesTreiner.Modules
             float px = player.Position.X - current.X, py = player.Position.Y - current.Y, pz = player.Position.Z - current.Z;
             if (now - lastProgress < BodyguardProgressTimeoutMilliseconds ||
                 px * px + py * py + pz * pz < 225.0f ||
-                Function.Call<float>((Hash)0xD5037BA82E12416F, player.Handle) < 1.0f ||
+                playerSpeed < 1.0f ||
                 Function.Call<float>((Hash)0xD5037BA82E12416F, guard.Handle) >= 0.5f ||
                 // Target 0 checks whether the guard is in any combat state.
                 Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0))
@@ -1034,7 +1164,11 @@ namespace AvernesTreiner.Modules
             if (player.IsInVehicle())
             {
                 Vehicle playerVehicle = player.CurrentVehicle;
-                if (playerVehicle != null && playerVehicle.Exists()) MaintainBodyguardVehicleEntry(playerVehicle);
+                if (playerVehicle != null && playerVehicle.Exists())
+                {
+                    MaintainBodyguardVehicleEntry(playerVehicle);
+                    MaintainBodyguardVehicleRegroup(player, playerVehicle, now);
+                }
                 else ResetVehicleSeatCache();
                 return;
             }
@@ -1087,7 +1221,8 @@ namespace AvernesTreiner.Modules
                 float distanceSquared = dx * dx + dy * dy + dz * dz;
                 // Teleport only a genuinely stalled, non-combat guard. Far-away guards
                 // that are already moving keep their normal follow task and avoid navmesh probes.
-                bool guardStuck = IsBodyguardStuck(guard, player, now);
+                bool guardStuck = IsBodyguardStuck(guard, player, now,
+                    Function.Call<float>((Hash)0xD5037BA82E12416F, player.Handle));
                 if (distanceSquared >= BodyguardTeleportDistanceSquared && guardStuck &&
                     now - _lastRegroupTeleportTime >= BodyguardTeleportIntervalMilliseconds)
                 {
