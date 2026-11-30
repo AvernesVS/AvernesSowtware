@@ -16,7 +16,7 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - Localized bodyguard labels, descriptions, and notifications in English and Russian. Target selection no longer treats a neutral ped fighting a guard as proof of hostility, preventing the guard from repeatedly re-targeting that ped.
 - Bodyguard vehicle model/seat metadata is cached, and automatic regroup teleports are limited to genuinely stalled guards.
 - Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization. The wanted selector synchronizes with the live wanted level when the menu opens.
-- Persistent player effects are applied on toggles or protagonist changes rather than repeated every 250ms; ped maintenance pauses during loading screens and fades.
+- Persistent player effects are applied on toggles or protagonist changes rather than repeated every 250ms; ped maintenance pauses during screen fades and cutscenes.
 - Max Stats is persisted only after its initial stat-write pass completes and no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
 - Improved Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
 
