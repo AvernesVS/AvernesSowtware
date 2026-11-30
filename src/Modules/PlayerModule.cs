@@ -207,9 +207,12 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Player", "MaxAllStatsDesc", "Set all eight skills to 100% for Michael, Franklin and Trevor"));
             maxStatsItem.CheckboxEvent += (sender, state) =>
             {
-                _maxStatsEnabled = state;
-                ConfigManager.SetBool("Player", "MaxAllStatsEnabled", state);
                 if (state) MaxAllCharacterStats();
+                else
+                {
+                    _maxStatsEnabled = false;
+                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
+                }
             };
             playerMenu.AddItem(maxStatsItem);
 
