@@ -384,7 +384,7 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
-                if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 7)
+                if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 8)
                 {
                     if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     CompleteSpawnBatch(batch, false);
@@ -511,7 +511,7 @@ namespace AvernesTreiner.Modules
                     if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
-                if (playerGroup.MemberCount >= 7)
+                if (playerGroup.MemberCount >= 8)
                 {
                     if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
