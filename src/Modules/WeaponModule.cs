@@ -33,6 +33,7 @@ namespace AvernesTreiner.Modules
         private int _lastAmmoRefreshTime = 0;
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
+        private readonly HashSet<int> _affectedWeaponPedHandles = new HashSet<int>();
         private int _lastForcedReloadTime = 0;
         private readonly Dictionary<string, WeaponInventoryData> _savedInventories =
             new Dictionary<string, WeaponInventoryData>(StringComparer.OrdinalIgnoreCase);
@@ -291,6 +292,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player != null && player.Exists())
                 {
+                    _affectedWeaponPedHandles.Add(player.Handle);
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
                 }
             };
@@ -795,16 +797,24 @@ namespace AvernesTreiner.Modules
             {
                 Ped player = Game.Player.Character;
                 if (player != null && player.Exists())
+                    _affectedWeaponPedHandles.Add(player.Handle);
+
+                foreach (int pedHandle in _affectedWeaponPedHandles)
                 {
-                    // These controls are ped/player scoped and otherwise survive script unload.
-                    Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, false);
-                    Function.Call((Hash)0x614DA022990752DC, player.Handle, 100);
+                    if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, pedHandle)) continue;
+                    // Player-ped scoped controls can survive a protagonist switch and script unload.
+                    Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, pedHandle, false);
+                    Function.Call((Hash)0x614DA022990752DC, pedHandle, 100);
                 }
                 Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, 1.0f);
             }
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("Weapons.AbortCleanup", ex);
+            }
+            finally
+            {
+                _affectedWeaponPedHandles.Clear();
             }
 
             _lastWeaponPedHandle = 0;
@@ -832,6 +842,7 @@ namespace AvernesTreiner.Modules
             if (current != null && current.Exists())
             {
                 // ReloadSettings must apply both enabled and disabled ped-scoped states immediately.
+                _affectedWeaponPedHandles.Add(current.Handle);
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, current.Handle, _infiniteClip);
                 ApplyFireRateBoost(current);
                 _lastWeaponPedHandle = current.Handle;
@@ -844,6 +855,7 @@ namespace AvernesTreiner.Modules
         private void ApplyFireRateBoost(Ped player)
         {
             if (player == null || !player.Exists()) return;
+            _affectedWeaponPedHandles.Add(player.Handle);
             Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
         }
 
