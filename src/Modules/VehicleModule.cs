@@ -93,11 +93,11 @@ namespace AvernesTreiner.Modules
                     Vehicle v = player.CurrentVehicle;
                     v.Repair();
                     v.Wash();
-                    UI.Notify("~g~Vehicle repaired and cleaned!");
+                    ConfigManager.Notify("~g~Vehicle repaired and cleaned!");
                 }
                 else
                 {
-                    UI.Notify("~r~Repair & Wash requires you to be inside a vehicle. Drive on Water is a separate toggle.");
+                    ConfigManager.Notify("~r~Repair & Wash requires you to be inside a vehicle. Drive on Water is a separate toggle.");
                 }
             };
             vehMenu.AddItem(fixItem);
@@ -146,11 +146,11 @@ namespace AvernesTreiner.Modules
                 {
                     Vehicle v = player.CurrentVehicle;
                     ApplyMaximumVehicleTuning(v);
-                    UI.Notify("~g~Vehicle fully upgraded. Existing horn sound preserved.");
+                    ConfigManager.Notify("~g~Vehicle fully upgraded. Existing horn sound preserved.");
                 }
                 else
                 {
-                    UI.Notify("~r~Get in a vehicle first!");
+                    ConfigManager.Notify("~r~Get in a vehicle first!");
                 }
             };
             vehMenu.AddItem(tuneItem);
@@ -204,7 +204,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (!player.IsInVehicle())
                 {
-                    UI.Notify("~r~You must be in a vehicle!");
+                    ConfigManager.Notify("~r~You must be in a vehicle!");
                     return;
                 }
                 Vehicle v = player.CurrentVehicle;
@@ -219,7 +219,7 @@ namespace AvernesTreiner.Modules
                         Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
                         ramp.HasCollision = true;
                         _spawnedRamps.Add(ramp);
-                        UI.Notify("~g~Jump ramp created! Accelerate!");
+                        ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
                     }
                 }
                 rampModel.MarkAsNoLongerNeeded();
@@ -235,7 +235,7 @@ namespace AvernesTreiner.Modules
                     if (r != null && r.Exists()) { r.Delete(); count++; }
                 }
                 _spawnedRamps.Clear();
-                UI.Notify("~y~" + count + " ramp(s) removed.");
+                ConfigManager.Notify("~y~" + count + " ramp(s) removed.");
             };
             vehMenu.AddItem(clearRamps);
 
@@ -284,7 +284,7 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, p.Handle, _autopilotAggressiveness);
                     Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, p.Handle, _autopilotStyle);
                 }
-                UI.Notify("~b~Autopilot Style: ~w~" + styleList[index]);
+                ConfigManager.Notify("~b~Autopilot Style: ~w~" + styleList[index]);
             };
             autoMenu.AddItem(styleItem);
 
@@ -299,7 +299,7 @@ namespace AvernesTreiner.Modules
             speedItem.OnListChanged += (sender, index) =>
             {
                 _autopilotSpeed = speedVals[index];
-                UI.Notify("~b~Autopilot Speed: ~w~" + speedList[index]);
+                ConfigManager.Notify("~b~Autopilot Speed: ~w~" + speedList[index]);
             };
             autoMenu.AddItem(speedItem);
 
@@ -317,7 +317,7 @@ namespace AvernesTreiner.Modules
             {
                 ConfigManager.SpeedUnit = (index == 1) ? "MPH" : "KM/H";
                 ConfigManager.Save();
-                UI.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
+                ConfigManager.Notify(string.Format(Localization.Get("Vehicle", "SpeedUnitChanged", "~b~Speedometer unit: ~w~{0}"), ConfigManager.SpeedUnit));
             };
             vehMenu.AddItem(speedUnitItem);
 
@@ -331,7 +331,7 @@ namespace AvernesTreiner.Modules
                     Vehicle v = player.CurrentVehicle;
                     v.Rotation = new Vector3(0.0f, 0.0f, v.Rotation.Z);
                     v.PlaceOnGround();
-                    UI.Notify("~b~Vehicle flipped upright!");
+                    ConfigManager.Notify("~b~Vehicle flipped upright!");
                 }
             };
             vehMenu.AddItem(flipItem);
@@ -371,7 +371,7 @@ namespace AvernesTreiner.Modules
                     CancelAutopilot(true);
                     Vehicle v = player.CurrentVehicle;
                     v.Delete();
-                    UI.Notify("~y~Vehicle deleted.");
+                    ConfigManager.Notify("~y~Vehicle deleted.");
                 }
             };
             vehMenu.AddItem(delItem);
@@ -509,13 +509,13 @@ namespace AvernesTreiner.Modules
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists() || !player.IsInVehicle())
             {
-                UI.Notify("~r~You must be in a vehicle to activate autopilot!");
+                ConfigManager.Notify("~r~You must be in a vehicle to activate autopilot!");
                 return;
             }
 
             if (!Game.IsWaypointActive)
             {
-                UI.Notify("~r~Set a destination waypoint on the map first!");
+                ConfigManager.Notify("~r~Set a destination waypoint on the map first!");
                 return;
             }
 
@@ -563,7 +563,7 @@ namespace AvernesTreiner.Modules
             }
 
             int dist = (int)World.GetDistance(v.Position, wp);
-            UI.Notify("~g~Autopilot activated!\n~w~Destination: ~y~" + dist + "m\n~w~Hold ~r~BRAKE (S) ~w~or honk to cancel.");
+            ConfigManager.Notify("~g~Autopilot activated!\n~w~Destination: ~y~" + dist + "m\n~w~Hold ~r~BRAKE (S) ~w~or honk to cancel.");
         }
 
         private void CancelAutopilot(bool clearTask, string notifyMsg = null)
@@ -587,7 +587,7 @@ namespace AvernesTreiner.Modules
 
             if (!string.IsNullOrEmpty(notifyMsg))
             {
-                UI.Notify(notifyMsg);
+                ConfigManager.Notify(notifyMsg);
             }
         }
 
@@ -695,14 +695,14 @@ namespace AvernesTreiner.Modules
         {
             if (string.IsNullOrWhiteSpace(modelName))
             {
-                UI.Notify("~r~Vehicle not found: empty model name.");
+                ConfigManager.Notify("~r~Vehicle not found: empty model name.");
                 return;
             }
 
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists())
             {
-                UI.Notify("~r~Vehicle spawn unavailable: player not found.");
+                ConfigManager.Notify("~r~Vehicle spawn unavailable: player not found.");
                 return;
             }
 
@@ -718,7 +718,7 @@ namespace AvernesTreiner.Modules
                 if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
                     !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
                 {
-                    UI.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
+                    ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
@@ -727,7 +727,7 @@ namespace AvernesTreiner.Modules
                 // Do not call CreateVehicle until the validated model is fully streamed.
                 if (!model.Request(5000) || !model.IsLoaded)
                 {
-                    UI.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
+                    ConfigManager.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out: " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
@@ -736,7 +736,7 @@ namespace AvernesTreiner.Modules
                 Vector3 spawnPos;
                 if (!TryFindVehicleSpawnPosition(player, out spawnPos))
                 {
-                    UI.Notify("~y~No clear space nearby. Move to an open area and try again.");
+                    ConfigManager.Notify("~y~No clear space nearby. Move to an open area and try again.");
                     DiagnosticsManager.LogWarning("VehicleSpawner", "No collision-free spawn position was found.");
                     return;
                 }
@@ -746,7 +746,7 @@ namespace AvernesTreiner.Modules
                 if (createdVehicle == null || !createdVehicle.Exists())
                 {
                     createdVehicle = null;
-                    UI.Notify("~r~Vehicle could not be created: " + cleanModelName);
+                    ConfigManager.Notify("~r~Vehicle could not be created: " + cleanModelName);
                     DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + cleanModelName + ".");
                     DiagnosticsManager.Flush();
                     return;
@@ -771,7 +771,7 @@ namespace AvernesTreiner.Modules
                 if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
                 DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + cleanModelName + ", handle=" + createdVehicle.Handle + ".");
                 DiagnosticsManager.Flush();
-                UI.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
+                ConfigManager.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
             }
             catch (Exception ex)
             {
@@ -792,7 +792,7 @@ namespace AvernesTreiner.Modules
                 {
                     DiagnosticsManager.LogException("VehicleSpawner.Cleanup", cleanupException);
                 }
-                UI.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
+                ConfigManager.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
             }
             finally
             {
@@ -1328,7 +1328,7 @@ namespace AvernesTreiner.Modules
                         Function.Call(Hash.SET_VEHICLE_ENGINE_HEALTH, v.Handle, 1000.0f);
                         Function.Call(Hash.SET_VEHICLE_BODY_HEALTH, v.Handle, 1000.0f);
                         Function.Call(Hash.SET_VEHICLE_PETROL_TANK_HEALTH, v.Handle, 1000.0f);
-                        UI.Notify("~g~Vehicle repaired on entry.");
+                        ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
                     // Nitro is bound to the dedicated numeric keypad 0 key.
