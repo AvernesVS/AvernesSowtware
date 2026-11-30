@@ -700,6 +700,9 @@ namespace AvernesTreiner.Modules
             _lastRegroupTeleportTime = 0;
             _lastFollowMaintenanceTime = 0;
             _lastDefenseScanTime = 0;
+            _lastPlayerThreatScanTime = 0;
+            _playerDefenseTargetHandle = 0;
+            _playerDefenseTargetModelHash = 0;
         }
 
         private PedGroup GetPlayerGroup(Ped player)
