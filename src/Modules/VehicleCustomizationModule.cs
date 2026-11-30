@@ -92,6 +92,37 @@ namespace AvernesTreiner.Modules
                 }
             };
             neonMenu.AddItem(neonColorItem);
+            neonMenu.OnMenuOpen += (sender) =>
+            {
+                Vehicle currentVehicle = TryGetPlayerVehicle();
+                if (currentVehicle == null) return;
+
+                OutputArgument red = new OutputArgument();
+                OutputArgument green = new OutputArgument();
+                OutputArgument blue = new OutputArgument();
+                Function.Call(Hash._GET_VEHICLE_NEON_LIGHTS_COLOUR,
+                    currentVehicle.Handle, red, green, blue);
+                Color currentColor = Color.FromArgb(
+                    Math.Max(0, Math.Min(255, red.GetResult<int>())),
+                    Math.Max(0, Math.Min(255, green.GetResult<int>())),
+                    Math.Max(0, Math.Min(255, blue.GetResult<int>())));
+
+                int nearestIndex = 0;
+                long nearestDistance = long.MaxValue;
+                for (int i = 0; i < neonColors.Length; i++)
+                {
+                    long dr = currentColor.R - neonColors[i].R;
+                    long dg = currentColor.G - neonColors[i].G;
+                    long db = currentColor.B - neonColors[i].B;
+                    long distance = dr * dr + dg * dg + db * db;
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearestIndex = i;
+                    }
+                }
+                neonColorItem.Index = nearestIndex;
+            };
 
             // 5. Window Tint
             var tintMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "WindowTintMenu", "Window Tint"));
@@ -105,11 +136,6 @@ namespace AvernesTreiner.Modules
                 {
                     v.WindowTint = tintValues[index];
                 }
-            };
-            tintItem.OnListChanged += (sender, index) =>
-            {
-                Vehicle v = GetPlayerVehicle();
-                if (v != null) v.WindowTint = tintValues[index];
             };
             tintMenu.OnMenuOpen += (sender) =>
             {
