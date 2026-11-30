@@ -145,22 +145,8 @@ namespace AvernesTreiner.Modules
                 if (player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
-                    v.InstallModKit();
-                    foreach (VehicleMod mod in Enum.GetValues(typeof(VehicleMod)))
-                    {
-                        try
-                        {
-                            int count = v.GetModCount(mod);
-                            if (count > 0) v.SetMod(mod, count - 1, false);
-                        }
-                        catch { }
-                    }
-                    foreach (VehicleToggleMod toggle in Enum.GetValues(typeof(VehicleToggleMod)))
-                    {
-                        try { v.ToggleMod(toggle, true); } catch { }
-                    }
-                    v.WindowTint = VehicleWindowTint.PureBlack;
-                    UI.Notify("~g~Vehicle fully upgraded!");
+                    ApplyMaximumVehicleTuning(v);
+                    UI.Notify("~g~Vehicle fully upgraded. Existing horn sound preserved.");
                 }
                 else
                 {
@@ -272,8 +258,8 @@ namespace AvernesTreiner.Modules
             };
             autoMenu.AddItem(autoCancel);
 
-            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe / Legal (Follows Rules)"), Localization.Get("Vehicle", "StyleFast", "Fast / Avoids Traffic"), Localization.Get("Vehicle", "StyleAggressive", "Escape / Aggressive (Insane / No Stops)") };
-            var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Driving Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
+            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
+            var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
             styleItem.OnListChanged += (sender, index) =>
             {
                 if (index == 0)
@@ -309,7 +295,7 @@ namespace AvernesTreiner.Modules
 
             var speedList = new List<dynamic> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
             var speedVals = new[] { 17.0f, 25.0f, 36.0f, 50.0f };
-            var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise Speed"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
+            var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
             speedItem.OnListChanged += (sender, index) =>
             {
                 _autopilotSpeed = speedVals[index];
@@ -627,6 +613,84 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void ApplyMaximumVehicleTuning(Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists()) return;
+
+            vehicle.InstallModKit();
+
+            // GTA vehicle classes: 4=muscle, 5=sports classics, 6=sports,
+            // 7=super, 9=off-road. Wheel type indices follow GTA's native enum.
+            int vehicleClass = Function.Call<int>(Hash.GET_VEHICLE_CLASS, vehicle.Handle);
+            int wheelType = 0; // Sport is the safe general-purpose default.
+            if (vehicleClass == 9) wheelType = 4;          // Off-road
+            else if (vehicleClass == 2) wheelType = 3;     // SUV
+            else if (vehicleClass == 4) wheelType = 1;     // Muscle
+            else if (vehicleClass == 5 || vehicleClass == 7) wheelType = 7; // High End
+            else if (vehicleClass == 6) wheelType = 0;     // Sport
+            else if (vehicleClass == 8 || vehicleClass == 13) wheelType = 6; // Bike
+
+            // Set wheel category before installing the best compatible rim.
+            try { Function.Call((Hash)0x487EB21CC7295BA1, vehicle.Handle, wheelType); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Wheels", ex); }
+
+            foreach (VehicleMod mod in Enum.GetValues(typeof(VehicleMod)))
+            {
+                // VehicleMod.Horns is slot 14. Never read or write it: preserving
+                // the player's current horn is a hard requirement of max tuning.
+                if ((int)mod == 14) continue;
+                try
+                {
+                    int count = vehicle.GetModCount(mod);
+                    if (count > 0) vehicle.SetMod(mod, count - 1, false);
+                }
+                catch { }
+            }
+
+            foreach (VehicleToggleMod toggle in Enum.GetValues(typeof(VehicleToggleMod)))
+            {
+                try { vehicle.ToggleMod(toggle, true); } catch { }
+            }
+        }
+
+        private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
+        {
+            spawnPosition = Vector3.Zero;
+            if (player == null || !player.Exists()) return false;
+
+            // Probe progressively farther positions. The player may already be
+            // inside a previously spawned car, so the first point is deliberately
+            // beyond normal vehicle length. Reject any point with a nearby vehicle.
+            float[] forwardOffsets = new float[] { 10.0f, 18.0f, 26.0f, 34.0f };
+            for (int i = 0; i < forwardOffsets.Length; i++)
+            {
+                Vector3 candidate = player.Position + player.ForwardVector * forwardOffsets[i];
+                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 7.5f);
+                bool blocked = false;
+                if (nearby != null)
+                {
+                    for (int j = 0; j < nearby.Length; j++)
+                    {
+                        Vehicle other = nearby[j];
+                        if (other == null || !other.Exists()) continue;
+                        if (World.GetDistance(candidate, other.Position) < 7.5f)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!blocked)
+                {
+                    spawnPosition = candidate;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void SpawnVehicle(string modelName)
         {
             if (string.IsNullOrWhiteSpace(modelName))
@@ -669,7 +733,13 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
-                Vector3 spawnPos = player.Position + player.ForwardVector * 4.0f;
+                Vector3 spawnPos;
+                if (!TryFindVehicleSpawnPosition(player, out spawnPos))
+                {
+                    UI.Notify("~y~No clear space nearby. Move to an open area and try again.");
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "No collision-free spawn position was found.");
+                    return;
+                }
                 DiagnosticsManager.LogInfo("VehicleSpawner", "Model loaded; creating entity for " + cleanModelName + ".");
                 DiagnosticsManager.Flush();
                 createdVehicle = World.CreateVehicle(model, spawnPos, player.Heading);
