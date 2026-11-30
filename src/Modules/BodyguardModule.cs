@@ -877,6 +877,7 @@ namespace AvernesTreiner.Modules
                 Ped guard = _bodyguards[i];
                 if (guard == null || !guard.Exists() || guard.IsDead) continue;
 
+                // Target 0 is the native's documented any-combat query pattern.
                 bool inCombat = Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0);
                 bool wasInCombat;
                 _wasGuardInCombat.TryGetValue(guard.Handle, out wasInCombat);
@@ -984,6 +985,7 @@ namespace AvernesTreiner.Modules
                 px * px + py * py + pz * pz < 225.0f ||
                 Function.Call<float>((Hash)0xD5037BA82E12416F, player.Handle) < 1.0f ||
                 Function.Call<float>((Hash)0xD5037BA82E12416F, guard.Handle) >= 0.5f ||
+                // Target 0 checks whether the guard is in any combat state.
                 Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0))
                 return false;
             return true;
