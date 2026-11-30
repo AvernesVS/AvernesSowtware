@@ -1363,6 +1363,7 @@ namespace AvernesTreiner.Modules
                         Ped guard = _bodyguards[a];
                         if (guard == null || !guard.Exists() || guard.IsDead) continue;
                         guard.Task.ClearAll();
+                        guard.NeverLeavesGroup = true;
                         TryJoinPlayerGroup(guard, player);
                     }
                     DiagnosticsManager.LogInfo("Bodyguards", "Attack target ended; follow orders resumed.");
