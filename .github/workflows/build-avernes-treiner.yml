@@ -167,6 +167,8 @@ jobs:
           foreach ($token in @('IAvernesAbortableModule','public void OnAborted()','Math.Min(int.MaxValue','initialWantedIndex','new UIMenuCheckboxItem','SET_USER_RADIO_CONTROL_ENABLED')) { if ($playerSource -notmatch [regex]::Escape($token)) { throw "0.9.24 player safety regression check missing: $token" } }
           if ($bodyguardSource -match 'GangWar|StartGangWar|BALLAS_GANG|FAMILIES_GANG') { throw 'Gang War code must be completely removed.' }
           if ($bodyguardSource -match 'SET_PED_CAN_BE_TARGETTED') { throw 'Bodyguards must remain targetable by hostile NPCs.' }
+          $hostileTargetingBlock = [regex]::Match($bodyguardSource, '(?s)private bool IsHostilePed\(.*?(?=private void ReturnBodyguardToDefensePosition)')
+          if ($hostileTargetingBlock.Success -and ($hostileTargetingBlock.Value -match 'candidate\.Handle, guard\.Handle' -or $hostileTargetingBlock.Value -match 'guard\.Handle, candidate\.Handle')) { throw 'A guard fighting a neutral ped must not make that ped a hostile target.' }
           if ($bodyguardSource -match 'model\.Request\(5000\)') { throw 'Bodyguard model streaming must never block the game thread.' }
           foreach ($bodyguardToken in @('relationship == 5','BodyguardTeleportIntervalMilliseconds','BodyguardProgressTimeoutMilliseconds','IsBodyguardStuck','_nextRegroupGuardIndex')) { if ($bodyguardSource -notmatch [regex]::Escape($bodyguardToken)) { throw "0.9.24 bodyguard reliability guard missing: $bodyguardToken" } }
           if ($bodyguardSource -notmatch 'BodyguardTeleportIntervalMilliseconds = 2500' -or $bodyguardSource -notmatch 'distanceSquared >= BodyguardTeleportDistanceSquared && guardStuck') { throw 'Bodyguard regroup teleport must be throttled and limited to stalled guards.' }
