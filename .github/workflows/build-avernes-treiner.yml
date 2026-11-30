@@ -146,6 +146,9 @@ jobs:
           if ($playerSource -match 'SET_POLICE_IGNORE_PLAYER') { throw "Player initialization must not reset the game external police-ignore state." }
           if ($playerSource -match 'for \(int attempt = 0; attempt < 1; attempt\+\+\)') { throw 'Max Stats readback must not contain a dead one-iteration loop.' }
           if ($playerSource -match 'if \(IsGodModeActive\) ApplyGodModeProtection\(player, true\)' -or $playerSource -match 'if \(_fastSwim\) Function.Call' -or $playerSource -match 'if \(_unlimitedOxygen\) Function.Call' -or $playerSource -match 'if \(_mobileRadio\) Function.Call') { throw 'Persistent player effects must not be reissued on every maintenance tick.' }
+          $godModeApplyIndex = $playerSource.IndexOf('if (IsGodModeActive && _lastGodModePedHandle')
+          $maintenanceGateIndex = $playerSource.IndexOf('if (now - _lastMaintenanceTime < 250)')
+          if ($godModeApplyIndex -lt 0 -or $maintenanceGateIndex -lt 0 -or $godModeApplyIndex -gt $maintenanceGateIndex) { throw 'Player effects must be applied immediately on ped change before the 250ms maintenance gate.' }
           $hashInitialization = [regex]::Match($playerSource, '(?s)private static void EnsureCharacterModelHashes\(\)(.*?)(?=private static string GetCharacterStatPrefix)')
           if ($hashInitialization.Success -and $hashInitialization.Value -match 'SPECIAL_ABILITY_UNLOCK') { throw 'Reading protagonist model hashes must not unlock all special abilities.' }
           $maxStatsBlock = [regex]::Match($playerSource, '(?s)private void MaxAllCharacterStats\(\)(.*?)(?=private void ApplyGodModeProtection)')
