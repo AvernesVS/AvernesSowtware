@@ -232,7 +232,16 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Player", "MaxAllStatsDesc", "Set all eight skills to 100% for Michael, Franklin and Trevor"));
             maxStatsItem.CheckboxEvent += (sender, state) =>
             {
-                if (state) MaxAllCharacterStats();
+                if (state)
+                {
+                    try { MaxAllCharacterStats(); }
+                    catch (Exception ex)
+                    {
+                        maxStatsItem.Checked = _maxStatsEnabled;
+                        DiagnosticsManager.LogException("PlayerStats.Enable", ex);
+                        UI.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
+                    }
+                }
                 else
                 {
                     _maxStatsEnabled = false;
@@ -348,8 +357,6 @@ namespace AvernesTreiner.Modules
 
         private void MaxAllCharacterStats()
         {
-            _maxStatsEnabled = true;
-            ConfigManager.SetBool("Player", "MaxAllStatsEnabled", true);
             EnsureCharacterModelHashes();
 
             int[] updatedByCharacter = new int[CharacterStatPrefixes.Length];
@@ -359,6 +366,10 @@ namespace AvernesTreiner.Modules
                 ApplyStatsForPrefix(CharacterStatPrefixes[characterIndex],
                     ref updatedByCharacter[characterIndex], ref verifiedByCharacter[characterIndex], true);
             }
+
+            // Persist the toggle only after the initial write pass completed without an exception.
+            _maxStatsEnabled = true;
+            ConfigManager.SetBool("Player", "MaxAllStatsEnabled", true);
 
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
