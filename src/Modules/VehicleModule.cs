@@ -1155,6 +1155,20 @@ namespace AvernesTreiner.Modules
             _pendingVehicleDeletion.Remove(handle);
         }
 
+        private void RepairVehicleWindows(Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists()) return;
+
+            // FIX_VEHICLE_WINDOW repairs only the indexed glass; it does not
+            // force the window to roll up. Recheck on the existing 250 ms
+            // maintenance cadence while God Mode is enabled.
+            for (int windowIndex = 0; windowIndex < 8; windowIndex++)
+            {
+                try { Function.Call((Hash)0x772282EBEB95E682, vehicle.Handle, windowIndex); }
+                catch { }
+            }
+        }
+
         private void ApplyVehicleGodMode(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists()) return;
@@ -1342,6 +1356,7 @@ namespace AvernesTreiner.Modules
                         if (maintenanceTick)
                         {
                             ApplyVehicleGodMode(v, true);
+                            RepairVehicleWindows(v);
                         }
                         // Collision deformation can be applied between maintenance ticks.
                         // Reapply the deformation fix each script tick without using
