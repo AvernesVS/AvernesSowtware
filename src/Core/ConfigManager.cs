@@ -164,6 +164,12 @@ namespace AvernesTreiner.Core
             }
         }
 
+        public static void Notify(string message)
+        {
+            if (GetBool("General", "ActionNotifications", true))
+                UI.Notify(message);
+        }
+
         public static bool GetBool(string section, string key, bool defaultValue)
         {
             try
