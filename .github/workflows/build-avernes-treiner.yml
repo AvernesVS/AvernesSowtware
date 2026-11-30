@@ -1,10 +1,10 @@
 name: Build AvernesTreiner v0.9.29 (.NET Framework 4.8)
 on:
   pull_request:
-    paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', '.github/workflows/build-avernes-treiner.yml']
+    paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   push:
     branches: [main]
-    paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', '.github/workflows/build-avernes-treiner.yml']
+    paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -115,7 +115,7 @@ jobs:
           $configIniSource = Get-Content (Join-Path $root 'resources\Config.ini') -Raw
           if ($configManagerSource -notmatch 'v0.9.29' -or $configIniSource -notmatch 'Version=v0.9.29' -or $english -notmatch 'MenuSubtitle=v0.9.29' -or $russian -notmatch 'MenuSubtitle=v0.9.29') { throw 'Runtime config and localization version markers must match VERSION.' }
           $buildScript = Get-Content (Join-Path $root 'src\build.bat') -Raw
-          if ($buildScript -notmatch 'v0.9.29') { throw 'Local build script version is not synchronized to v0.9.29.' }
+          if ($buildScript -notmatch 'set "VERSION=0.9.29"' -or $buildScript -notmatch '%~dp0..\\VERSION') { throw 'Local build script must read the canonical VERSION file with a safe fallback.' }
           $readmeSource = Get-Content (Join-Path $root 'README.md') -Raw
           if ($readmeSource -notmatch '# AvernesTreiner v0.9.29' -or $readmeSource -notmatch 'QA-0.9.29.md') { throw 'README release metadata or regression checklist is missing.' }
           # Audit guard: the localization parser must preserve intentional suffix spaces.
