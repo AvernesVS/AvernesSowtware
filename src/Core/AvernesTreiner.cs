@@ -65,7 +65,7 @@ namespace AvernesTreiner
 
                 Interval = 0;
 
-                UI.Notify("~b~AvernesTreiner v0.9.21 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
+                UI.Notify("~b~AvernesTreiner v0.9.23 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
             }
             catch (Exception ex)
             {
@@ -81,7 +81,7 @@ namespace AvernesTreiner
             _menuPool.ControlDisablingEnabled = false;
 
             string title = Localization.Get("General", "MenuTitle", "AvernesTreiner");
-            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.21");
+            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.23");
             _mainMenu = new UIMenu(title, subtitle);
             _menuPool.Add(_mainMenu);
 
@@ -190,6 +190,16 @@ namespace AvernesTreiner
 
         private void OnAborted(object sender, EventArgs e)
         {
+            if (_modules != null)
+            {
+                for (int i = _modules.Count - 1; i >= 0; i--)
+                {
+                    IAvernesAbortableModule abortable = _modules[i] as IAvernesAbortableModule;
+                    if (abortable == null) continue;
+                    try { abortable.OnAborted(); }
+                    catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name + ".Abort", ex); }
+                }
+            }
             DiagnosticsManager.OnScriptAborted();
         }
 
