@@ -384,6 +384,7 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
+                // MemberCount excludes the group leader; GTA allows eight follower members.
                 if (playerGroup.MemberCount + _pendingBodyguardSpawns.Count >= 8)
                 {
                     if (batch == null) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
@@ -511,6 +512,7 @@ namespace AvernesTreiner.Modules
                     if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnNoValidGroup", "~y~The current character has no valid group. Spawn cancelled."));
                     return false;
                 }
+                // Recheck the engine's eight-member follower limit immediately before joining.
                 if (playerGroup.MemberCount >= 8)
                 {
                     if (notifyFailure) UI.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
