@@ -788,6 +788,41 @@ namespace AvernesTreiner.Modules
             _lastCleanupTime = now;
 
             Ped player = Game.Player.Character;
+            if (player != null && player.Exists() && player.Handle != _lastObservedPlayerHandle)
+            {
+                _lastObservedPlayerHandle = player.Handle;
+                for (int p = 0; p < _bodyguards.Count; p++)
+                {
+                    Ped guard = _bodyguards[p];
+                    if (guard == null || !guard.Exists() || guard.IsDead) continue;
+                    guard.RelationshipGroup = player.RelationshipGroup;
+                    if (_followOrdersActive)
+                    {
+                        guard.LeaveGroup();
+                        if (!TryJoinPlayerGroup(guard, player))
+                            Function.Call((Hash)0x304AE42E357B8C7E, guard.Handle, player.Handle, 0.0f, -3.0f, 0.0f, 2.5f, -1, 5.0f, true);
+                    }
+                }
+                ClearTrackingState();
+                DiagnosticsManager.LogInfo("Bodyguards", "Player ped changed; bodyguard group links refreshed.");
+            }
+            if (_attackTargetHandle != 0)
+            {
+                Ped target = new Ped(_attackTargetHandle);
+                if (!target.Exists() || target.IsDead)
+                {
+                    _attackTargetHandle = 0;
+                    _followOrdersActive = true;
+                    for (int a = 0; a < _bodyguards.Count; a++)
+                    {
+                        Ped guard = _bodyguards[a];
+                        if (guard == null || !guard.Exists() || guard.IsDead) continue;
+                        guard.Task.ClearAll();
+                        TryJoinPlayerGroup(guard, player);
+                    }
+                    DiagnosticsManager.LogInfo("Bodyguards", "Attack target ended; follow orders resumed.");
+                }
+            }
             MaintainPositionDefense(now);
             MaintainBodyguardFollow(player, false);
 
