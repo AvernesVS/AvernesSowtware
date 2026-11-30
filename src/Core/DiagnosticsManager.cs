@@ -214,6 +214,15 @@ namespace AvernesTreiner.Core
         public static void OnTick(int gameTime)
         {
             if (!_enabled || !_sessionStarted) return;
+
+            // Script reloads and game-time rollover can move GameTime backwards.
+            // Reset the interval anchor instead of waiting for an integer-overflow-sized delay.
+            if (gameTime < _lastFlushGameTime)
+            {
+                _lastFlushGameTime = gameTime;
+                return;
+            }
+
             if (gameTime - _lastFlushGameTime < FlushIntervalMilliseconds) return;
             _lastFlushGameTime = gameTime;
             Flush();
