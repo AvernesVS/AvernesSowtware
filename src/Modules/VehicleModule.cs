@@ -803,7 +803,8 @@ namespace AvernesTreiner.Modules
                     {
                         int failedHandle = createdVehicle.Handle;
                         Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, failedHandle, true, true);
-                        Function.Call(Hash.DELETE_VEHICLE, failedHandle);
+                        using (OutputArgument vehicleHandle = new OutputArgument(failedHandle))
+                            Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
                     }
                 }
                 catch (Exception cleanupException)
