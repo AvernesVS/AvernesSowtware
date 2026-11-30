@@ -303,15 +303,19 @@ namespace AvernesTreiner.Modules
 
                 bool readBackAtMaximum = false;
                 int observedValue = int.MinValue;
-                if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
-                using (OutputArgument statValue = new OutputArgument())
+                for (int attempt = 0; attempt < 1; attempt++)
                 {
-                    bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
-                    if (readBack)
+                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
+                    using (OutputArgument statValue = new OutputArgument())
                     {
-                        observedValue = statValue.GetResult<int>();
-                        readBackAtMaximum = observedValue >= 100;
+                        bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
+                        if (readBack)
+                        {
+                            observedValue = statValue.GetResult<int>();
+                            readBackAtMaximum = observedValue >= 100;
+                        }
                     }
+                    if (readBackAtMaximum) break;
                 }
 
                 if (readBackAtMaximum) verified++;
