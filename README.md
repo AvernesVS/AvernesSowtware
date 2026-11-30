@@ -13,9 +13,11 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - Corrected the diagnostics directory spelling to `AvernesBags`; files from the former misspelled `AvermesBags` folder are copied without overwriting existing files.
 - Replaced blocking bodyguard model requests with an asynchronous queue, bounded streaming timeout, group-slot reservation, accurate squad completion counts, and cancellation on dismissal or script teardown.
 - Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed. Automatic regroup teleport now targets only genuinely stalled guards and runs at a throttled interval to reduce navmesh hitching.
-- Localized bodyguard labels, descriptions, and notifications in English and Russian.
-- Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization.
-- Max Stats no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
+- Localized bodyguard labels, descriptions, and notifications in English and Russian. Target selection no longer treats a neutral ped fighting a guard as proof of hostility, preventing the guard from repeatedly re-targeting that ped.
+- Bodyguard vehicle model/seat metadata is cached, and automatic regroup teleports are limited to genuinely stalled guards.
+- Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization. The wanted selector synchronizes with the live wanted level when the menu opens.
+- Persistent player effects are applied on toggles or protagonist changes rather than repeated every 250ms; ped maintenance pauses during loading screens and fades.
+- Max Stats is persisted only after its initial stat-write pass completes and no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
 - Improved Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
 
 ## v0.9.23 — Bug fixes
