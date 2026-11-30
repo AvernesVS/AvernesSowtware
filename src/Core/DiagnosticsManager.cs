@@ -44,8 +44,35 @@ namespace AvernesTreiner.Core
             public int SuppressedCount;
         }
 
+        private static void CopyLegacyDirectoryWithoutOverwrite(string sourceDirectory, string destinationDirectory)
+        {
+            try
+            {
+                if (!Directory.Exists(sourceDirectory)) return;
+                foreach (string sourcePath in Directory.GetFiles(sourceDirectory, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        string relativePath = sourcePath.Substring(sourceDirectory.Length)
+                            .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                        string destinationPath = Path.Combine(destinationDirectory, relativePath);
+                        string destinationParent = Path.GetDirectoryName(destinationPath);
+                        if (!Directory.Exists(destinationParent)) Directory.CreateDirectory(destinationParent);
+                        if (!File.Exists(destinationPath)) File.Copy(sourcePath, destinationPath, false);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static void MigrateLegacyDiagnostics()
         {
+            // Preserve files created by releases that used the misspelled folder name.
+            string scriptsDirectory = Path.GetDirectoryName(ConfigManager.RuntimeDirectoryPath);
+            string correctedRoot = Path.GetDirectoryName(_diagnosticsDirectory);
+            CopyLegacyDirectoryWithoutOverwrite(Path.Combine(scriptsDirectory, "AvermesBags"), correctedRoot);
+            CopyLegacyDirectoryWithoutOverwrite(Path.Combine(ConfigManager.UserDataDirectoryPath, "AvermesBags"), correctedRoot);
             string legacyDirectory = Path.Combine(ConfigManager.UserDataDirectoryPath, "Diagnostics");
             if (Directory.Exists(legacyDirectory))
             {
@@ -96,8 +123,8 @@ namespace AvernesTreiner.Core
         private static bool EnsurePaths()
         {
             string scriptsDirectory = Path.GetDirectoryName(ConfigManager.RuntimeDirectoryPath);
-            string preferredLogs = Path.Combine(scriptsDirectory, "AvermesBags", "Logs");
-            string fallbackLogs = Path.Combine(ConfigManager.UserDataDirectoryPath, "AvermesBags", "Logs");
+            string preferredLogs = Path.Combine(scriptsDirectory, "AvernesBags", "Logs");
+            string fallbackLogs = Path.Combine(ConfigManager.UserDataDirectoryPath, "AvernesBags", "Logs");
 
             if (TrySetDiagnosticsDirectory(preferredLogs))
             {
@@ -107,11 +134,11 @@ namespace AvernesTreiner.Core
 
             if (TrySetDiagnosticsDirectory(fallbackLogs))
             {
-                LastError = "No write permission for scripts\\AvermesBags\\Logs; diagnostics are using the user Documents fallback: " + fallbackLogs;
+                LastError = "No write permission for scripts\\AvernesBags\\Logs; diagnostics are using the user Documents fallback: " + fallbackLogs;
                 return true;
             }
 
-            LastError = "Cannot create a writable diagnostics directory in scripts\\AvermesBags\\Logs or the user Documents fallback.";
+            LastError = "Cannot create a writable diagnostics directory in scripts\\AvernesBags\\Logs or the user Documents fallback.";
             return false;
         }
 
@@ -504,7 +531,7 @@ namespace AvernesTreiner.Modules
 
             var exportItem = new UIMenuItem(
                 Localization.Get("Diagnostics", "Export", "Create diagnostics ZIP"),
-                Localization.Get("Diagnostics", "ExportDesc", "Creates a local ZIP report in scripts/AvermesBags."));
+                Localization.Get("Diagnostics", "ExportDesc", "Creates a local ZIP report in scripts/AvernesBags."));
             exportItem.Activated += (sender, selected) =>
             {
                 string archivePath;

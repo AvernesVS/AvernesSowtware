@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.23
+# AvernesTreiner v0.9.24
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
@@ -8,6 +8,19 @@ A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carl
 - `resources/` — default runtime configuration, language and JSON data copied into the installer.
 - `.github/workflows/build-avernes-treiner.yml` — the single active build and packaging workflow.
 - `build/` — local compiler output (generated, not committed).
+
+## v0.9.24 — Player and Bodyguard reliability
+
+Manual in-game regression checklist: [docs/QA-0.9.24.md](docs/QA-0.9.24.md).
+- Corrected the diagnostics directory spelling to `AvernesBags`; files from the former misspelled `AvermesBags` folder are copied without overwriting existing files.
+- Replaced blocking bodyguard model requests with an asynchronous queue, bounded streaming timeout, group-slot reservation, accurate squad completion counts, and cancellation on dismissal or script teardown.
+- Bodyguards return to their saved Hold Position coordinates after combat; the forced untargetable state was removed. Automatic regroup teleport now targets only genuinely stalled guards and runs at a throttled interval to reduce navmesh hitching.
+- Localized bodyguard labels, descriptions, and notifications in English and Russian. Target selection no longer treats a neutral ped fighting a guard as proof of hostility, preventing the guard from repeatedly re-targeting that ped.
+- Bodyguard vehicle model/seat metadata is cached; stale entry orders are cancelled on direct vehicle switches, and guards leave abandoned vehicles.
+- Never Wanted preserves a legitimate zero wanted cap, runs bounded maintenance instead of per-frame global writes, and no longer resets the game's police-ignore state during initialization. The wanted selector synchronizes with the live wanted level when the menu opens.
+- Persistent player effects are applied on toggles or protagonist changes rather than repeated every 250ms; ped maintenance pauses during screen fades and cutscenes.
+- Max Stats is persisted only after its initial stat-write pass completes and no longer unlocks special abilities for every protagonist as a side effect; Infinite Special Ability unlocks only the active protagonist when enabled.
+- Improved Unlimited Oxygen (uses the native 50-second cap plus drowning protection), Clean Clothes, Suicide under God Mode, cash descriptions and localized number formatting, and the interaction between Never Wanted and the wanted-level selector.
 
 ## v0.9.23 — Bug fixes
 - Added abort-time teardown for bodyguards and player effects; persistent guard entities are removed when the script aborts.
@@ -161,7 +174,7 @@ Default menu key: **F10**.
 - Weapon inventory capture now explicitly includes the currently selected owned weapon even when its hash is absent from the legacy weapon catalogue, improving DLC weapon persistence.
 - Drive on Water queries the water surface from above the vehicle and preserves horizontal momentum while keeping the vehicle above the surface.
 - Existing diagnostics, menu controls, vehicle spawning and bodyguard follow/vehicle entry behavior are preserved.
-- Diagnostics logs are stored in `GTA V\\scripts\\AvermesBags\\Logs`; exported ZIP reports are stored in `GTA V\\scripts\\AvermesBags`.
+- Diagnostics logs are stored in `GTA V\\scripts\\AvernesBags\\Logs`; exported ZIP reports are stored in `GTA V\\scripts\\AvernesBags`.
 ## v0.9.7 — Aim Bot, bodyguards and diagnostics
 - Aim Bot now filters non-human peds, the player's relationship group, current squad members and peds identified by the game as friends.
 - Added a restricted whitelist for Ammu-Nation shooting-range target props; arbitrary world objects are not eligible. The exact target model set still requires in-game confirmation on GTA V Legacy 1.0.2245.0.

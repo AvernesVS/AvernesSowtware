@@ -10,6 +10,7 @@ using System.IO;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System;
+using System.Globalization;
 
 namespace AvernesTreiner.Modules
 {
@@ -51,14 +52,16 @@ namespace AvernesTreiner.Modules
         private bool _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
         private bool _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
         private int _lastMaintenanceTime = 0;
+        private int _lastWantedMaintenanceTime = 0;
+        private int _lastGodModePedHandle = 0;
+        private int _lastInvisiblePedHandle = 0;
+        private int _lastOxygenPedHandle = 0;
+        private int _lastUnlockedSpecialAbilityModelHash = 0;
         private int _originalMaxWantedLevel = 5;
         private bool _neverWantedApplied = false;
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
-            // Clear the legacy Cops Ignore state from older trainer versions.
-            // Never Wanted is the supported police-related feature.
-            Function.Call(Hash.SET_POLICE_IGNORE_PLAYER, Game.Player, false);
             var playerMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuPlayer", "Player Options"));
 
             // God Mode
@@ -68,10 +71,11 @@ namespace AvernesTreiner.Modules
                 _isGodModeActive = state;
 
                 ConfigManager.SetBool("Player", "GodMode", _isGodModeActive);
-                if (Game.Player.Character.Exists())
-                {
-                    ApplyGodModeProtection(Game.Player.Character, _isGodModeActive);
-                }
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
+                    ApplyGodModeProtection(current, _isGodModeActive);
+                else
+                    _lastGodModePedHandle = 0;
             };
             playerMenu.AddItem(godItem);
 
@@ -93,7 +97,7 @@ namespace AvernesTreiner.Modules
             clearWantedItem.Activated += (sender, selected) =>
             {
                 Game.Player.WantedLevel = 0;
-                UI.Notify("~g~Wanted level cleared!");
+                UI.Notify(Localization.Get("Player", "WantedCleared", "~g~Wanted level cleared!"));
             };
             playerMenu.AddItem(clearWantedItem);
 
@@ -104,9 +108,20 @@ namespace AvernesTreiner.Modules
             wantedItem.OnListChanged += (sender, index) =>
             {
                 int safeIndex = Math.Max(0, Math.Min(wantedList.Count - 1, index));
+                if (_neverWanted)
+                {
+                    Game.Player.WantedLevel = 0;
+                    UI.Notify(Localization.Get("Player", "WantedBlockedByNeverWanted", "~y~Disable Never Wanted before setting a wanted level."));
+                    return;
+                }
                 Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
+            playerMenu.OnMenuOpen += (sender) =>
+            {
+                int currentWantedIndex = Math.Max(0, Math.Min(wantedList.Count - 1, Game.Player.WantedLevel));
+                wantedItem.Index = _neverWanted ? 0 : currentWantedIndex;
+            };
 
             // Heal Player
             var healItem = new UIMenuItem(Localization.Get("Player", "HealPlayer", "Restore Health & Armor"), Localization.Get("Player", "HealPlayerDesc", "Restores health and armor"));
@@ -117,7 +132,7 @@ namespace AvernesTreiner.Modules
                 {
                     p.Health = p.MaxHealth;
                     p.Armor = 100;
-                    UI.Notify("~g~Health and armor restored!");
+                    UI.Notify(Localization.Get("Player", "HealSuccess", "~g~Health and armor restored!"));
                 }
             };
             playerMenu.AddItem(healItem);
@@ -131,7 +146,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "MobileRadio", _mobileRadio);
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
-                UI.Notify(_mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled.");
+                UI.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
             };
             playerMenu.AddItem(radioItem);
 
@@ -142,10 +157,14 @@ namespace AvernesTreiner.Modules
                 _isInvisible = state;
 
                 ConfigManager.SetBool("Player", "Invisibility", _isInvisible);
-                if (Game.Player.Character.Exists())
+                Ped current = Game.Player.Character;
+                if (current != null && current.Exists())
                 {
-                    Game.Player.Character.IsVisible = !_isInvisible;
+                    current.IsVisible = !_isInvisible;
+                    _lastInvisiblePedHandle = _isInvisible ? current.Handle : 0;
                 }
+                else
+                    _lastInvisiblePedHandle = 0;
             };
             playerMenu.AddItem(invisItem);
 
@@ -185,7 +204,14 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "UnlimitedOxygen", _unlimitedOxygen);
                 Ped current = Game.Player.Character;
                 if (current != null && current.Exists())
-                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 9999.0f : 10.0f);
+                {
+                    current.DrownsInWater = !_unlimitedOxygen;
+                    current.DrownsInSinkingVehicle = !_unlimitedOxygen;
+                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, current, _unlimitedOxygen ? 50.0f : 10.0f);
+                    _lastOxygenPedHandle = _unlimitedOxygen ? current.Handle : 0;
+                }
+                else
+                    _lastOxygenPedHandle = 0;
             };
             playerMenu.AddItem(oxyItem);
 
@@ -208,7 +234,16 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Player", "MaxAllStatsDesc", "Set all eight skills to 100% for Michael, Franklin and Trevor"));
             maxStatsItem.CheckboxEvent += (sender, state) =>
             {
-                if (state) MaxAllCharacterStats();
+                if (state)
+                {
+                    try { MaxAllCharacterStats(); }
+                    catch (Exception ex)
+                    {
+                        maxStatsItem.Checked = _maxStatsEnabled;
+                        DiagnosticsManager.LogException("PlayerStats.Enable", ex);
+                        UI.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
+                    }
+                }
                 else
                 {
                     _maxStatsEnabled = false;
@@ -219,16 +254,16 @@ namespace AvernesTreiner.Modules
 
             // Money Submenu
             var moneyMenu = menuPool.AddSubMenu(playerMenu, Localization.Get("Player", "MoneyGenerator", "Money Generator"));
-            AddCashOption(moneyMenu, "Add +$100,000", 100000);
-            AddCashOption(moneyMenu, "Add +$1,000,000 (1 Million)", 1000000);
-            AddCashOption(moneyMenu, "Add +$10,000,000 (10 Million)", 10000000);
-            AddCashOption(moneyMenu, "Add +$100,000,000 (100 Million)", 100000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash100K", "Add $100,000"), 100000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash1M", "Add $1,000,000"), 1000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash10M", "Add $10,000,000"), 10000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash100M", "Add $100,000,000"), 100000000);
 
             var maxCashItem = new UIMenuItem(Localization.Get("Player", "MaximumMoney", "Maximum Money ($2,147,483,647)"), Localization.Get("Player", "MaximumMoneyDesc", "Sets your bank account to the maximum amount"));
             maxCashItem.Activated += (sender, selected) =>
             {
                 Game.Player.Money = 2147483647;
-                UI.Notify("~g~Maximum money applied! ($2,147,483,647)");
+                UI.Notify(Localization.Get("Player", "MaximumMoneyApplied", "~g~Maximum cash applied to the active character!"));
             };
             moneyMenu.AddItem(maxCashItem);
 
@@ -238,8 +273,12 @@ namespace AvernesTreiner.Modules
             {
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.ClearBloodDamage();
-                    UI.Notify("~b~Clothes cleaned!");
+                    Ped character = Game.Player.Character;
+                    character.ClearBloodDamage();
+                    Function.Call((Hash)0x3AC1F7B898F30C05, character.Handle);
+                    Function.Call((Hash)0x6585D955A68452A5, character.Handle);
+                    Function.Call((Hash)0x9C720776DAA43E7E, character.Handle);
+                    UI.Notify(Localization.Get("Player", "CleanClothesSuccess", "~b~Clothes cleaned!"));
                 }
             };
             playerMenu.AddItem(cleanItem);
@@ -250,7 +289,9 @@ namespace AvernesTreiner.Modules
             {
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.Kill();
+                    Ped character = Game.Player.Character;
+                    ApplyGodModeProtection(character, false);
+                    character.Kill();
                 }
             };
             playerMenu.AddItem(suicideItem);
@@ -262,12 +303,6 @@ namespace AvernesTreiner.Modules
             _michaelModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_zero");
             _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
             _trevorModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_two");
-
-            // Story Mode special abilities are locked per protagonist model.
-            // Unlock all three explicitly before charging their meters.
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _michaelModelHash);
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _franklinModelHash);
-            Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _trevorModelHash);
 
             _characterModelHashesInitialized = true;
         }
@@ -303,19 +338,15 @@ namespace AvernesTreiner.Modules
 
                 bool readBackAtMaximum = false;
                 int observedValue = int.MinValue;
-                for (int attempt = 0; attempt < 1; attempt++)
+                if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
+                using (OutputArgument statValue = new OutputArgument())
                 {
-                    if (Function.Call<bool>(Hash.STAT_SET_INT, statHash, 100, true)) updated++;
-                    using (OutputArgument statValue = new OutputArgument())
+                    bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
+                    if (readBack)
                     {
-                        bool readBack = Function.Call<bool>(Hash.STAT_GET_INT, statHash, statValue, -1);
-                        if (readBack)
-                        {
-                            observedValue = statValue.GetResult<int>();
-                            readBackAtMaximum = observedValue >= 100;
-                        }
+                        observedValue = statValue.GetResult<int>();
+                        readBackAtMaximum = observedValue >= 100;
                     }
-                    if (readBackAtMaximum) break;
                 }
 
                 if (readBackAtMaximum) verified++;
@@ -328,8 +359,6 @@ namespace AvernesTreiner.Modules
 
         private void MaxAllCharacterStats()
         {
-            _maxStatsEnabled = true;
-            ConfigManager.SetBool("Player", "MaxAllStatsEnabled", true);
             EnsureCharacterModelHashes();
 
             int[] updatedByCharacter = new int[CharacterStatPrefixes.Length];
@@ -340,6 +369,10 @@ namespace AvernesTreiner.Modules
                     ref updatedByCharacter[characterIndex], ref verifiedByCharacter[characterIndex], true);
             }
 
+            // Persist the toggle only after the initial write pass completed without an exception.
+            _maxStatsEnabled = true;
+            ConfigManager.SetBool("Player", "MaxAllStatsEnabled", true);
+
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
             _lastAllStatsRefreshTime = 0;
@@ -347,10 +380,17 @@ namespace AvernesTreiner.Modules
 
             // The meter native addresses the currently active player. The eight saved
             // skill stats above are written and read back independently for all three heroes.
-            bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
-            bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
-            if (!abilityActive && !meterFull)
-                Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            try
+            {
+                bool abilityActive = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_ACTIVE, Game.Player);
+                bool meterFull = Function.Call<bool>(Hash.IS_SPECIAL_ABILITY_METER_FULL, Game.Player);
+                if (!abilityActive && !meterFull)
+                    Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("PlayerStats.SpecialAbility", ex);
+            }
 
             string[] names = new string[] { "Michael", "Franklin", "Trevor" };
             string result = "Max Stats readback";
@@ -362,8 +402,8 @@ namespace AvernesTreiner.Modules
             }
             DiagnosticsManager.LogInfo("PlayerStats", result +
                 "; special ability meter refill applies to the active protagonist only.");
-            UI.Notify("~g~Max Stats: M " + verifiedByCharacter[0] + "/8, F " +
-                verifiedByCharacter[1] + "/8, T " + verifiedByCharacter[2] + "/8.");
+            UI.Notify(string.Format(Localization.Get("Player", "MaxStatsSummary", "~g~Max Stats: Michael {0}/8, Franklin {1}/8, Trevor {2}/8."),
+                verifiedByCharacter[0], verifiedByCharacter[1], verifiedByCharacter[2]));
         }
 
         private void ApplyGodModeProtection(Ped player, bool enabled)
@@ -374,16 +414,19 @@ namespace AvernesTreiner.Modules
             // ordinary invincibility flag during high-speed motorcycle impacts.
             Function.Call((Hash)0xFAEE099C6F890BB8, player.Handle,
                 enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
+            _lastGodModePedHandle = enabled ? player.Handle : 0;
         }
 
         private void AddCashOption(UIMenu menu, string label, int amount)
         {
-            var item = new UIMenuItem(label, "Deposited " + label + " immediately");
+            var item = new UIMenuItem(label, Localization.Get("Player", "CashOptionDesc", "Adds cash to the active character's wallet"));
             item.Activated += (sender, selected) =>
             {
                 long newBalance = (long)Game.Player.Money + amount;
                 Game.Player.Money = (int)Math.Min(int.MaxValue, Math.Max(0L, newBalance));
-                UI.Notify("~g~+" + amount.ToString("N0") + " added successfully!");
+                CultureInfo amountCulture = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase)
+                    ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.GetCultureInfo("en-US");
+                UI.Notify(string.Format(Localization.Get("Player", "CashAdded", "~g~+{0} added successfully!"), amount.ToString("N0", amountCulture)));
             };
             menu.AddItem(item);
         }
@@ -393,7 +436,7 @@ namespace AvernesTreiner.Modules
             if (!_neverWantedApplied)
             {
                 _originalMaxWantedLevel = Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL);
-                if (_originalMaxWantedLevel < 1 || _originalMaxWantedLevel > 5)
+                if (_originalMaxWantedLevel < 0 || _originalMaxWantedLevel > 5)
                     _originalMaxWantedLevel = 5;
                 _neverWantedApplied = true;
             }
@@ -419,7 +462,6 @@ namespace AvernesTreiner.Modules
         {
             Ped player = Game.Player.Character;
             bool wasNeverWanted = _neverWanted;
-            bool wasInvisible = _isInvisible;
 
             _isGodModeActive = ConfigManager.GetBool("Player", "GodMode", false);
             _neverWanted = ConfigManager.GetBool("Player", "NeverWanted", false);
@@ -432,6 +474,10 @@ namespace AvernesTreiner.Modules
             _maxStatsEnabled = ConfigManager.GetBool("Player", "MaxAllStatsEnabled", false);
             _lastSpecialAbilityRefillTime = 0;
             _lastPlayerModelCheckTime = 0;
+            _lastWantedMaintenanceTime = 0;
+            _lastGodModePedHandle = 0;
+            _lastInvisiblePedHandle = 0;
+            _lastOxygenPedHandle = 0;
             _lastObservedPedHandle = 0;
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
@@ -443,9 +489,13 @@ namespace AvernesTreiner.Modules
             if (player != null && player.Exists())
             {
                 ApplyGodModeProtection(player, _isGodModeActive);
-                if (wasInvisible != _isInvisible) player.IsVisible = !_isInvisible;
-                if (!_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-                if (!_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+                player.IsVisible = !_isInvisible;
+                _lastInvisiblePedHandle = _isInvisible ? player.Handle : 0;
+                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
+                player.DrownsInWater = !_unlimitedOxygen;
+                player.DrownsInSinkingVehicle = !_unlimitedOxygen;
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 50.0f : 10.0f);
+                _lastOxygenPedHandle = _unlimitedOxygen ? player.Handle : 0;
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
             }
@@ -461,6 +511,10 @@ namespace AvernesTreiner.Modules
             {
                 ApplyGodModeProtection(player, false);
                 if (_isInvisible) player.IsVisible = true;
+                _lastInvisiblePedHandle = 0;
+                _lastOxygenPedHandle = 0;
+                player.DrownsInWater = true;
+                player.DrownsInSinkingVehicle = true;
                 Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
             }
@@ -476,23 +530,29 @@ namespace AvernesTreiner.Modules
         public void OnTick()
         {
             Ped player = Game.Player.Character;
-            if (_neverWanted)
+            int now = Game.GameTime;
+
+            // Never Wanted is maintained at the same bounded cadence as other persistent
+            // player effects, rather than issuing global wanted-level natives every frame.
+            if (_neverWanted && now - _lastWantedMaintenanceTime >= 250)
             {
-                Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
+                _lastWantedMaintenanceTime = now;
+                if (Function.Call<int>(Hash.GET_MAX_WANTED_LEVEL) != 0)
+                    Function.Call(Hash.SET_MAX_WANTED_LEVEL, 0);
                 if (Game.Player.WantedLevel > 0)
                 {
                     Game.Player.WantedLevel = 0;
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
-            if (player == null || !player.Exists()) return;
+            if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
+            if (player == null || !player.Exists() || player.IsDead) return;
 
             // These natives are explicitly frame-scoped and must run every frame.
             if (_superJump) Game.Player.SetSuperJumpThisFrame();
             if (_fastRun) Game.Player.SetRunSpeedMultThisFrame(1.49f);
 
             // Persistent states and maintenance do not need per-frame native calls.
-            int now = Game.GameTime;
 
             if (_maxStatsEnabled || _infiniteSpecialAbility)
             {
@@ -503,6 +563,15 @@ namespace AvernesTreiner.Modules
                     _currentPlayerModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle);
                 }
                 EnsureCharacterModelHashes();
+                if (_infiniteSpecialAbility &&
+                    _currentPlayerModelHash != _lastUnlockedSpecialAbilityModelHash &&
+                    !string.IsNullOrEmpty(GetCharacterStatPrefix(_currentPlayerModelHash)))
+                {
+                    // Unlock only the active protagonist when this feature is enabled.
+                    // Max Stats must not alter special-ability unlock state for all heroes.
+                    Function.Call(Hash.SPECIAL_ABILITY_UNLOCK, _currentPlayerModelHash);
+                    _lastUnlockedSpecialAbilityModelHash = _currentPlayerModelHash;
+                }
             }
 
             // Reapply all three protagonist stat slots once per second. Values are written
@@ -552,15 +621,27 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             }
 
+            // Persistent effects are applied once per active ped (or on toggle/reload),
+            // not reissued on every maintenance tick.
+            if (IsGodModeActive && _lastGodModePedHandle != player.Handle)
+                ApplyGodModeProtection(player, true);
+            if (_isInvisible && _lastInvisiblePedHandle != player.Handle)
+            {
+                player.IsVisible = false;
+                _lastInvisiblePedHandle = player.Handle;
+            }
+            if (_unlimitedOxygen && _lastOxygenPedHandle != player.Handle)
+            {
+                player.DrownsInWater = false;
+                player.DrownsInSinkingVehicle = false;
+                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 50.0f);
+                _lastOxygenPedHandle = player.Handle;
+            }
+
             if (now - _lastMaintenanceTime < 250) return;
             _lastMaintenanceTime = now;
 
-            if (IsGodModeActive) ApplyGodModeProtection(player, true);
-            if (_isInvisible) player.IsVisible = false;
-            if (_fastSwim) Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.49f);
             if (_unlimitedStamina) Function.Call(Hash.RESET_PLAYER_STAMINA, Game.Player);
-            if (_unlimitedOxygen) Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 9999.0f);
-            if (_mobileRadio) Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, true);
         }
     }
 }
