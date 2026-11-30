@@ -19,6 +19,8 @@ namespace AvernesTreiner.Modules
         private int _lastCleanupTime = 0;
         private int _lastFollowMaintenanceTime = 0;
         private readonly Dictionary<int, int> _lastVehicleEntryOrderTimes = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _lastVehicleExitOrderTimes = new Dictionary<int, int>();
+        private readonly Dictionary<int, int> _lastVehicleEntryTargetHandles = new Dictionary<int, int>();
         private readonly Dictionary<int, Vector3> _lastBodyguardPositions = new Dictionary<int, Vector3>();
         private readonly Dictionary<int, int> _lastBodyguardProgressTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, int> _lastBodyguardFollowTaskTimes = new Dictionary<int, int>();
@@ -652,6 +654,8 @@ namespace AvernesTreiner.Modules
         private void ClearTrackingState()
         {
             _lastVehicleEntryOrderTimes.Clear();
+            _lastVehicleExitOrderTimes.Clear();
+            _lastVehicleEntryTargetHandles.Clear();
             _lastBodyguardPositions.Clear();
             _lastBodyguardProgressTimes.Clear();
             _lastBodyguardFollowTaskTimes.Clear();
@@ -742,8 +746,6 @@ namespace AvernesTreiner.Modules
                 _cachedVehicleSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, _cachedVehicleModelHash);
             }
             int seatCount = _cachedVehicleSeatCount;
-            if (seatCount <= 1) return;
-
             int now = Game.GameTime;
             for (int i = 0; i < _bodyguards.Count; i++)
             {
@@ -752,10 +754,41 @@ namespace AvernesTreiner.Modules
 
                 if (guard.IsInVehicle())
                 {
-                    _lastVehicleEntryOrderTimes.Remove(guard.Handle);
+                    Vehicle occupied = guard.CurrentVehicle;
+                    if (occupied != null && occupied.Exists() && occupied.Handle != vehicle.Handle)
+                    {
+                        int lastExitOrder;
+                        if (!_lastVehicleExitOrderTimes.TryGetValue(guard.Handle, out lastExitOrder) ||
+                            now - lastExitOrder >= 2000)
+                        {
+                            Function.Call(Hash.TASK_LEAVE_VEHICLE, guard.Handle, occupied.Handle, 0);
+                            _lastVehicleExitOrderTimes[guard.Handle] = now;
+                        }
+                        _lastVehicleEntryTargetHandles.Remove(guard.Handle);
+                        _lastVehicleEntryOrderTimes.Remove(guard.Handle);
+                    }
+                    else
+                    {
+                        _lastVehicleEntryOrderTimes.Remove(guard.Handle);
+                        _lastVehicleExitOrderTimes.Remove(guard.Handle);
+                        _lastVehicleEntryTargetHandles.Remove(guard.Handle);
+                    }
                     continue;
                 }
-                if (guard.IsGettingIntoAVehicle ||
+
+                if (guard.IsGettingIntoAVehicle)
+                {
+                    int targetVehicleHandle;
+                    if (_lastVehicleEntryTargetHandles.TryGetValue(guard.Handle, out targetVehicleHandle) &&
+                        targetVehicleHandle == vehicle.Handle)
+                        continue;
+
+                    guard.Task.ClearAll();
+                    _lastVehicleEntryTargetHandles.Remove(guard.Handle);
+                    _lastVehicleEntryOrderTimes.Remove(guard.Handle);
+                }
+
+                if (seatCount <= 1 ||
                     Function.Call<bool>((Hash)0x4859F1FC66A6278E, guard.Handle, 0))
                     continue;
 
@@ -779,6 +812,8 @@ namespace AvernesTreiner.Modules
 
                     guard.Task.EnterVehicle(vehicle, (VehicleSeat)seat, 10000, 2.0f);
                     _lastVehicleEntryOrderTimes[guard.Handle] = now;
+                    _lastVehicleEntryTargetHandles[guard.Handle] = vehicle.Handle;
+                    _lastVehicleExitOrderTimes.Remove(guard.Handle);
                     DiagnosticsManager.LogDetail("Bodyguards", "Ordered bodyguard into passenger seat " + seat +
                         ". Entity handle: " + guard.Handle + "; vehicle handle: " + vehicle.Handle + ".");
                     seatAssigned = true;
@@ -970,10 +1005,26 @@ namespace AvernesTreiner.Modules
             for (int exitIndex = 0; exitIndex < _bodyguards.Count; exitIndex++)
             {
                 Ped seatedGuard = _bodyguards[exitIndex];
-                if (seatedGuard == null || !seatedGuard.Exists() || !seatedGuard.IsInVehicle()) continue;
+                if (seatedGuard == null || !seatedGuard.Exists()) continue;
+                if (seatedGuard.IsGettingIntoAVehicle)
+                {
+                    seatedGuard.Task.ClearAll();
+                    _lastVehicleEntryTargetHandles.Remove(seatedGuard.Handle);
+                    _lastVehicleEntryOrderTimes.Remove(seatedGuard.Handle);
+                }
+                if (!seatedGuard.IsInVehicle()) continue;
+
                 Vehicle occupied = seatedGuard.CurrentVehicle;
-                if (occupied != null && occupied.Exists())
-                    Function.Call(Hash.TASK_LEAVE_VEHICLE, seatedGuard.Handle, occupied.Handle, 0);
+                if (occupied == null || !occupied.Exists()) continue;
+                int lastExitOrder;
+                if (_lastVehicleExitOrderTimes.TryGetValue(seatedGuard.Handle, out lastExitOrder) &&
+                    now - lastExitOrder < 2000)
+                    continue;
+
+                Function.Call(Hash.TASK_LEAVE_VEHICLE, seatedGuard.Handle, occupied.Handle, 0);
+                _lastVehicleExitOrderTimes[seatedGuard.Handle] = now;
+                _lastVehicleEntryTargetHandles.Remove(seatedGuard.Handle);
+                _lastVehicleEntryOrderTimes.Remove(seatedGuard.Handle);
             }
             int count = _bodyguards.Count;
             if (count == 0) return;
@@ -1151,6 +1202,8 @@ namespace AvernesTreiner.Modules
                     if (handle != 0)
                     {
                         _lastVehicleEntryOrderTimes.Remove(handle);
+                        _lastVehicleExitOrderTimes.Remove(handle);
+                        _lastVehicleEntryTargetHandles.Remove(handle);
                         _lastBodyguardPositions.Remove(handle);
                         _lastBodyguardProgressTimes.Remove(handle);
                         _lastBodyguardFollowTaskTimes.Remove(handle);
