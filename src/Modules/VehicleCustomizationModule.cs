@@ -118,7 +118,7 @@ namespace AvernesTreiner.Modules
                 if (v != null)
                 {
                     Function.Call((Hash)0x487EB21CC7295BA1, v.Handle, index);
-                    UI.Notify("~g~" + Localization.Get("Customization", "WheelTypeChanged", "Wheel category changed"));
+                    ConfigManager.Notify("~g~" + Localization.Get("Customization", "WheelTypeChanged", "Wheel category changed"));
                 }
             };
             wheelsMenu.OnMenuOpen += (sender) =>
@@ -153,7 +153,7 @@ namespace AvernesTreiner.Modules
                 int installedWheel = Function.Call<int>(Hash.GET_VEHICLE_MOD, v.Handle, 23);
                 if (installedWheel < 0)
                 {
-                    UI.Notify("~y~" + Localization.Get("Customization", "InstallRimsFirst", "Install aftermarket rims first"));
+                    ConfigManager.Notify("~y~" + Localization.Get("Customization", "InstallRimsFirst", "Install aftermarket rims first"));
                     tireStyleItem.Index = 0;
                     return;
                 }
@@ -205,7 +205,7 @@ namespace AvernesTreiner.Modules
                     if (!string.IsNullOrEmpty(input))
                     {
                         v.NumberPlate = input.ToUpper();
-                        UI.Notify("~g~Plate changed to: ~w~" + input.ToUpper());
+                        ConfigManager.Notify("~g~Plate changed to: ~w~" + input.ToUpper());
                     }
                 }
             };
@@ -221,7 +221,7 @@ namespace AvernesTreiner.Modules
                 v.InstallModKit();
                 return v;
             }
-            UI.Notify("~r~" + Localization.Get("Customization", "NoVehicleMsg", "You must be inside a vehicle!"));
+            ConfigManager.Notify("~r~" + Localization.Get("Customization", "NoVehicleMsg", "You must be inside a vehicle!"));
             return null;
         }
 
@@ -278,7 +278,7 @@ namespace AvernesTreiner.Modules
                     if (modIndex >= currentAvailableLevels) return;
 
                     activeVehicle.SetMod(mod, modIndex, false);
-                    UI.Notify("~g~" + label + ": " +
+                    ConfigManager.Notify("~g~" + label + ": " +
                         (index == 0 ? Localization.Get("Customization", "Stock", "Stock") :
                         string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), index)));
                 };
