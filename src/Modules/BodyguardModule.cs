@@ -654,7 +654,7 @@ namespace AvernesTreiner.Modules
                 {
                     if (bg != null && bg.Exists())
                     {
-                        bg.IsInvincible = false;
+                        ApplyBodyguardInvincibility(bg, false);
                         bg.NeverLeavesGroup = false;
                         bg.LeaveGroup();
                         bg.Delete();
