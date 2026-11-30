@@ -545,7 +545,7 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
-            if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE)) return;
+            if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
             if (player == null || !player.Exists() || player.IsDead) return;
 
             // These natives are explicitly frame-scoped and must run every frame.
