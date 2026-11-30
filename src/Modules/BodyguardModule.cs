@@ -24,7 +24,7 @@ namespace AvernesTreiner.Modules
         private readonly Dictionary<int, int> _lastBodyguardFollowTaskTimes = new Dictionary<int, int>();
         private readonly Dictionary<int, Vector3> _defenseGuardPositions = new Dictionary<int, Vector3>();
         private const float BodyguardTeleportDistanceSquared = 3600.0f;
-        private const int BodyguardTeleportIntervalMilliseconds = 1200;
+        private const int BodyguardTeleportIntervalMilliseconds = 2500;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
         private static readonly float[] BodyguardTeleportProbeOffsets = new float[] { 0.0f, 25.0f, -25.0f, 50.0f };
         private int _lastRegroupTeleportTime;
@@ -938,9 +938,10 @@ namespace AvernesTreiner.Modules
                 float dx = guard.Position.X - player.Position.X, dy = guard.Position.Y - player.Position.Y,
                     dz = guard.Position.Z - player.Position.Z;
                 float distanceSquared = dx * dx + dy * dy + dz * dz;
-                // Only one navmesh search/teleport per interval; rotate the start index
-                // so a failed regroup attempt cannot starve the other guards.
-                if (distanceSquared >= BodyguardTeleportDistanceSquared &&
+                // Teleport only a genuinely stalled, non-combat guard. Far-away guards
+                // that are already moving keep their normal follow task and avoid navmesh probes.
+                bool guardStuck = IsBodyguardStuck(guard, player, now);
+                if (distanceSquared >= BodyguardTeleportDistanceSquared && guardStuck &&
                     now - _lastRegroupTeleportTime >= BodyguardTeleportIntervalMilliseconds)
                 {
                     _lastRegroupTeleportTime = now;
@@ -953,7 +954,7 @@ namespace AvernesTreiner.Modules
                     }
                     return;
                 }
-                if (IsBodyguardStuck(guard, player, now))
+                if (guardStuck)
                 {
                     guard.Task.ClearAll();
                     Vector3 recoveryOffset = GetBodyguardFormationOffset(i);
