@@ -247,9 +247,29 @@ jobs:
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
           if ((Get-Item $zip).Length -lt 10000) { throw 'Install ZIP is unexpectedly small.' }
+      - name: Create complete v0.9.24 source archive
+        shell: pwsh
+        run: |
+          $sourceZip = Join-Path $PWD 'AvernesTreiner-0.9.24-Source.zip'
+          if (Test-Path $sourceZip) { Remove-Item $sourceZip -Force }
+          git archive --format=zip --output=$sourceZip HEAD
+          if (!(Test-Path $sourceZip) -or (Get-Item $sourceZip).Length -lt 10000) { throw 'Source archive is missing or unexpectedly small.' }
+          $sourceListing = tar -tf $sourceZip
+          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Core/AvernesTreiner.cs','resources/Languages/ru-RU.ini','README.md')) {
+            if ($sourceListing -notcontains $requiredPath) { throw "Source archive is missing required project file: $requiredPath" }
+          }
+          "Source archive commit: $(git rev-parse HEAD)" | Out-File -FilePath (Join-Path $PWD 'SOURCE-COMMIT.txt') -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: AvernesTreiner-0.9.24-GTA5-Legacy
           path: AvernesTreiner-0.9.24-GTA5-Legacy.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AvernesTreiner-0.9.24-Source
+          path: |
+            AvernesTreiner-0.9.24-Source.zip
+            SOURCE-COMMIT.txt
           if-no-files-found: error
           retention-days: 30
