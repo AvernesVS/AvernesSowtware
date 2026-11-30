@@ -10,6 +10,7 @@ using System.IO;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System;
+using System.Globalization;
 
 namespace AvernesTreiner.Modules
 {
@@ -92,7 +93,7 @@ namespace AvernesTreiner.Modules
             clearWantedItem.Activated += (sender, selected) =>
             {
                 Game.Player.WantedLevel = 0;
-                UI.Notify("~g~Wanted level cleared!");
+                UI.Notify(Localization.Get("Player", "WantedCleared", "~g~Wanted level cleared!"));
             };
             playerMenu.AddItem(clearWantedItem);
 
@@ -103,6 +104,12 @@ namespace AvernesTreiner.Modules
             wantedItem.OnListChanged += (sender, index) =>
             {
                 int safeIndex = Math.Max(0, Math.Min(wantedList.Count - 1, index));
+                if (_neverWanted)
+                {
+                    Game.Player.WantedLevel = 0;
+                    UI.Notify(Localization.Get("Player", "WantedBlockedByNeverWanted", "~y~Disable Never Wanted before setting a wanted level."));
+                    return;
+                }
                 Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
@@ -116,7 +123,7 @@ namespace AvernesTreiner.Modules
                 {
                     p.Health = p.MaxHealth;
                     p.Armor = 100;
-                    UI.Notify("~g~Health and armor restored!");
+                    UI.Notify(Localization.Get("Player", "HealSuccess", "~g~Health and armor restored!"));
                 }
             };
             playerMenu.AddItem(healItem);
@@ -130,7 +137,7 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("Player", "MobileRadio", _mobileRadio);
                 Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
                 Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
-                UI.Notify(_mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled.");
+                UI.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
             };
             playerMenu.AddItem(radioItem);
 
@@ -218,16 +225,16 @@ namespace AvernesTreiner.Modules
 
             // Money Submenu
             var moneyMenu = menuPool.AddSubMenu(playerMenu, Localization.Get("Player", "MoneyGenerator", "Money Generator"));
-            AddCashOption(moneyMenu, "Add +$100,000", 100000);
-            AddCashOption(moneyMenu, "Add +$1,000,000 (1 Million)", 1000000);
-            AddCashOption(moneyMenu, "Add +$10,000,000 (10 Million)", 10000000);
-            AddCashOption(moneyMenu, "Add +$100,000,000 (100 Million)", 100000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash100K", "Add $100,000"), 100000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash1M", "Add $1,000,000"), 1000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash10M", "Add $10,000,000"), 10000000);
+            AddCashOption(moneyMenu, Localization.Get("Player", "AddCash100M", "Add $100,000,000"), 100000000);
 
             var maxCashItem = new UIMenuItem(Localization.Get("Player", "MaximumMoney", "Maximum Money ($2,147,483,647)"), Localization.Get("Player", "MaximumMoneyDesc", "Sets your bank account to the maximum amount"));
             maxCashItem.Activated += (sender, selected) =>
             {
                 Game.Player.Money = 2147483647;
-                UI.Notify("~g~Maximum money applied! ($2,147,483,647)");
+                UI.Notify(Localization.Get("Player", "MaximumMoneyApplied", "~g~Maximum cash applied to the active character!"));
             };
             moneyMenu.AddItem(maxCashItem);
 
@@ -237,8 +244,12 @@ namespace AvernesTreiner.Modules
             {
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.ClearBloodDamage();
-                    UI.Notify("~b~Clothes cleaned!");
+                    Ped character = Game.Player.Character;
+                    character.ClearBloodDamage();
+                    Function.Call((Hash)0x3AC1F7B898F30C05, character.Handle);
+                    Function.Call((Hash)0x6585D955A68452A5, character.Handle);
+                    Function.Call((Hash)0x9C720776DAA43E7E, character.Handle);
+                    UI.Notify(Localization.Get("Player", "CleanClothesSuccess", "~b~Clothes cleaned!"));
                 }
             };
             playerMenu.AddItem(cleanItem);
@@ -249,7 +260,9 @@ namespace AvernesTreiner.Modules
             {
                 if (Game.Player.Character.Exists())
                 {
-                    Game.Player.Character.Kill();
+                    Ped character = Game.Player.Character;
+                    ApplyGodModeProtection(character, false);
+                    character.Kill();
                 }
             };
             playerMenu.AddItem(suicideItem);
@@ -355,8 +368,8 @@ namespace AvernesTreiner.Modules
             }
             DiagnosticsManager.LogInfo("PlayerStats", result +
                 "; special ability meter refill applies to the active protagonist only.");
-            UI.Notify("~g~Max Stats: M " + verifiedByCharacter[0] + "/8, F " +
-                verifiedByCharacter[1] + "/8, T " + verifiedByCharacter[2] + "/8.");
+            UI.Notify(string.Format(Localization.Get("Player", "MaxStatsSummary", "~g~Max Stats: Michael {0}/8, Franklin {1}/8, Trevor {2}/8."),
+                verifiedByCharacter[0], verifiedByCharacter[1], verifiedByCharacter[2]));
         }
 
         private void ApplyGodModeProtection(Ped player, bool enabled)
@@ -371,12 +384,14 @@ namespace AvernesTreiner.Modules
 
         private void AddCashOption(UIMenu menu, string label, int amount)
         {
-            var item = new UIMenuItem(label, "Deposited " + label + " immediately");
+            var item = new UIMenuItem(label, Localization.Get("Player", "CashOptionDesc", "Adds cash to the active character's wallet"));
             item.Activated += (sender, selected) =>
             {
                 long newBalance = (long)Game.Player.Money + amount;
                 Game.Player.Money = (int)Math.Min(int.MaxValue, Math.Max(0L, newBalance));
-                UI.Notify("~g~+" + amount.ToString("N0") + " added successfully!");
+                CultureInfo amountCulture = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase)
+                    ? CultureInfo.GetCultureInfo("ru-RU") : CultureInfo.GetCultureInfo("en-US");
+                UI.Notify(string.Format(Localization.Get("Player", "CashAdded", "~g~+{0} added successfully!"), amount.ToString("N0", amountCulture)));
             };
             menu.AddItem(item);
         }
