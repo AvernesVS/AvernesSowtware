@@ -267,7 +267,13 @@ namespace AvernesTreiner.Modules
             var removeAll = new UIMenuItem(Localization.Get("Weapons", "RemoveAllWeapons", "Remove All Weapons"), Localization.Get("Weapons", "RemoveAllWeaponsDesc", "Removes your inventory"));
             removeAll.Activated += (sender, selected) =>
             {
-                Game.Player.Character.Weapons.RemoveAll();
+                Ped player;
+                if (!PlayerStateService.TryGetCharacter(out player))
+                {
+                    ConfigManager.Notify("~y~Remove All Weapons unavailable: player not found.");
+                    return;
+                }
+                player.Weapons.RemoveAll();
                 ConfigManager.Notify("~y~All weapons removed.");
             };
             weapMenu.AddItem(removeAll);
