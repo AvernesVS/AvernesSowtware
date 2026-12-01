@@ -654,6 +654,8 @@ namespace AvernesTreiner.Modules
 
             int playerHandle = player.Handle;
             DiagnosticsManager.LogInfo("SavedVehicles", "Spawn requested: name=" + data.Name + ", modelHash=" + data.ModelHash + ".");
+            // Preserve the request record before asynchronous streaming begins.
+            DiagnosticsManager.Flush();
             int requestId = 0;
             requestId = ModelStreamingService.Enqueue(model, 10000, delegate(bool loaded)
             {
@@ -717,6 +719,7 @@ namespace AvernesTreiner.Modules
                 }
 
                 DiagnosticsManager.LogInfo("SavedVehicles", "Vehicle entity created: handle=" + vehicle.Handle + ".");
+                DiagnosticsManager.Flush();
                 Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, vehicle.Handle, true, true);
                 vehicle.IsPersistent = true;
                 vehicle.PlaceOnGround();
