@@ -1667,8 +1667,16 @@ namespace AvernesTreiner.Modules
             try { CancelAutopilot(true); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
 
-            if (_pendingVehicleSpawnRequestId != 0) ModelStreamingService.Cancel(_pendingVehicleSpawnRequestId);
-            if (_pendingRampSpawnRequestId != 0) ModelStreamingService.Cancel(_pendingRampSpawnRequestId);
+            if (_pendingVehicleSpawnRequestId != 0)
+            {
+                try { ModelStreamingService.Cancel(_pendingVehicleSpawnRequestId); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.VehicleSpawn", ex); }
+            }
+            if (_pendingRampSpawnRequestId != 0)
+            {
+                try { ModelStreamingService.Cancel(_pendingRampSpawnRequestId); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.RampSpawn", ex); }
+            }
             _pendingVehicleSpawnRequestId = 0;
             _pendingVehicleSpawnPlayerHandle = 0;
             _pendingVehicleSpawnModelName = null;
@@ -1694,8 +1702,10 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
 
-            RestoreNitroSpeedLimit();
-            RestoreSuperTorqueMultiplier();
+            try { RestoreNitroSpeedLimit(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
+            try { RestoreSuperTorqueMultiplier(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
 
             for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
             {
