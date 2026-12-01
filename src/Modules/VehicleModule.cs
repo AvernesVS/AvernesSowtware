@@ -1175,7 +1175,8 @@ namespace AvernesTreiner.Modules
 
         private void CleanupExplodedSpawnedVehicles(int now)
         {
-            if (now - _lastExplodedVehicleCheckTime < 250) return;
+            if (now < _lastExplodedVehicleCheckTime) _lastExplodedVehicleCheckTime = 0;
+            if (now - _lastExplodedVehicleCheckTime < 1000) return;
             _lastExplodedVehicleCheckTime = now;
             _explodedVehicleRemovalBuffer.Clear();
 
@@ -1600,6 +1601,16 @@ namespace AvernesTreiner.Modules
             try { CancelAutopilot(true); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
 
+            if (_pendingVehicleSpawnRequestId != 0) ModelStreamingService.Cancel(_pendingVehicleSpawnRequestId);
+            if (_pendingRampSpawnRequestId != 0) ModelStreamingService.Cancel(_pendingRampSpawnRequestId);
+            _pendingVehicleSpawnRequestId = 0;
+            _pendingVehicleSpawnPlayerHandle = 0;
+            _pendingVehicleSpawnModelName = null;
+            _pendingRampSpawnRequestId = 0;
+            _pendingRampSpawnPlayerHandle = 0;
+            _pendingRampSpawnVehicleHandle = 0;
+            ClearPendingVehicleDeletion();
+
             try { RestoreVehicleGodMode(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.GodMode", ex); }
 
@@ -1678,11 +1689,12 @@ namespace AvernesTreiner.Modules
             try
             {
             Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                ClearPendingVehicleDeletion();
                 return;
             }
 
@@ -1690,6 +1702,7 @@ namespace AvernesTreiner.Modules
                 CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
+            ProcessPendingCurrentVehicleDeletion(currentTime);
             MaintainSpawnedVehicleRadio(player, currentTime);
             CleanupExplodedSpawnedVehicles(currentTime);
             if (currentTime - _lastSpawnCleanupTime >= 1000)
@@ -1736,16 +1749,22 @@ namespace AvernesTreiner.Modules
 
                     if (_vehicleGodMode)
                     {
-                        if (maintenanceTick)
+                        bool newGodModeTarget = _godModeVehicle == null || !_godModeVehicle.Exists() ||
+                            _godModeVehicle.Handle != v.Handle;
+                        if (newGodModeTarget)
                         {
                             ApplyVehicleGodMode(v, true);
                             RepairVehicleWindows(v);
+                            _lastVehicleGodModeMaintenanceTime = currentTime;
                         }
-                        // Collision deformation can be applied between maintenance ticks.
-                        // Reapply the deformation fix each script tick without using
-                        // SET_VEHICLE_FIXED, which can reset vehicle customization.
-                        Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
-                        Function.Call((Hash)0x4E20D2A627011E8E, v.Handle, 0.0f);
+                        else if (maintenanceTick && currentTime - _lastVehicleGodModeMaintenanceTime >= 1000)
+                        {
+                            // Protection flags persist until restored. Only deformation and
+                            // glass need a throttled maintenance pass while God Mode is active.
+                            _lastVehicleGodModeMaintenanceTime = currentTime;
+                            Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
+                            RepairVehicleWindows(v);
+                        }
                     }
                     else if (_godModeVehicle != null)
                         RestoreVehicleGodMode();
@@ -1985,7 +2004,7 @@ namespace AvernesTreiner.Modules
                 try
                 {
                     int now = Game.GameTime;
-                    if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                    if (_lastOnTickErrorLogTime == 0 || now < _lastOnTickErrorLogTime || now - _lastOnTickErrorLogTime >= 5000)
                     {
                         DiagnosticsManager.LogException("Vehicle.OnTick", ex);
                         if (_suppressedOnTickErrors > 0)
