@@ -732,8 +732,9 @@ namespace AvernesTreiner.Modules
                 }
             }
 
-            // Reapply all three protagonist stat slots once per second. Values are written
-            // unconditionally so stale stat reads cannot suppress a required correction.
+            // Keep the active protagonist's special-ability meter full at a bounded cadence.
+            // Skill stats for all three heroes are initialized once; only the active hero's
+            // skill stats are refreshed periodically below.
             if (_maxStatsEnabled && now - _lastMaxStatsAbilityRefillTime >= 500)
             {
                 _lastMaxStatsAbilityRefillTime = now;
