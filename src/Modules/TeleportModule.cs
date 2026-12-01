@@ -295,18 +295,37 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
+            bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
+            bool waypointActive = _waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive;
             try
             {
-                if (_directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive)
-                    CancelDirectTeleport();
+                if (directActive) CancelDirectTeleport();
             }
-            catch (Exception ex) { DiagnosticsManager.LogException("Teleport.Abort.Direct", ex); }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Teleport.Abort.Direct", ex);
+                if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_directTeleportFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+            }
             try
             {
-                if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
-                    CancelWaypointTeleport();
+                if (waypointActive) CancelWaypointTeleport();
             }
-            catch (Exception ex) { DiagnosticsManager.LogException("Teleport.Abort.Waypoint", ex); }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Teleport.Abort.Waypoint", ex);
+                if (_waypointLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+            }
+            _directTeleportPending = false;
+            _directTeleportLoadSceneStarted = false;
+            _directTeleportFocusActive = false;
+            _directTeleportTargetHandle = 0;
+            _directTeleportLabel = null;
+            _waypointTeleportPending = false;
+            _waypointLoadSceneStarted = false;
+            _waypointFocusActive = false;
+            _waypointTargetHandle = 0;
         }
 
         public void OnTick()
@@ -315,12 +334,16 @@ namespace AvernesTreiner.Modules
             catch (Exception ex)
             {
                 ModuleExecutionGuard.Report("Teleport.OnTick", ex);
-                try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { }
-                try { Function.Call(Hash.CLEAR_FOCUS); } catch { }
+                bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
+                bool waypointActive = _waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive;
+                if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_waypointLoadSceneStarted && !directActive) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_directTeleportFocusActive || _waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
                 _directTeleportPending = false;
                 _directTeleportLoadSceneStarted = false;
                 _directTeleportFocusActive = false;
                 _directTeleportTargetHandle = 0;
+                _directTeleportLabel = null;
                 _waypointTeleportPending = false;
                 _waypointLoadSceneStarted = false;
                 _waypointFocusActive = false;
