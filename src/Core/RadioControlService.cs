@@ -18,13 +18,6 @@ namespace AvernesTreiner.Core
         public static void SetMobileRadioEnabled(bool enabled)
         {
             _mobileRadioEnabled = enabled;
-            if (!_mobileRadioStateInitialized || _lastMobileRadioEnabled != enabled)
-            {
-                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, enabled);
-                _lastMobileRadioEnabled = enabled;
-                _mobileRadioStateInitialized = true;
-            }
-
             Ped player;
             Vehicle vehicle;
             SetPlayerVehicleState(PlayerStateService.TryGetCurrentVehicle(out player, out vehicle));
@@ -34,12 +27,27 @@ namespace AvernesTreiner.Core
 
         public static void SetPlayerVehicleState(bool inVehicle)
         {
+            if (!_mobileRadioStateInitialized || _lastMobileRadioEnabled != _mobileRadioEnabled)
+            {
+                try
+                {
+                    Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadioEnabled);
+                    _lastMobileRadioEnabled = _mobileRadioEnabled;
+                    _mobileRadioStateInitialized = true;
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("RadioControl.MobileRadio", ex); }
+            }
+
             bool enableUserControl = inVehicle || _mobileRadioEnabled;
             if (!_userControlStateInitialized || _userControlEnabled != enableUserControl)
             {
-                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, enableUserControl);
-                _userControlEnabled = enableUserControl;
-                _userControlStateInitialized = true;
+                try
+                {
+                    Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, enableUserControl);
+                    _userControlEnabled = enableUserControl;
+                    _userControlStateInitialized = true;
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("RadioControl.UserControl", ex); }
             }
         }
 
