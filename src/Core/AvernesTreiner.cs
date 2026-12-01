@@ -23,6 +23,10 @@ namespace AvernesTreiner
         private int _suppressPauseUntil = 0;
         private bool _rebuildMenuRequested = false;
         private bool _reloadModuleSettingsRequested = false;
+        private bool _isAborted;
+        private int _lastCoreTickErrorLogTime;
+        private int _lastCoreKeyErrorLogTime;
+        private FavoritesModule _favoritesModule;
 
         // Menu navigation inputs are read first, then suppressed from gameplay.
         private static readonly GTA.Control[] MenuNavigationControls = new GTA.Control[]
@@ -105,12 +109,15 @@ namespace AvernesTreiner
                     {
                         _reloadModuleSettingsRequested = reloadSettings;
                         _rebuildMenuRequested = true;
-                    })
+                    }),
+                    new FavoritesModule()
                 };
             }
 
+            _favoritesModule = null;
             foreach (var module in _modules)
             {
+                if (module is FavoritesModule) _favoritesModule = (FavoritesModule)module;
                 try { module.Initialize(_mainMenu, _menuPool); }
                 catch (Exception ex) { DiagnosticsManager.LogException(module.Name, ex); }
             }
@@ -126,7 +133,28 @@ namespace AvernesTreiner
 
         private void OnTick(object sender, EventArgs e)
         {
+            try { OnTickCore(); }
+            catch (Exception ex)
+            {
+                try
+                {
+                    int now = Game.GameTime;
+                    if (_lastCoreTickErrorLogTime == 0 || now < _lastCoreTickErrorLogTime ||
+                        now - _lastCoreTickErrorLogTime >= 5000)
+                    {
+                        _lastCoreTickErrorLogTime = now == 0 ? 1 : now;
+                        DiagnosticsManager.LogException("Core.OnTick", ex);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private void OnTickCore()
+        {
+            if (_isAborted) return;
             int now = Game.GameTime;
+            ModelStreamingService.Update(now);
             DiagnosticsManager.OnTick(now);
             bool menuOpen = _menuPool != null && _menuPool.IsAnyMenuOpen();
 
@@ -190,6 +218,16 @@ namespace AvernesTreiner
 
         private void OnAborted(object sender, EventArgs e)
         {
+            if (_isAborted) return;
+            _isAborted = true;
+            Tick -= OnTick;
+            KeyDown -= OnKeyDown;
+            Aborted -= OnAborted;
+            if (_menuPool != null)
+            {
+                try { _menuPool.CloseAllMenus(); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Core.Abort.Menu", ex); }
+            }
             if (_modules != null)
             {
                 for (int i = _modules.Count - 1; i >= 0; i--)
@@ -200,6 +238,7 @@ namespace AvernesTreiner
                     catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name + ".Abort", ex); }
                 }
             }
+            ModelStreamingService.CancelAll();
             DiagnosticsManager.OnScriptAborted();
         }
 
@@ -247,6 +286,34 @@ namespace AvernesTreiner
 
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
+            try { OnKeyDownCore(e); }
+            catch (Exception ex)
+            {
+                try
+                {
+                    int now = Game.GameTime;
+                    if (_lastCoreKeyErrorLogTime == 0 || now < _lastCoreKeyErrorLogTime ||
+                        now - _lastCoreKeyErrorLogTime >= 5000)
+                    {
+                        _lastCoreKeyErrorLogTime = now == 0 ? 1 : now;
+                        DiagnosticsManager.LogException("Core.OnKeyDown", ex);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private void OnKeyDownCore(KeyEventArgs e)
+        {
+            if (_isAborted) return;
+            if (e.KeyCode == Keys.F9 && _menuPool != null && _menuPool.IsAnyMenuOpen() &&
+                _favoritesModule != null && _favoritesModule.HandleFavoriteHotkey())
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                return;
+            }
+
             if (e.KeyCode == Keys.Escape && _menuPool != null && _menuPool.IsAnyMenuOpen())
             {
                 _menuPool.CloseAllMenus();
