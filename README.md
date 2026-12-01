@@ -4,7 +4,7 @@
 
 Manual regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
 
-- **Favorites:** press F9 on a selected item in any open trainer menu to add or remove it. The Favorites submenu opens the original item directly in its source menu. Entries persist in `Documents/AvernesTreiner/Favorites.json`, with backup recovery and a 100-entry cap.
+- **Favorites:** press F9 on a selected item in any open trainer menu to add or remove it. The Favorites submenu opens the original source menu with that item selected; press Enter to run it without searching through categories. Entries persist in `Documents/AvernesTreiner/Favorites.json`, with backup recovery and a 100-entry cap.
 - **Core lifecycle:** module initialization, reload, per-tick execution and teardown are isolated. Repeated exceptions are throttled with suppressed-error counts; one failing module no longer prevents the remaining modules from running. Menu rebuilds close the previous menu pool and module cleanup is idempotent.
 - **Non-blocking model streaming:** vehicle spawning, stunt ramps and saved-vehicle spawning use a bounded asynchronous model queue instead of waiting several seconds inside menu callbacks. Requests are cancelled on script unload.
 - **Saved vehicles:** spawning now checks nearby vehicle clearance before creating the saved car. Existing model, tuning, paint, wheels, extras, livery, neon and other captured customization data remain intact.
