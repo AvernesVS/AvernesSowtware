@@ -629,12 +629,17 @@ namespace AvernesTreiner.Modules
 
         private static bool IsKnownDriftVehicle(int modelHash)
         {
-            for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+            if (_knownDriftVehicleModelHashes == null)
             {
-                if (Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]) == modelHash)
-                    return true;
+                HashSet<int> hashes = new HashSet<int>();
+                for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+                {
+                    int hash = Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]);
+                    if (hash != 0) hashes.Add(hash);
+                }
+                _knownDriftVehicleModelHashes = hashes;
             }
-            return false;
+            return modelHash != 0 && _knownDriftVehicleModelHashes.Contains(modelHash);
         }
 
         private void ApplyMaximumVehicleTuning(Vehicle vehicle)
@@ -1546,9 +1551,9 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+                // The speed cap is only changed when Nitro becomes active or its target changes.
+                vehicle.MaxSpeed = 400.0f;
             }
-
-            vehicle.MaxSpeed = 400.0f;
         }
 
         private void RestoreSuperTorqueMultiplier()
