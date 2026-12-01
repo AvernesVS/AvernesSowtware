@@ -65,7 +65,7 @@ namespace AvernesTreiner
 
                 Interval = 0;
 
-                ConfigManager.Notify("~b~AvernesTreiner v0.9.27 ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
+                ConfigManager.Notify("~b~AvernesTreiner " + ConfigManager.Version + " ~w~loaded!\nPress ~g~" + _toggleKey.ToString() + " ~w~to open.");
             }
             catch (Exception ex)
             {
@@ -81,7 +81,7 @@ namespace AvernesTreiner
             _menuPool.ControlDisablingEnabled = false;
 
             string title = Localization.Get("General", "MenuTitle", "AvernesTreiner");
-            string subtitle = Localization.Get("General", "MenuSubtitle", "v0.9.27");
+            string subtitle = Localization.Get("General", "MenuSubtitle", ConfigManager.Version);
             _mainMenu = new UIMenu(title, subtitle);
             _menuPool.Add(_mainMenu);
 
