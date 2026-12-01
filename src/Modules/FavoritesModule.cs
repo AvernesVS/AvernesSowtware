@@ -36,6 +36,7 @@ namespace AvernesTreiner.Modules
             public string ItemText { get; set; }
             public string ItemDescription { get; set; }
             public string Language { get; set; }
+            public string Version { get; set; }
         }
 
         public string Name { get { return "Favorites"; } }
@@ -128,7 +129,8 @@ namespace AvernesTreiner.Modules
                     MenuSubtitle = menuSubtitle,
                     ItemText = item.Text ?? string.Empty,
                     ItemDescription = item.Description ?? string.Empty,
-                    Language = ConfigManager.Language
+                    Language = ConfigManager.Language,
+                    Version = ConfigManager.Version
                 };
                 _favorites.Add(added);
                 if (Save())
@@ -233,7 +235,8 @@ namespace AvernesTreiner.Modules
                     targetMenu = candidate;
                     targetItemIndex = found;
                 }
-                else if (!string.Equals(favorite.Language, ConfigManager.Language, StringComparison.OrdinalIgnoreCase) &&
+                else if (string.Equals(favorite.Version, ConfigManager.Version, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(favorite.Language, ConfigManager.Language, StringComparison.OrdinalIgnoreCase) &&
                     candidate != null && candidate != _favoritesMenu && candidate.MenuItems != null &&
                     favorite.ItemIndex >= 0 && favorite.ItemIndex < candidate.MenuItems.Count)
                 {
@@ -246,6 +249,7 @@ namespace AvernesTreiner.Modules
                     favorite.ItemText = refreshed.Text ?? string.Empty;
                     favorite.ItemDescription = refreshed.Description ?? string.Empty;
                     favorite.Language = ConfigManager.Language;
+                    favorite.Version = ConfigManager.Version;
                     Save();
                 }
             }
