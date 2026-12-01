@@ -43,6 +43,25 @@ namespace AvernesTreiner.Modules
         private int _lastCategorySelection;
         private string _lastSpawnedVehicleModel;
         private UIMenuItem _quickSpawnItem;
+        private int _pendingVehicleSpawnRequestId;
+        private int _pendingVehicleSpawnPlayerHandle;
+        private string _pendingVehicleSpawnModelName;
+        private int _pendingRampSpawnRequestId;
+        private int _pendingRampSpawnPlayerHandle;
+        private int _pendingRampSpawnVehicleHandle;
+        private int _lastVehicleGodModeMaintenanceTime;
+        private int _lastRampCleanupTime;
+        private const int MaximumSpawnedRamps = 10;
+        private int _pendingDeleteVehicleHandle;
+        private int _pendingDeleteVehicleModelHash;
+        private int _pendingDeletePlayerHandle;
+        private int _pendingDeleteStartedTime;
+        private Vehicle _pendingDeleteVehicle;
+        private UIText _speedometerText;
+        private UIText _autopilotHudText;
+        private string _lastSpeedometerCaption;
+        private string _lastAutopilotHudCaption;
+        private static HashSet<int> _knownDriftVehicleModelHashes;
 
         // Autopilot State
         private bool _autopilotActive = false;
