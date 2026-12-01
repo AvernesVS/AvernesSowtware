@@ -187,43 +187,7 @@ namespace AvernesTreiner.Core
                 UI.Notify(message);
         }
 
-                public static string GetString(string section, string key, string defaultValue)
-        {
-            try
-            {
-                if (_settings == null)
-                {
-                    EnsureConfigFile();
-                    _settings = ScriptSettings.Load(_configPath);
-                }
-                return _settings.GetValue(section, key, defaultValue);
-            }
-            catch (Exception ex)
-            {
-                LastError = ex.Message;
-                return defaultValue;
-            }
-        }
-
-        public static void SetString(string section, string key, string value)
-        {
-            try
-            {
-                if (_settings == null)
-                {
-                    EnsureConfigFile();
-                    _settings = ScriptSettings.Load(_configPath);
-                }
-                _settings.SetValue(section, key, value ?? string.Empty);
-                if (!Save()) throw new IOException(LastError ?? "Could not persist setting.");
-            }
-            catch (Exception ex)
-            {
-                LastError = ex.Message;
-            }
-        }
-
-public static bool GetBool(string section, string key, bool defaultValue)
+        public static bool GetBool(string section, string key, bool defaultValue)
         {
             try
             {
