@@ -24,9 +24,7 @@ namespace AvernesTreiner
         private bool _rebuildMenuRequested = false;
         private bool _reloadModuleSettingsRequested = false;
         private bool _isAborted;
-        private int _lastCoreTickErrorLogTime;
         private int _lastObservedGameTime;
-        private int _lastCoreKeyErrorLogTime;
         private FavoritesModule _favoritesModule;
         private readonly HashSet<IAvernesModule> _disabledModules = new HashSet<IAvernesModule>();
 
@@ -144,20 +142,7 @@ namespace AvernesTreiner
         private void OnTick(object sender, EventArgs e)
         {
             try { OnTickCore(); }
-            catch (Exception ex)
-            {
-                try
-                {
-                    int now = Game.GameTime;
-                    if (_lastCoreTickErrorLogTime == 0 || now < _lastCoreTickErrorLogTime ||
-                        now - _lastCoreTickErrorLogTime >= 5000)
-                    {
-                        _lastCoreTickErrorLogTime = now == 0 ? 1 : now;
-                        DiagnosticsManager.LogException("Core.OnTick", ex);
-                    }
-                }
-                catch { }
-            }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.OnTick", ex); }
         }
 
         private void OnTickCore()
@@ -260,7 +245,8 @@ namespace AvernesTreiner
                 }
             }
             ModelStreamingService.CancelAll();
-            DiagnosticsManager.OnScriptAborted();
+            try { DiagnosticsManager.OnScriptAborted(); }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.DiagnosticsAbort", ex); }
             ModuleExecutionGuard.Reset();
         }
 
@@ -309,20 +295,7 @@ namespace AvernesTreiner
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
             try { OnKeyDownCore(e); }
-            catch (Exception ex)
-            {
-                try
-                {
-                    int now = Game.GameTime;
-                    if (_lastCoreKeyErrorLogTime == 0 || now < _lastCoreKeyErrorLogTime ||
-                        now - _lastCoreKeyErrorLogTime >= 5000)
-                    {
-                        _lastCoreKeyErrorLogTime = now == 0 ? 1 : now;
-                        DiagnosticsManager.LogException("Core.OnKeyDown", ex);
-                    }
-                }
-                catch { }
-            }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.OnKeyDown", ex); }
         }
 
         private void OnKeyDownCore(KeyEventArgs e)
