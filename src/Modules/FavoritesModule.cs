@@ -25,6 +25,7 @@ namespace AvernesTreiner.Modules
         private readonly Dictionary<UIMenuItem, FavoriteEntry> _favoriteMenuEntries =
             new Dictionary<UIMenuItem, FavoriteEntry>();
         private MenuPool _menuPool;
+        private UIMenu _mainMenu;
         private UIMenu _favoritesMenu;
         private bool _loaded;
         private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
@@ -45,6 +46,7 @@ namespace AvernesTreiner.Modules
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
             _menuPool = menuPool;
+            _mainMenu = mainMenu;
             _favoritesMenu = menuPool.AddSubMenu(mainMenu,
                 Localization.Get("General", "SubmenuFavorites", "Favorite Functions"));
             LoadIfNeeded();
@@ -89,7 +91,7 @@ namespace AvernesTreiner.Modules
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 UIMenu menu = menus[menuIndex];
-                if (menu == null || !menu.Visible || menu == _favoritesMenu ||
+                if (menu == null || !menu.Visible || menu == _mainMenu || menu == _favoritesMenu ||
                     menu.MenuItems == null || menu.MenuItems.Count == 0)
                     continue;
 
