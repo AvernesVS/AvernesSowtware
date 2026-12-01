@@ -54,15 +54,25 @@ namespace AvernesTreiner.Core
         public static void RestoreAfterUnload()
         {
             // Do not leave a global input restriction behind when the script is unloaded.
-            try { Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false); }
+            bool mobileRadioRestored = false;
+            bool userControlRestored = false;
+            try
+            {
+                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
+                mobileRadioRestored = true;
+            }
             catch (Exception ex) { DiagnosticsManager.LogException("RadioControl.RestoreMobileRadio", ex); }
-            try { Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true); }
+            try
+            {
+                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+                userControlRestored = true;
+            }
             catch (Exception ex) { DiagnosticsManager.LogException("RadioControl.RestoreUserControl", ex); }
             _mobileRadioEnabled = false;
             _lastMobileRadioEnabled = false;
-            _mobileRadioStateInitialized = true;
+            _mobileRadioStateInitialized = mobileRadioRestored;
             _userControlEnabled = true;
-            _userControlStateInitialized = true;
+            _userControlStateInitialized = userControlRestored;
         }
 
     }
