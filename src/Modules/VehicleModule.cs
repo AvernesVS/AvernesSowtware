@@ -1159,7 +1159,7 @@ namespace AvernesTreiner.Modules
             Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, handle, true);
             Function.Call(Hash.SET_VEH_RADIO_STATION, handle, station);
             Function.Call(Hash.SET_VEHICLE_RADIO_LOUD, handle, true);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            RadioControlService.SetPlayerVehicleState(true);
 
             // Retry briefly after the player enters; some streamed vehicles initialize audio late.
             _pendingRadioVehicleHandle = handle;
@@ -1182,7 +1182,7 @@ namespace AvernesTreiner.Modules
             // Do not retune on every retry: repeatedly changing stations can create audio pops.
             Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, _pendingRadioVehicleHandle, true);
             Function.Call(Hash.SET_VEHICLE_RADIO_LOUD, _pendingRadioVehicleHandle, true);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            
         }
 
         public static void TrackSpawnedVehicle(Vehicle vehicle, bool protectFromCleanup = false)
@@ -1749,6 +1749,7 @@ namespace AvernesTreiner.Modules
                 CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
+            RadioControlService.SetPlayerVehicleState(player.IsInVehicle());
             if (_lastObservedGameTime != 0 && currentTime < _lastObservedGameTime)
             {
                 _lastMaintenanceTime = 0;
@@ -1819,7 +1820,7 @@ namespace AvernesTreiner.Modules
                     {
                         // Re-enable user radio controls without selecting a new station.
                         Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, v.Handle, true);
-                        Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+                        
                         _lastRadioControlVehicleHandle = v.Handle;
                         _lastRadioControlTime = currentTime;
                     }
