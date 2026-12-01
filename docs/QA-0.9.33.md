@@ -29,7 +29,7 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeU
 - [ ] Reload settings immediately after a protagonist switch; verify prior-ped effects are restored and the new active ped receives only the configured states.
 - [ ] Enable God Mode and use Suicide; confirm death occurs and God Mode remains disabled after respawn/reload.
 - [ ] Enable Never Wanted, then disable it; verify the original maximum wanted level is restored, including when that original value is zero.
-- [ ] Enable Max Stats and switch among Michael, Franklin and Trevor; verify the eight skills remain at 100% without repeated all-character stat writes.
+- [ ] Start the trainer with Max Stats already enabled in Config.ini; verify all three protagonists receive all eight skills at 100%. Switch among Michael, Franklin and Trevor; verify the active hero remains maxed and only its eight stats are refreshed on the 15-second maintenance interval.
 - [ ] Reload settings with Player checkboxes enabled and disabled; reopen Player menu and verify labels match active state.
 - [ ] Toggle Mobile Radio on/off while on foot, enter/exit several vehicles, and verify vehicle radio controls remain enabled in vehicles while the on-foot toggle is honored.
 - [ ] Unload/reload the script while in a vehicle and on foot; verify the radio input is left in the normal usable state.
