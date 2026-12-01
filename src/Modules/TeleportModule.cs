@@ -295,13 +295,40 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
-            if (_directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive)
-                CancelDirectTeleport();
-            if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
-                CancelWaypointTeleport();
+            try
+            {
+                if (_directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive)
+                    CancelDirectTeleport();
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Teleport.Abort.Direct", ex); }
+            try
+            {
+                if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
+                    CancelWaypointTeleport();
+            }
+            catch (Exception ex) { DiagnosticsManager.LogException("Teleport.Abort.Waypoint", ex); }
         }
 
         public void OnTick()
+        {
+            try { OnTickCore(); }
+            catch (Exception ex)
+            {
+                ModuleExecutionGuard.Report("Teleport.OnTick", ex);
+                try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { }
+                try { Function.Call(Hash.CLEAR_FOCUS); } catch { }
+                _directTeleportPending = false;
+                _directTeleportLoadSceneStarted = false;
+                _directTeleportFocusActive = false;
+                _directTeleportTargetHandle = 0;
+                _waypointTeleportPending = false;
+                _waypointLoadSceneStarted = false;
+                _waypointFocusActive = false;
+                _waypointTargetHandle = 0;
+            }
+        }
+
+        private void OnTickCore()
         {
             if (_directTeleportPending)
             {
@@ -310,8 +337,15 @@ namespace AvernesTreiner.Modules
             }
             if (!_waypointTeleportPending) return;
 
-            _waypointAttempts++;
             int now = Game.GameTime;
+            if (now < _waypointStartTime)
+            {
+                _waypointStartTime = now;
+                _waypointLastCollisionRequestTime = 0;
+                _waypointLastProbeTime = 0;
+                _waypointAttempts = 0;
+            }
+            _waypointAttempts++;
             if (now - _waypointLastCollisionRequestTime >= 250)
             {
                 _waypointLastCollisionRequestTime = now;
