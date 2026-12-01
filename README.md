@@ -1,10 +1,10 @@
-# AvernesTreiner v0.9.31
+# AvernesTreiner v0.9.32
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
-## v0.9.31 — vehicle reliability and state recovery
+## v0.9.32 — vehicle reliability and state recovery
 
-Manual in-game regression checklist: [docs/QA-0.9.31.md](docs/QA-0.9.31.md).
+Manual in-game regression checklist: [docs/QA-0.9.32.md](docs/QA-0.9.32.md).
 
 - Added top-level exception containment and throttled diagnostics to the vehicle tick so one managed native failure does not permanently stop vehicle maintenance.
 - Made vehicle menu player checks null-safe; autopilot now restores its driver task/ability state on cancellation, death and protagonist changes.
