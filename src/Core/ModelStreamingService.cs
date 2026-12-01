@@ -62,12 +62,18 @@ namespace AvernesTreiner.Core
 
         public static void Update(int gameTime)
         {
-            for (int i = Pending.Count - 1; i >= 0; i--)
+            // Callbacks may enqueue or cancel other requests. Iterate over a snapshot
+            // and resolve each request by ID so callback-side list mutations cannot
+            // invalidate the enumeration index.
+            PendingRequest[] snapshot = Pending.ToArray();
+            for (int snapshotIndex = 0; snapshotIndex < snapshot.Length; snapshotIndex++)
             {
-                PendingRequest request = Pending[i];
+                PendingRequest request = snapshot[snapshotIndex];
+                int pendingIndex = FindPendingIndex(request.Id);
+                if (pendingIndex < 0) continue;
+
                 bool loaded = false;
                 bool failed = false;
-
                 try
                 {
                     loaded = request.Model.IsLoaded;
@@ -87,7 +93,9 @@ namespace AvernesTreiner.Core
 
                 if (!loaded && !failed) continue;
 
-                Pending.RemoveAt(i);
+                pendingIndex = FindPendingIndex(request.Id);
+                if (pendingIndex < 0) continue;
+                Pending.RemoveAt(pendingIndex);
                 try
                 {
                     InvokeCompletion(request.Completed, loaded);
@@ -97,6 +105,13 @@ namespace AvernesTreiner.Core
                     ReleaseModel(request.Model);
                 }
             }
+        }
+
+        private static int FindPendingIndex(int requestId)
+        {
+            for (int i = 0; i < Pending.Count; i++)
+                if (Pending[i].Id == requestId) return i;
+            return -1;
         }
 
         public static void Cancel(int requestId)
