@@ -67,8 +67,15 @@ namespace AvernesTreiner.Modules
                     _favoriteMenuEntries.TryGetValue(_favoritesMenu.MenuItems[selected], out entry))
                 {
                     _favorites.Remove(entry);
-                    if (Save()) ConfigManager.Notify(Localization.Get("Favorites", "Removed", "~y~Favorite removed."));
-                    else ConfigManager.Notify(Localization.Get("Favorites", "SaveFailed", "~r~Could not save Favorites.json."));
+                    if (Save())
+                    {
+                        ConfigManager.Notify(Localization.Get("Favorites", "Removed", "~y~Favorite removed."));
+                    }
+                    else
+                    {
+                        _favorites.Add(entry);
+                        ConfigManager.Notify(Localization.Get("Favorites", "SaveFailed", "~r~Could not save Favorites.json."));
+                    }
                     RebuildMenu();
                     return true;
                 }
