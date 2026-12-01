@@ -750,63 +750,98 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 ConfigManager.Notify("~r~Vehicle spawn unavailable: player not found.");
+                return;
+            }
+
+            if (_pendingVehicleSpawnRequestId != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
                 return;
             }
 
             string cleanModelName = modelName.Trim();
             int modelHash = Function.Call<int>(Hash.GET_HASH_KEY, cleanModelName);
             Model model = new Model(modelHash);
-            Vehicle createdVehicle = null;
-            DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn requested: model=" + cleanModelName + ", hash=" + modelHash + ".");
-            DiagnosticsManager.Flush();
-            try
+
+            // Validate before requesting a streamed asset.
+            if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
+                !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
             {
-                // Reject invalid hashes and non-vehicle models before requesting assets.
-                if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
-                    !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
-                {
-                    ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
-                    return;
-                }
+                ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
+                DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
+                return;
+            }
 
-                if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
-                {
-                    ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
-                    return;
-                }
+            if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
+            {
+                ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
+                DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
+                return;
+            }
 
-                // Do not call CreateVehicle until the validated model is fully streamed.
-                if (!model.Request(5000) || !model.IsLoaded)
+            int playerHandle = player.Handle;
+            DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn requested: model=" + cleanModelName + ", hash=" + modelHash + ".");
+            int requestId = 0;
+            requestId = ModelStreamingService.Enqueue(model, 5000, delegate(bool loaded)
+            {
+                if (_pendingVehicleSpawnRequestId != requestId) return;
+                _pendingVehicleSpawnRequestId = 0;
+                _pendingVehicleSpawnPlayerHandle = 0;
+                _pendingVehicleSpawnModelName = null;
+
+                if (!loaded)
                 {
                     ConfigManager.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out: " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out or failed: " + cleanModelName + ".");
                     return;
                 }
 
-                Vector3 spawnPos;
-                if (!TryFindVehicleSpawnPosition(player, out spawnPos))
+                Ped activePlayer;
+                if (!PlayerStateService.TryGetCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Vehicle spawn cancelled because the active character changed."));
+                    return;
+                }
+
+                CreateVehicleFromLoadedModel(model, cleanModelName, activePlayer);
+            });
+
+            if (requestId == 0) return;
+            _pendingVehicleSpawnRequestId = requestId;
+            _pendingVehicleSpawnPlayerHandle = playerHandle;
+            _pendingVehicleSpawnModelName = cleanModelName;
+            ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading model..."));
+        }
+
+        private void CreateVehicleFromLoadedModel(Model model, string modelName, Ped player)
+        {
+            Vehicle createdVehicle = null;
+            try
+            {
+                if (player == null || !player.Exists() || !model.IsLoaded)
+                {
+                    ConfigManager.Notify("~r~Vehicle spawn cancelled: player or model is no longer available.");
+                    return;
+                }
+
+                Vector3 spawnPosition;
+                if (!TryFindVehicleSpawnPosition(player, out spawnPosition))
                 {
                     ConfigManager.Notify("~y~No clear space nearby. Move to an open area and try again.");
                     DiagnosticsManager.LogWarning("VehicleSpawner", "No collision-free spawn position was found.");
                     return;
                 }
-                DiagnosticsManager.LogInfo("VehicleSpawner", "Model loaded; creating entity for " + cleanModelName + ".");
-                DiagnosticsManager.Flush();
-                createdVehicle = World.CreateVehicle(model, spawnPos, player.Heading);
+
+                createdVehicle = World.CreateVehicle(model, spawnPosition, player.Heading);
                 if (createdVehicle == null || !createdVehicle.Exists())
                 {
                     createdVehicle = null;
-                    ConfigManager.Notify("~r~Vehicle could not be created: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
+                    ConfigManager.Notify("~r~Vehicle could not be created: " + modelName);
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + modelName + ".");
                     return;
                 }
 
@@ -825,17 +860,14 @@ namespace AvernesTreiner.Modules
                 ActivateVehicleRadio(createdVehicle);
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
-                _lastSpawnedVehicleModel = cleanModelName;
+                _lastSpawnedVehicleModel = modelName;
                 if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
-                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + cleanModelName + ", handle=" + createdVehicle.Handle + ".");
-                DiagnosticsManager.Flush();
-                ConfigManager.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
+                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + modelName + ", handle=" + createdVehicle.Handle + ".");
+                ConfigManager.Notify("~g~Vehicle " + modelName.ToUpper() + " created!");
             }
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("VehicleSpawner", ex);
-                DiagnosticsManager.Flush();
-                // Remove a partially configured entity only if the player has not entered it.
                 try
                 {
                     if (createdVehicle != null && createdVehicle.Exists() &&
@@ -851,103 +883,8 @@ namespace AvernesTreiner.Modules
                 {
                     DiagnosticsManager.LogException("VehicleSpawner.Cleanup", cleanupException);
                 }
-                ConfigManager.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
+                ConfigManager.Notify("~r~Vehicle spawn failed: " + modelName + " (" + ex.Message + ")");
             }
-            finally
-            {
-                try { model.MarkAsNoLongerNeeded(); } catch { }
-            }
-        }
-
-        private void BeginRampSpawn()
-        {
-            Ped player;
-            Vehicle vehicle;
-            if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
-            {
-                ConfigManager.Notify("~r~You must be in a valid vehicle.");
-                return;
-            }
-
-            if (_pendingRampSpawnRequestId != 0)
-            {
-                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
-                return;
-            }
-
-            Model rampModel = new Model("prop_mp_ramp_01");
-            if (!rampModel.IsInCdImage || !rampModel.IsValid)
-            {
-                ConfigManager.Notify("~r~The ramp model is unavailable.");
-                return;
-            }
-
-            int playerHandle = player.Handle;
-            int vehicleHandle = vehicle.Handle;
-            int vehicleModelHash = vehicle.Model.Hash;
-            Vector3 rampPosition = vehicle.Position + vehicle.ForwardVector * 16.0f;
-            float heading = vehicle.Heading;
-            int requestId = 0;
-
-            requestId = ModelStreamingService.Enqueue(rampModel, 4000, delegate(bool loaded)
-            {
-                if (_pendingRampSpawnRequestId != requestId) return;
-                _pendingRampSpawnRequestId = 0;
-
-                if (!loaded)
-                {
-                    ConfigManager.Notify(Localization.Get("Vehicle", "RampLoadFailed", "~r~Ramp model could not be loaded."));
-                    return;
-                }
-
-                Ped activePlayer;
-                Vehicle activeVehicle;
-                if (!PlayerStateService.TryGetCurrentVehicle(out activePlayer, out activeVehicle) ||
-                    activePlayer.Handle != playerHandle ||
-                    activeVehicle.Handle != vehicleHandle ||
-                    activeVehicle.Model.Hash != vehicleModelHash)
-                {
-                    ConfigManager.Notify(Localization.Get("Vehicle", "RampCancelled", "~y~Ramp creation cancelled because the current vehicle changed."));
-                    return;
-                }
-
-                try
-                {
-                    Prop ramp = World.CreateProp(rampModel, rampPosition, new Vector3(0, 0, heading), false, false);
-                    if (ramp == null || !ramp.Exists())
-                    {
-                        ConfigManager.Notify("~r~Ramp could not be created.");
-                        return;
-                    }
-
-                    Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
-                    ramp.HasCollision = true;
-
-                    while (_spawnedRamps.Count >= MaximumSpawnedRamps)
-                    {
-                        Prop oldest = _spawnedRamps[0];
-                        _spawnedRamps.RemoveAt(0);
-                        try { if (oldest != null && oldest.Exists()) oldest.Delete(); }
-                        catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.RampLimitCleanup", ex); }
-                    }
-
-                    _spawnedRamps.Add(ramp);
-                    ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
-                }
-                catch (Exception ex)
-                {
-                    DiagnosticsManager.LogException("Vehicle.RampSpawn", ex);
-                    ConfigManager.Notify("~r~Ramp creation failed.");
-                }
-            });
-
-            _pendingRampSpawnPlayerHandle = playerHandle;
-            _pendingRampSpawnVehicleHandle = vehicleHandle;
-            _pendingRampSpawnRequestId = requestId;
-            if (requestId == 0)
-                ConfigManager.Notify(Localization.Get("Vehicle", "RampLoadFailed", "~r~Ramp model could not be loaded."));
-            else
-                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading model..."));
         }
 
         private static string GetCurrentRadioStation()
