@@ -631,11 +631,28 @@ namespace AvernesTreiner.Modules
         }
 
         private int _lastOnTickErrorLogTime;
+        private int _lastObservedGameTime;
 
         private void OnTickCore()
         {
             Ped player = Game.Player.Character;
             int now = Game.GameTime;
+            if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
+            {
+                _lastSpecialAbilityRefillTime = 0;
+                _lastPlayerModelCheckTime = 0;
+                _lastWantedMaintenanceTime = 0;
+                _lastAllStatsRefreshTime = 0;
+                _lastMaxStatsAbilityRefillTime = 0;
+                _lastMaintenanceTime = 0;
+                _lastPlayerEffectsModelCheckTime = 0;
+                _lastOnTickErrorLogTime = 0;
+                _lastObservedPedHandle = 0;
+                _lastStatsPedHandle = 0;
+                _lastStatsModelHash = 0;
+                _lastUnlockedSpecialAbilityModelHash = 0;
+            }
+            _lastObservedGameTime = now;
 
             // Never Wanted is maintained at the same bounded cadence as other persistent
             // player effects, rather than issuing global wanted-level natives every frame.
