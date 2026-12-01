@@ -335,7 +335,6 @@ namespace AvernesTreiner.Modules
             {
                 ModuleExecutionGuard.Report("Teleport.OnTick", ex);
                 bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
-                bool waypointActive = _waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive;
                 if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
                 if (_waypointLoadSceneStarted && !directActive) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
                 if (_directTeleportFocusActive || _waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
