@@ -34,7 +34,6 @@ namespace AvernesTreiner.Modules
         private int _currentPlayerModelHash = 0;
         private int _lastStatsPedHandle = 0;
         private int _lastStatsModelHash = 0;
-        private int _lastAllStatsRefreshTime = 0;
         private int _lastMaxStatsAbilityRefillTime = 0;
         private static bool _characterModelHashesInitialized = false;
         private static int _michaelModelHash = 0;
@@ -102,7 +101,7 @@ namespace AvernesTreiner.Modules
             playerMenu.AddItem(clearWantedItem);
 
             // Wanted Level List
-            var wantedList = new List<dynamic> { 0, 1, 2, 3, 4, 5 };
+            var wantedList = new List<object> { 0, 1, 2, 3, 4, 5 };
             int initialWantedIndex = Math.Max(0, Math.Min(5, Game.Player.WantedLevel));
             var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, initialWantedIndex, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
             wantedItem.OnListChanged += (sender, index) =>
@@ -117,11 +116,6 @@ namespace AvernesTreiner.Modules
                 Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
-            playerMenu.OnMenuOpen += (sender) =>
-            {
-                int currentWantedIndex = Math.Max(0, Math.Min(wantedList.Count - 1, Game.Player.WantedLevel));
-                wantedItem.Index = _neverWanted ? 0 : currentWantedIndex;
-            };
 
             // Heal Player
             var healItem = new UIMenuItem(Localization.Get("Player", "HealPlayer", "Restore Health & Armor"), Localization.Get("Player", "HealPlayerDesc", "Restores health and armor"));
@@ -290,14 +284,37 @@ namespace AvernesTreiner.Modules
                 Ped character = Game.Player.Character;
                 if (character != null && character.Exists())
                 {
+                    if (_isGodModeActive)
+                    {
+                        _isGodModeActive = false;
+                        ConfigManager.SetBool("Player", "GodMode", false);
+                        godItem.Checked = false;
+                    }
                     ApplyGodModeProtection(character, false);
                     character.Kill();
                 }
             };
             playerMenu.AddItem(suicideItem);
 
-            // Restore persisted player-level controls on initial script load as well as
-            // on settings reload; OnAborted deliberately restores these globals.
+            // Keep the NativeUI checkboxes aligned with the persisted settings after a reload.
+            playerMenu.OnMenuOpen += (sender) =>
+            {
+                godItem.Checked = _isGodModeActive;
+                neverWantedItem.Checked = _neverWanted;
+                radioItem.Checked = _mobileRadio;
+                invisItem.Checked = _isInvisible;
+                jumpItem.Checked = _superJump;
+                runItem.Checked = _fastRun;
+                swimItem.Checked = _fastSwim;
+                stamItem.Checked = _unlimitedStamina;
+                oxyItem.Checked = _unlimitedOxygen;
+                specialAbilityItem.Checked = _infiniteSpecialAbility;
+                maxStatsItem.Checked = _maxStatsEnabled;
+                int currentWantedIndex = Math.Max(0, Math.Min(wantedList.Count - 1, Game.Player.WantedLevel));
+                wantedItem.Index = _neverWanted ? 0 : currentWantedIndex;
+            };
+
+            // Restore persisted player-level controls on initial script load.
             Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
             Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
             Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
@@ -310,12 +327,15 @@ namespace AvernesTreiner.Modules
             _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
             _trevorModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_two");
 
-            _characterModelHashesInitialized = true;
+            // Do not cache an invalid zero hash: it could make an unknown model look like Michael.
+            _characterModelHashesInitialized =
+                _michaelModelHash != 0 && _franklinModelHash != 0 && _trevorModelHash != 0;
         }
 
         private static string GetCharacterStatPrefix(int modelHash)
         {
             EnsureCharacterModelHashes();
+            if (modelHash == 0 || !_characterModelHashesInitialized) return null;
             if (modelHash == _michaelModelHash) return "SP0_";
             if (modelHash == _franklinModelHash) return "SP1_";
             if (modelHash == _trevorModelHash) return "SP2_";
@@ -381,7 +401,6 @@ namespace AvernesTreiner.Modules
 
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
-            _lastAllStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
 
             // The meter native addresses the currently active player. The eight saved
@@ -468,6 +487,7 @@ namespace AvernesTreiner.Modules
         {
             Ped player = Game.Player.Character;
             bool wasNeverWanted = _neverWanted;
+            bool wasMaxStatsEnabled = _maxStatsEnabled;
 
             _isGodModeActive = ConfigManager.GetBool("Player", "GodMode", false);
             _neverWanted = ConfigManager.GetBool("Player", "NeverWanted", false);
@@ -488,9 +508,10 @@ namespace AvernesTreiner.Modules
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
-            _lastAllStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
             _lastMaintenanceTime = 0;
+            _lastOnTickErrorLogTime = 0;
+            _lastUnlockedSpecialAbilityModelHash = 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
@@ -510,6 +531,17 @@ namespace AvernesTreiner.Modules
 
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
             else if (_neverWanted) EnableNeverWanted();
+
+            if (!wasMaxStatsEnabled && _maxStatsEnabled)
+            {
+                try { MaxAllCharacterStats(); }
+                catch (Exception ex)
+                {
+                    _maxStatsEnabled = false;
+                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
+                    DiagnosticsManager.LogException("PlayerStats.Reload", ex);
+                }
+            }
         }
 
         public void OnAborted()
@@ -545,7 +577,7 @@ namespace AvernesTreiner.Modules
             catch (Exception ex)
             {
                 int now = Game.GameTime;
-                if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                if (_lastOnTickErrorLogTime == 0 || now < _lastOnTickErrorLogTime || now - _lastOnTickErrorLogTime >= 5000)
                 {
                     _lastOnTickErrorLogTime = now == 0 ? 1 : now;
                     DiagnosticsManager.LogException("Player.OnTick", ex);
@@ -613,15 +645,9 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             }
 
-            if (_maxStatsEnabled && now - _lastAllStatsRefreshTime >= 1000)
-            {
-                _lastAllStatsRefreshTime = now;
-                int allUpdated = 0;
-                int allVerified = 0;
-                for (int i = 0; i < CharacterStatPrefixes.Length; i++)
-                    ApplyStatsForPrefix(CharacterStatPrefixes[i], ref allUpdated, ref allVerified);
-            }
-
+            // All three protagonists are written when Max Stats is enabled. Rewriting
+            // 24 persistent stats every second is unnecessary; the active hero is
+            // refreshed only when the protagonist/ped changes.
             if (_maxStatsEnabled &&
                 (player.Handle != _lastStatsPedHandle || _currentPlayerModelHash != _lastStatsModelHash))
             {

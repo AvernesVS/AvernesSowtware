@@ -1,8 +1,19 @@
-# AvernesTreiner v0.9.31
+# AvernesTreiner v0.9.32
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
-## v0.9.31 — vehicle reliability and state recovery
+## v0.9.32 — PlayerModule reliability and performance
+
+Manual in-game regression checklist: [docs/QA-0.9.32.md](docs/QA-0.9.32.md).
+
+- Synchronize Player menu checkboxes with reloaded settings and keep the wanted-level selector aligned.
+- Make Suicide explicitly disable and persistently clear God Mode so invincibility cannot be reapplied on the next tick.
+- Reject unresolved protagonist model hashes instead of treating a zero hash as a valid character.
+- Stop rewriting all 24 protagonist skill stats every second; write all protagonists when Max Stats is enabled and refresh the active protagonist on character change.
+- Use `List<object>` for NativeUI's wanted-level list contract, avoiding `dynamic` dispatch; reset PlayerModule diagnostic/ability state during settings reload.
+- Keep the startup notification and menu subtitle tied to the canonical VERSION value.
+
+## v0.9.32 — vehicle reliability and state recovery
 
 Manual in-game regression checklist: [docs/QA-0.9.31.md](docs/QA-0.9.31.md).
 
