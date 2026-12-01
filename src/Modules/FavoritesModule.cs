@@ -97,8 +97,9 @@ namespace AvernesTreiner.Modules
                 if (itemIndex < 0 || itemIndex >= menu.MenuItems.Count) return false;
 
                 UIMenuItem item = menu.MenuItems[itemIndex];
+                if (item == null || !item.Enabled) return false;
                 string menuSubtitle = menu.Subtitle == null ? string.Empty : menu.Subtitle.Caption;
-                if (string.IsNullOrWhiteSpace(menuSubtitle) || item == null) return false;
+                if (string.IsNullOrWhiteSpace(menuSubtitle)) return false;
 
                 FavoriteEntry existing = FindFavorite(menuIndex, itemIndex, menuSubtitle, item.Text);
                 if (existing != null)
