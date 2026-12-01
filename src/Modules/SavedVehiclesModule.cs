@@ -36,7 +36,30 @@ namespace AvernesTreiner.Modules
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
+            // Core rebuilds NativeUI menus when settings are reloaded. Detach child
+            // submenu bindings from the previous pool before replacing its references.
+            if (_savedMenu != null && _menuPool != null)
+            {
+                for (int i = 0; i < _vehicleSubMenus.Count; i++)
+                {
+                    try
+                    {
+                        UIMenu oldSubMenu = _vehicleSubMenus[i];
+                        if (oldSubMenu != null) oldSubMenu.Visible = false;
+                        if (i < _vehicleSubMenuItems.Count)
+                            _savedMenu.ReleaseMenuFromItem(_vehicleSubMenuItems[i]);
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsManager.LogException("SavedVehicles.RebuildCleanup", ex);
+                    }
+                }
+            }
+            _vehicleSubMenus.Clear();
+            _vehicleSubMenuItems.Clear();
+            _savedMenu = null;
             _menuPool = menuPool;
+
             if (_serializer == null)
             {
                 _serializer = new JavaScriptSerializer();
