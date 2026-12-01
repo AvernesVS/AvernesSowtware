@@ -69,7 +69,7 @@ namespace AvernesTreiner.Core
             return "[General]\r\n" +
                 "Language=en-US\r\n" +
                 "MenuKey=F10\r\n" +
-                "Version=v0.9.32\r\n" +
+                "Version=v0.9.33\r\n" +
                 "Title=AvernesTreiner\r\n" +
                 "SpeedUnit=KM/H\r\n" +
                 "\r\n[Diagnostics]\r\n" +
