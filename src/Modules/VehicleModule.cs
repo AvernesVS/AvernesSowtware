@@ -1852,9 +1852,19 @@ namespace AvernesTreiner.Modules
                         string unitStr = isMph ? "MPH" : "KM/H";
                         int gear = v.CurrentGear;
                         string gearText = (gear == 0) ? "R" : gear.ToString();
-                        string gearLabel = Localization.Get("Vehicle", "GearLabel", isMph ? "G" : "M");
-                        string text = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
-                        new UIText(text, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true).Draw();
+                        string gearLabel = Localization.Get("Vehicle", "GearLabel", "Gear");
+                        string caption = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
+                        if (_speedometerText == null)
+                        {
+                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
+                            _lastSpeedometerCaption = caption;
+                        }
+                        else if (!string.Equals(_lastSpeedometerCaption, caption, StringComparison.Ordinal))
+                        {
+                            _speedometerText.Caption = caption;
+                            _lastSpeedometerCaption = caption;
+                        }
+                        _speedometerText.Draw();
                     }
 
                     // ---------------------------------------------------------
@@ -1955,8 +1965,18 @@ namespace AvernesTreiner.Modules
                         bool hudMph = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase);
                         float hudSpeed = hudMph ? v.Speed * 2.236936f : currentKmh;
                         string hudUnit = hudMph ? "mph" : "km/h";
-                        string hudText = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} {2} ~w~| Hold ~r~[S] ~w~or honk", dist, hudSpeed, hudUnit);
-                        new UIText(hudText, new System.Drawing.Point(UI.WIDTH / 2, UI.HEIGHT - 35), 0.45f, System.Drawing.Color.White, GTA.Font.ChaletComprimeCologne, true, false, true).Draw();
+                        string hudCaption = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} {2} ~w~| Hold ~r~[S] ~w~or honk", dist, hudSpeed, hudUnit);
+                        if (_autopilotHudText == null)
+                        {
+                            _autopilotHudText = new UIText(hudCaption, new System.Drawing.Point(UI.WIDTH / 2, UI.HEIGHT - 35), 0.45f, System.Drawing.Color.White, GTA.Font.ChaletComprimeCologne, true, false, true);
+                            _lastAutopilotHudCaption = hudCaption;
+                        }
+                        else if (!string.Equals(_lastAutopilotHudCaption, hudCaption, StringComparison.Ordinal))
+                        {
+                            _autopilotHudText.Caption = hudCaption;
+                            _lastAutopilotHudCaption = hudCaption;
+                        }
+                        _autopilotHudText.Draw();
 
                         // Cancellation check (only after 1.5s grace period)
                         if (Game.GameTime - _autopilotStartTime > 1500)
