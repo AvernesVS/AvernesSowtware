@@ -80,7 +80,7 @@ namespace AvernesTreiner.Modules
                 toggleNeons.Checked = allEnabled;
             };
 
-            var neonColorList = new List<dynamic> { Localization.Get("Customization", "ColorBlue", "Blue"), Localization.Get("Customization", "ColorRed", "Red"), Localization.Get("Customization", "ColorGreen", "Green"), Localization.Get("Customization", "ColorYellow", "Yellow"), Localization.Get("Customization", "ColorPurple", "Purple"), Localization.Get("Customization", "ColorOrange", "Orange"), Localization.Get("Customization", "ColorWhite", "White"), Localization.Get("Customization", "ColorPink", "Pink"), Localization.Get("Customization", "ColorCyan", "Cyan") };
+            var neonColorList = new List<object> { Localization.Get("Customization", "ColorBlue", "Blue"), Localization.Get("Customization", "ColorRed", "Red"), Localization.Get("Customization", "ColorGreen", "Green"), Localization.Get("Customization", "ColorYellow", "Yellow"), Localization.Get("Customization", "ColorPurple", "Purple"), Localization.Get("Customization", "ColorOrange", "Orange"), Localization.Get("Customization", "ColorWhite", "White"), Localization.Get("Customization", "ColorPink", "Pink"), Localization.Get("Customization", "ColorCyan", "Cyan") };
             var neonColors = new[] { Color.DeepSkyBlue, Color.Red, Color.LimeGreen, Color.Yellow, Color.Purple, Color.Orange, Color.White, Color.HotPink, Color.Cyan };
             var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 6, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
             neonColorItem.OnListChanged += (sender, index) =>
@@ -134,7 +134,7 @@ namespace AvernesTreiner.Modules
 
             // 5. Window Tint
             var tintMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "WindowTintMenu", "Window Tint"));
-            var tintList = new List<dynamic> { Localization.Get("Customization", "TintNone", "None"), Localization.Get("Customization", "TintLightSmoke", "Light Smoke"), Localization.Get("Customization", "TintDarkSmoke", "Dark Smoke"), Localization.Get("Customization", "TintLimo", "Limo"), Localization.Get("Customization", "TintPureBlack", "Pure Black"), Localization.Get("Customization", "TintGreen", "Green") };
+            var tintList = new List<object> { Localization.Get("Customization", "TintNone", "None"), Localization.Get("Customization", "TintLightSmoke", "Light Smoke"), Localization.Get("Customization", "TintDarkSmoke", "Dark Smoke"), Localization.Get("Customization", "TintLimo", "Limo"), Localization.Get("Customization", "TintPureBlack", "Pure Black"), Localization.Get("Customization", "TintGreen", "Green") };
             var tintValues = new[] { VehicleWindowTint.None, VehicleWindowTint.LightSmoke, VehicleWindowTint.DarkSmoke, VehicleWindowTint.Limo, VehicleWindowTint.PureBlack, VehicleWindowTint.Green };
             var tintItem = new UIMenuListItem(Localization.Get("Customization", "WindowTint", "Tint Shade"), tintList, 0, Localization.Get("Customization", "WindowTintDesc", "Changes the window tint"));
             tintItem.OnListChanged += (sender, index) =>
@@ -159,7 +159,7 @@ namespace AvernesTreiner.Modules
             var wheelsMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "WheelsMenu", "Wheels & Tires"));
 
             // Wheel types supported by the target Legacy build (2245).
-            var wheelTypeNames = new List<dynamic>
+            var wheelTypeNames = new List<object>
             {
                 Localization.Get("Customization", "WheelSport", "Sport"),
                 Localization.Get("Customization", "WheelMuscle", "Muscle"),
@@ -199,7 +199,7 @@ namespace AvernesTreiner.Modules
             AddModLevelMenu(menuPool, wheelsMenu,
                 Localization.Get("Customization", "RearWheelRims", "Rear wheel (motorcycles)"), (VehicleMod)24);
 
-            var tireStyleNames = new List<dynamic>
+            var tireStyleNames = new List<object>
             {
                 Localization.Get("Customization", "TireStyleStandard", "Standard"),
                 Localization.Get("Customization", "TireStyleCustom", "Custom")
@@ -251,7 +251,7 @@ namespace AvernesTreiner.Modules
 
             // 7. License Plates
             var plateMenu = menuPool.AddSubMenu(customMenu, Localization.Get("Customization", "PlateMenu", "Vehicle License Plate"));
-            var plateStyles = new List<dynamic> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White 1"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateBlueWhite3", "Blue on White 3 (SA Exempt)"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton") };
+            var plateStyles = new List<object> { Localization.Get("Customization", "PlateBlueWhite", "Blue on White 1"), Localization.Get("Customization", "PlateYellowBlack", "Yellow on Black"), Localization.Get("Customization", "PlateYellowBlue", "Yellow on Blue"), Localization.Get("Customization", "PlateBlueWhite2", "Blue on White 2"), Localization.Get("Customization", "PlateBlueWhite3", "Blue on White 3 (SA Exempt)"), Localization.Get("Customization", "PlateNorthYankton", "North Yankton") };
             var plateItem = new UIMenuListItem(Localization.Get("Customization", "PlateStyle", "Plate Style"), plateStyles, 0, Localization.Get("Customization", "PlateStyleDesc", "Changes the license plate style"));
             plateItem.OnListChanged += (sender, index) =>
             {
@@ -338,7 +338,7 @@ namespace AvernesTreiner.Modules
 
                 int installedLevel = Function.Call<int>(Hash.GET_VEHICLE_MOD,
                     vehicle.Handle, (int)mod);
-                var options = new List<dynamic>();
+                var options = new List<object>();
                 options.Add(Localization.Get("Customization", "Stock", "Stock"));
                 for (int level = 1; level <= availableLevels; level++)
                     options.Add(string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), level));
@@ -394,7 +394,7 @@ namespace AvernesTreiner.Modules
 
         private void AddColorSelector(UIMenu menu, string label, bool isPrimary)
         {
-            var colorNames = new List<dynamic> { Localization.Get("Customization", "PaintBlack", "Black"), Localization.Get("Customization", "PaintWhite", "White"), Localization.Get("Customization", "PaintRed", "Red"), Localization.Get("Customization", "PaintBlue", "Blue"), Localization.Get("Customization", "PaintYellow", "Yellow"), Localization.Get("Customization", "PaintLime", "Lime Green"), Localization.Get("Customization", "PaintOrange", "Orange"), Localization.Get("Customization", "PaintGold", "Pure Gold"), Localization.Get("Customization", "PaintSilver", "Silver"), Localization.Get("Customization", "PaintPurple", "Purple") };
+            var colorNames = new List<object> { Localization.Get("Customization", "PaintBlack", "Black"), Localization.Get("Customization", "PaintWhite", "White"), Localization.Get("Customization", "PaintRed", "Red"), Localization.Get("Customization", "PaintBlue", "Blue"), Localization.Get("Customization", "PaintYellow", "Yellow"), Localization.Get("Customization", "PaintLime", "Lime Green"), Localization.Get("Customization", "PaintOrange", "Orange"), Localization.Get("Customization", "PaintGold", "Pure Gold"), Localization.Get("Customization", "PaintSilver", "Silver"), Localization.Get("Customization", "PaintPurple", "Purple") };
             var colorValues = new[] { VehicleColor.MetallicBlack, VehicleColor.PureWhite, VehicleColor.MetallicFormulaRed, VehicleColor.MetallicBlue, VehicleColor.MetallicTaxiYellow, VehicleColor.MatteLimeGreen, VehicleColor.MetallicOrange, VehicleColor.PureGold, VehicleColor.MetallicSilver, VehicleColor.MetallicPurple };
 
             var item = new UIMenuListItem(label, colorNames, 0, Localization.Get("Customization", "PaintColorDesc", "Changes the selected paint color"));
