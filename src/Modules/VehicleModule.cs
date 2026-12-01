@@ -241,6 +241,13 @@ namespace AvernesTreiner.Modules
             var clearRamps = new UIMenuItem(Localization.Get("Vehicle", "RemoveRamps", "Remove Created Ramps"), Localization.Get("Vehicle", "RemoveRampsDesc", "Removes all created ramps"));
             clearRamps.Activated += (sender, selected) =>
             {
+                if (_pendingRampSpawnRequestId != 0)
+                {
+                    ModelStreamingService.Cancel(_pendingRampSpawnRequestId);
+                    _pendingRampSpawnRequestId = 0;
+                    _pendingRampSpawnPlayerHandle = 0;
+                    _pendingRampSpawnVehicleHandle = 0;
+                }
                 int count = 0;
                 foreach (var r in _spawnedRamps)
                 {
@@ -334,7 +341,21 @@ namespace AvernesTreiner.Modules
             vehMenu.AddItem(speedUnitItem);
             vehMenu.OnMenuOpen += (sender) =>
             {
+                autoRepItem.Checked = _autoRepair;
+                godItem.Checked = _vehicleGodMode;
+                seatItem.Checked = _seatbelt;
+                boostItem.Checked = _speedBoost;
+                torqueItem.Checked = _superTorque;
+                jumpItem.Checked = _vehicleJump;
+                hornItem.Checked = _hornJump;
+                autoFlipItem.Checked = _autoFlip;
+                driftItem.Checked = _driftMode;
+                speedoItem.Checked = _speedometer;
                 speedUnitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            };
+            autoMenu.OnMenuOpen += (sender) =>
+            {
+                rammerItem.Checked = _trafficRammer;
             };
 
             // Flip Vehicle
@@ -882,6 +903,20 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void CleanupTrackedRamps(int now)
+        {
+            if (now < _lastRampCleanupTime) _lastRampCleanupTime = 0;
+            if (now - _lastRampCleanupTime < 1000) return;
+            _lastRampCleanupTime = now;
+
+            for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
+            {
+                Prop ramp = _spawnedRamps[i];
+                if (ramp == null || !ramp.Exists())
+                    _spawnedRamps.RemoveAt(i);
+            }
+        }
+
         private void BeginRampSpawn()
         {
             Ped player;
@@ -889,6 +924,12 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
             {
                 ConfigManager.Notify("~r~You must be in a valid vehicle!");
+                return;
+            }
+
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG))
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "RampMissionBlocked", "~y~Stunt ramps are disabled during missions."));
                 return;
             }
 
@@ -1707,6 +1748,7 @@ namespace AvernesTreiner.Modules
                 CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
+            CleanupTrackedRamps(currentTime);
             ProcessPendingCurrentVehicleDeletion(currentTime);
             MaintainSpawnedVehicleRadio(player, currentTime);
             CleanupExplodedSpawnedVehicles(currentTime);
