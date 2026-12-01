@@ -1846,8 +1846,9 @@ namespace AvernesTreiner.Modules
 
                     if (_vehicleGodMode)
                     {
+                        int currentVehicleModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, v.Handle);
                         bool newGodModeTarget = _godModeVehicle == null || !_godModeVehicle.Exists() ||
-                            _godModeVehicle.Handle != v.Handle;
+                            _godModeVehicle.Handle != v.Handle || _godModeVehicleModelHash != currentVehicleModelHash;
                         if (newGodModeTarget)
                         {
                             ApplyVehicleGodMode(v, true);
