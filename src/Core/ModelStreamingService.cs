@@ -20,6 +20,7 @@ namespace AvernesTreiner.Core
             public Action<bool> Completed;
         }
 
+        private const int MaximumPendingRequests = 12;
         private static readonly List<PendingRequest> Pending = new List<PendingRequest>();
         private static int _nextRequestId;
 
@@ -28,6 +29,13 @@ namespace AvernesTreiner.Core
         public static int Enqueue(Model model, int timeoutMilliseconds, Action<bool> completed)
         {
             if (timeoutMilliseconds < 1) timeoutMilliseconds = 5000;
+            if (Pending.Count >= MaximumPendingRequests)
+            {
+                ReleaseModel(model);
+                InvokeCompletion(completed, false);
+                DiagnosticsManager.LogWarning("ModelStreaming", "Pending model request limit reached; request rejected.");
+                return 0;
+            }
             try
             {
                 model.Request();
