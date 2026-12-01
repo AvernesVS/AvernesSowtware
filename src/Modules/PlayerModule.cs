@@ -642,7 +642,6 @@ namespace AvernesTreiner.Modules
                 _lastSpecialAbilityRefillTime = 0;
                 _lastPlayerModelCheckTime = 0;
                 _lastWantedMaintenanceTime = 0;
-                _lastAllStatsRefreshTime = 0;
                 _lastMaxStatsAbilityRefillTime = 0;
                 _lastMaintenanceTime = 0;
                 _lastPlayerEffectsModelCheckTime = 0;
