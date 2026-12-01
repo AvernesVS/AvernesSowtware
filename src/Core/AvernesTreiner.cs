@@ -25,6 +25,8 @@ namespace AvernesTreiner
         private bool _reloadModuleSettingsRequested = false;
         private bool _isAborted;
         private int _lastObservedGameTime;
+        private int _lastCoreTickErrorLogTime;
+        private int _lastCoreKeyErrorLogTime;
         private FavoritesModule _favoritesModule;
         private readonly HashSet<IAvernesModule> _disabledModules = new HashSet<IAvernesModule>();
 
