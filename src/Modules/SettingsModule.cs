@@ -57,13 +57,6 @@ namespace AvernesTreiner.Modules
                     ". Press Save Settings to keep this change.");
             };
             settingsMenu.AddItem(unitItem);
-            settingsMenu.OnMenuOpen += (sender) =>
-            {
-                languageItem.Index = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                unitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                notificationsItem.Checked = ConfigManager.GetBool("General", "ActionNotifications", true);
-            };
-
             var notificationsItem = new UIMenuCheckboxItem(
                 Localization.Get("Settings", "ActionNotifications", "Action notifications"),
                 ConfigManager.GetBool("General", "ActionNotifications", true),
@@ -73,6 +66,13 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("General", "ActionNotifications", state);
             };
             settingsMenu.AddItem(notificationsItem);
+
+            settingsMenu.OnMenuOpen += (sender) =>
+            {
+                languageItem.Index = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                unitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                notificationsItem.Checked = ConfigManager.GetBool("General", "ActionNotifications", true);
+            };
 
             var saveItem = new UIMenuItem(
                 Localization.Get("Settings", "SaveSettings", "Save Settings"),
