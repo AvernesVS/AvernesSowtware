@@ -1,5 +1,22 @@
 # AvernesTreiner v0.9.33
 
+## v0.9.33 — consolidated reliability, streaming and quick access
+
+Manual regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
+
+- **Favorites:** press F9 on a selected item in any open trainer menu to add or remove it. The Favorites submenu opens the original item directly in its source menu. Entries persist in `Documents/AvernesTreiner/Favorites.json`, with backup recovery and a 100-entry cap.
+- **Core lifecycle:** module initialization, reload, per-tick execution and teardown are isolated. Repeated exceptions are throttled with suppressed-error counts; one failing module no longer prevents the remaining modules from running. Menu rebuilds close the previous menu pool and module cleanup is idempotent.
+- **Non-blocking model streaming:** vehicle spawning, stunt ramps and saved-vehicle spawning use a bounded asynchronous model queue instead of waiting several seconds inside menu callbacks. Requests are cancelled on script unload.
+- **Saved vehicles:** spawning now checks nearby vehicle clearance before creating the saved car. Existing model, tuning, paint, wheels, extras, livery, neon and other captured customization data remain intact.
+- **Safe vehicle deletion:** the player is asked to exit first. Deletion waits for the vehicle to be empty and refuses protected mission or saved-vehicle entities; a timeout cancels the operation.
+- **Vehicle performance:** speedometer and autopilot HUD text are reused instead of allocated every frame; drift-model hashes are cached; vehicle God Mode maintains deformation and windows on a throttled interval rather than rewriting every proof flag repeatedly.
+- **Teleport and animation cleanup:** teleport streaming/focus state is cleared after an exception or unload; trainer-started scenarios are stopped during teardown.
+- **Weapons and world state:** weapon cleanup restores each affected ped independently; fire-rate state is no longer reissued every frame; world cleanup restores clock, gravity, time scale and visual modifiers independently.
+- **Shared player-state helpers:** common null-safe character and current-vehicle accessors reduce unsafe direct entity access.
+
+All existing trainer functions remain in place, including saved vehicle customization, player tools, vehicle tools, weapons, teleports, world controls and bodyguards. This is a cumulative update based on the 0.9.30–0.9.32 development line.
+
+
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
 ## v0.9.33 — integrated reliability, performance and favorites
