@@ -14,7 +14,7 @@ Manual regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
 - **Weapons and world state:** weapon cleanup restores each affected ped independently; fire-rate state is no longer reissued every frame; world cleanup restores clock, gravity, time scale and visual modifiers independently.
 - **Shared player-state helpers:** common null-safe character and current-vehicle accessors reduce unsafe direct entity access.
 
-All existing trainer functions remain in place, including saved vehicle customization, player tools, vehicle tools, weapons, teleports, world controls and bodyguards. This is a cumulative update based on the 0.9.30–0.9.32 development line.
+All existing trainer functions remain in place, including saved vehicle customization, player tools, vehicle tools, weapons, teleports, world controls and bodyguards. This is a cumulative update based on the 0.9.30–0.9.32 development line. Static compilation, resource checks and packaging are verified by CI; no GTA V in-game testing is claimed. See the QA checklist before treating gameplay behavior as verified.
 
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
