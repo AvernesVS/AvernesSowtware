@@ -379,17 +379,7 @@ namespace AvernesTreiner.Modules
 
             // Delete Vehicle
             var delItem = new UIMenuItem(Localization.Get("Vehicle", "DeleteVehicle", "Delete Current Vehicle"), Localization.Get("Vehicle", "DeleteVehicleDesc", "Deletes the vehicle"));
-            delItem.Activated += (sender, selected) =>
-            {
-                Ped player = Game.Player.Character;
-                if (player != null && player.Exists() && player.IsInVehicle())
-                {
-                    CancelAutopilot(true);
-                    Vehicle v = player.CurrentVehicle;
-                    v.Delete();
-                    ConfigManager.Notify("~y~Vehicle deleted.");
-                }
-            };
+            delItem.Activated += (sender, selected) => { BeginDeleteCurrentVehicle(); };
             vehMenu.AddItem(delItem);
 
             // -------------------------------------------------------------
@@ -885,6 +875,134 @@ namespace AvernesTreiner.Modules
                 }
                 ConfigManager.Notify("~r~Vehicle spawn failed: " + modelName + " (" + ex.Message + ")");
             }
+        }
+
+        private void BeginDeleteCurrentVehicle()
+        {
+            Ped player;
+            Vehicle vehicle;
+            if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
+            {
+                ConfigManager.Notify("~y~You must be inside a valid vehicle.");
+                return;
+            }
+
+            if (_pendingDeleteVehicleHandle != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeletePending", "~y~Vehicle exit/deletion is already pending."));
+                return;
+            }
+
+            int handle = vehicle.Handle;
+            int modelHash = vehicle.Model.Hash;
+            bool trackedVehicle = IsTrackedVehicleInstanceValid(handle, vehicle);
+            bool missionEntity = Function.Call<bool>((Hash)0x0A7B270912999B3C, handle);
+
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG) ||
+                _protectedSavedVehicles.Contains(handle) ||
+                (missionEntity && !trackedVehicle))
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteMissionBlocked", "~y~This vehicle is protected by a mission or saved-vehicle state."));
+                return;
+            }
+
+            CancelAutopilot(true);
+            _pendingDeleteVehicle = vehicle;
+            _pendingDeleteVehicleHandle = handle;
+            _pendingDeleteVehicleModelHash = modelHash;
+            _pendingDeletePlayerHandle = player.Handle;
+            _pendingDeleteStartedTime = Game.GameTime;
+
+            // Ask GTA to perform a normal exit. Deletion happens only after the
+            // player has actually left and every remaining seat is confirmed empty.
+            Function.Call((Hash)0xD3DBCE61A490BE02, player.Handle, handle, 0);
+            ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteExitFirst", "~b~Exit the vehicle; it will be deleted safely afterward."));
+        }
+
+        private void ProcessPendingCurrentVehicleDeletion(int now)
+        {
+            if (_pendingDeleteVehicleHandle == 0) return;
+
+            if (now < _pendingDeleteStartedTime)
+                _pendingDeleteStartedTime = now;
+
+            if (now - _pendingDeleteStartedTime > 10000)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteTimedOut", "~y~Vehicle was not deleted because the exit did not complete."));
+                return;
+            }
+
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player) || player.Handle != _pendingDeletePlayerHandle)
+            {
+                ClearPendingVehicleDeletion();
+                return;
+            }
+
+            Vehicle vehicle = _pendingDeleteVehicle;
+            int handle = _pendingDeleteVehicleHandle;
+            if (vehicle == null || !vehicle.Exists() || vehicle.Handle != handle ||
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, handle) != _pendingDeleteVehicleModelHash)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle changed or disappeared before deletion."));
+                return;
+            }
+
+            if (player.IsInVehicle() && player.CurrentVehicle.Handle == handle)
+                return;
+
+            int driverHandle = Function.Call<int>(Hash.GET_PED_IN_VEHICLE_SEAT, handle, -1);
+            int passengerCount = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_OF_PASSENGERS, handle);
+            if (driverHandle != 0 || passengerCount > 0)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteOccupied", "~y~Vehicle was kept because another occupant is still inside."));
+                return;
+            }
+
+            bool trackedVehicle = IsTrackedVehicleInstanceValid(handle, vehicle);
+            bool missionEntity = Function.Call<bool>((Hash)0x0A7B270912999B3C, handle);
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG) ||
+                _protectedSavedVehicles.Contains(handle) ||
+                (missionEntity && !trackedVehicle))
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteMissionBlocked", "~y~This vehicle is protected by a mission or saved-vehicle state."));
+                return;
+            }
+
+            try
+            {
+                Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
+                using (OutputArgument vehicleHandle = new OutputArgument(handle))
+                    Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
+
+                bool stillExists = Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle);
+                if (!stillExists && trackedVehicle)
+                    ForgetTrackedVehicle(handle);
+
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(!stillExists
+                    ? Localization.Get("Vehicle", "VehicleDeleted", "~y~Vehicle deleted.")
+                    : Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle could not be deleted safely."));
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Vehicle.SafeDelete", ex);
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle could not be deleted safely."));
+            }
+        }
+
+        private void ClearPendingVehicleDeletion()
+        {
+            _pendingDeleteVehicleHandle = 0;
+            _pendingDeleteVehicleModelHash = 0;
+            _pendingDeletePlayerHandle = 0;
+            _pendingDeleteStartedTime = 0;
+            _pendingDeleteVehicle = null;
         }
 
         private static string GetCurrentRadioStation()
