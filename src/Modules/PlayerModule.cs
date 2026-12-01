@@ -101,7 +101,7 @@ namespace AvernesTreiner.Modules
             playerMenu.AddItem(clearWantedItem);
 
             // Wanted Level List
-            var wantedList = new List<int> { 0, 1, 2, 3, 4, 5 };
+            var wantedList = new List<object> { 0, 1, 2, 3, 4, 5 };
             int initialWantedIndex = Math.Max(0, Math.Min(5, Game.Player.WantedLevel));
             var wantedItem = new UIMenuListItem(Localization.Get("Player", "WantedLevel", "Wanted Level"), wantedList, initialWantedIndex, Localization.Get("Player", "WantedLevelDesc", "Set wanted stars"));
             wantedItem.OnListChanged += (sender, index) =>
@@ -113,7 +113,7 @@ namespace AvernesTreiner.Modules
                     ConfigManager.Notify(Localization.Get("Player", "WantedBlockedByNeverWanted", "~y~Disable Never Wanted before setting a wanted level."));
                     return;
                 }
-                Game.Player.WantedLevel = wantedList[safeIndex];
+                Game.Player.WantedLevel = (int)wantedList[safeIndex];
             };
             playerMenu.AddItem(wantedItem);
             playerMenu.OnMenuOpen += (sender) =>
