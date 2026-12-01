@@ -1451,14 +1451,14 @@ namespace AvernesTreiner.Modules
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists())
             {
-                if (_autopilotActive) CancelAutopilot(false);
+                if (_autopilotActive) CancelAutopilot(true);
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
                 return;
             }
 
             if (_autopilotActive && _autopilotDriverHandle != player.Handle)
-                CancelAutopilot(false);
+                CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
             MaintainSpawnedVehicleRadio(player, currentTime);
@@ -1747,7 +1747,7 @@ namespace AvernesTreiner.Modules
                 if (_godModeVehicle != null) RestoreVehicleGodMode();
                 if (_autopilotActive)
                 {
-                    CancelAutopilot(false);
+                    CancelAutopilot(true);
                 }
             }
             }
