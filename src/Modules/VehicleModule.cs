@@ -229,8 +229,13 @@ namespace AvernesTreiner.Modules
                 _driftMode = state;
                 ConfigManager.SetBool("Vehicle", "DriftMode", _driftMode);
                 if (!_driftMode) RestoreDriftMode();
-                else if (Game.Player.Character != null && Game.Player.Character.Exists() && Game.Player.Character.IsInVehicle())
-                    ApplyDriftMode(Game.Player.Character.CurrentVehicle);
+                else
+                {
+                    Ped currentPlayer;
+                    Vehicle currentVehicle;
+                    if (PlayerStateService.TryGetCurrentVehicle(out currentPlayer, out currentVehicle))
+                        ApplyDriftMode(currentVehicle);
+                }
             };
             vehMenu.AddItem(driftItem);
 
