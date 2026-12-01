@@ -489,6 +489,10 @@ namespace AvernesTreiner.Modules
         public void ReloadSettings()
         {
             Ped player = Game.Player.Character;
+            if (_lastPlayerEffectsPed != null &&
+                (player == null || !player.Exists() || _lastPlayerEffectsPed.Handle != player.Handle))
+                RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+
             bool wasNeverWanted = _neverWanted;
             bool wasMaxStatsEnabled = _maxStatsEnabled;
 
@@ -516,6 +520,9 @@ namespace AvernesTreiner.Modules
             _lastOnTickErrorLogTime = 0;
             _lastUnlockedSpecialAbilityModelHash = 0;
             _lastPlayerEffectsModelCheckTime = 0;
+            _lastPlayerEffectsPed = player != null && player.Exists() ? player : null;
+            _lastPlayerEffectsModelHash = player != null && player.Exists()
+                ? Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle) : 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
