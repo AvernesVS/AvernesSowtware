@@ -35,6 +35,7 @@ namespace AvernesTreiner.Modules
             public string MenuSubtitle { get; set; }
             public string ItemText { get; set; }
             public string ItemDescription { get; set; }
+            public string Language { get; set; }
         }
 
         public string Name { get { return "Favorites"; } }
@@ -126,7 +127,8 @@ namespace AvernesTreiner.Modules
                     ItemIndex = itemIndex,
                     MenuSubtitle = menuSubtitle,
                     ItemText = item.Text ?? string.Empty,
-                    ItemDescription = item.Description ?? string.Empty
+                    ItemDescription = item.Description ?? string.Empty,
+                    Language = ConfigManager.Language
                 };
                 _favorites.Add(added);
                 if (Save())
@@ -150,8 +152,10 @@ namespace AvernesTreiner.Modules
             for (int i = 0; i < _favorites.Count; i++)
             {
                 FavoriteEntry entry = _favorites[i];
-                if (entry.MenuIndex == menuIndex && entry.ItemIndex == itemIndex)
-                    return entry;
+                bool sameMenuAndItem = entry.MenuIndex == menuIndex && entry.ItemIndex == itemIndex &&
+                    string.Equals(entry.MenuSubtitle, subtitle, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(entry.ItemText, itemText, StringComparison.OrdinalIgnoreCase);
+                if (sameMenuAndItem) return entry;
                 if (string.Equals(entry.MenuSubtitle, subtitle, StringComparison.OrdinalIgnoreCase) &&
                     string.Equals(entry.ItemText, itemText, StringComparison.OrdinalIgnoreCase))
                     return entry;
@@ -228,6 +232,21 @@ namespace AvernesTreiner.Modules
                 {
                     targetMenu = candidate;
                     targetItemIndex = found;
+                }
+                else if (!string.Equals(favorite.Language, ConfigManager.Language, StringComparison.OrdinalIgnoreCase) &&
+                    candidate != null && candidate != _favoritesMenu && candidate.MenuItems != null &&
+                    favorite.ItemIndex >= 0 && favorite.ItemIndex < candidate.MenuItems.Count)
+                {
+                    // Localized text changed, but the menu structure is unchanged. Use the
+                    // saved position once, then rewrite the favorite with the current labels.
+                    targetMenu = candidate;
+                    targetItemIndex = favorite.ItemIndex;
+                    UIMenuItem refreshed = candidate.MenuItems[targetItemIndex];
+                    favorite.MenuSubtitle = candidate.Subtitle == null ? string.Empty : candidate.Subtitle.Caption;
+                    favorite.ItemText = refreshed.Text ?? string.Empty;
+                    favorite.ItemDescription = refreshed.Description ?? string.Empty;
+                    favorite.Language = ConfigManager.Language;
+                    Save();
                 }
             }
 
@@ -310,6 +329,18 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private bool IsValidFavoritesFile(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return false;
+                List<FavoriteEntry> entries = _serializer.Deserialize<List<FavoriteEntry>>(
+                    File.ReadAllText(path, Encoding.UTF8));
+                return entries != null;
+            }
+            catch { return false; }
+        }
+
         private bool Save()
         {
             string temporaryPath = StoragePath + ".tmp";
@@ -325,7 +356,15 @@ namespace AvernesTreiner.Modules
                 if (File.Exists(StoragePath))
                 {
                     string backupPath = StoragePath + ".bak";
-                    File.Copy(StoragePath, backupPath, true);
+                    if (IsValidFavoritesFile(StoragePath))
+                    {
+                        File.Copy(StoragePath, backupPath, true);
+                    }
+                    else
+                    {
+                        string corruptPath = StoragePath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                        File.Copy(StoragePath, corruptPath, false);
+                    }
                     File.Delete(StoragePath);
                 }
                 File.Move(temporaryPath, StoragePath);
