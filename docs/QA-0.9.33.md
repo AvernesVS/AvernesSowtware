@@ -31,6 +31,8 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeU
 - [ ] Enable Never Wanted, then disable it; verify the original maximum wanted level is restored, including when that original value is zero.
 - [ ] Enable Max Stats and switch among Michael, Franklin and Trevor; verify the eight skills remain at 100% without repeated all-character stat writes.
 - [ ] Reload settings with Player checkboxes enabled and disabled; reopen Player menu and verify labels match active state.
+- [ ] Toggle Mobile Radio on/off while on foot, enter/exit several vehicles, and verify vehicle radio controls remain enabled in vehicles while the on-foot toggle is honored.
+- [ ] Unload/reload the script while in a vehicle and on foot; verify the radio input is left in the normal usable state.
 - [ ] Unload/reload the script while effects are active; verify radio input, proofs, visibility, oxygen, weapon modifiers and global world state are restored.
 
 ## Vehicle spawning, ramps and deletion
