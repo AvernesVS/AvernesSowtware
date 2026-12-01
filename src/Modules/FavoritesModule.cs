@@ -338,7 +338,8 @@ namespace AvernesTreiner.Modules
             try
             {
                 if (!File.Exists(path)) return false;
-                List<FavoriteEntry> entries = _serializer.Deserialize<List<FavoriteEntry>>(
+                JavaScriptSerializer serializer = new JavaScriptSerializer();
+                List<FavoriteEntry> entries = serializer.Deserialize<List<FavoriteEntry>>(
                     File.ReadAllText(path, Encoding.UTF8));
                 return entries != null;
             }
