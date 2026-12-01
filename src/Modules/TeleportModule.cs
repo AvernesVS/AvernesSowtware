@@ -368,6 +368,28 @@ namespace AvernesTreiner.Modules
                 _waypointAttempts = 0;
             }
             _waypointAttempts++;
+
+            // A protagonist/vehicle switch during streaming invalidates the original
+            // teleport target. Do not move an old ped or a recycled entity handle.
+            Ped activePlayer;
+            if (!PlayerStateService.TryGetCharacter(out activePlayer))
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the active character is unavailable.");
+                return;
+            }
+
+            Vehicle activeVehicle = activePlayer.IsInVehicle() ? activePlayer.CurrentVehicle : null;
+            int activeTargetHandle = activeVehicle != null && activeVehicle.Exists()
+                ? activeVehicle.Handle
+                : activePlayer.Handle;
+            if (activeTargetHandle != _waypointTargetHandle)
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the active player or vehicle changed.");
+                return;
+            }
+
             if (now - _waypointLastCollisionRequestTime >= 250)
             {
                 _waypointLastCollisionRequestTime = now;
