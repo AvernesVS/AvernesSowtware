@@ -21,7 +21,7 @@ namespace AvernesTreiner.Modules
         {
             var settingsMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuSettings", "Settings"));
 
-            var languageList = new List<dynamic> { Localization.Get("Settings", "English", "English"), Localization.Get("Settings", "Russian", "Русский") };
+            var languageList = new List<object> { Localization.Get("Settings", "English", "English"), Localization.Get("Settings", "Russian", "Русский") };
             int currentLanguageIndex = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var languageItem = new UIMenuListItem(
                 Localization.Get("Settings", "Language", "Language"),
@@ -43,7 +43,7 @@ namespace AvernesTreiner.Modules
             };
             settingsMenu.AddItem(languageItem);
 
-            var unitList = new List<dynamic> { Localization.Get("Settings", "SpeedMetric", "KM/H (Metric)"), Localization.Get("Settings", "SpeedImperial", "MPH (Imperial)") };
+            var unitList = new List<object> { Localization.Get("Settings", "SpeedMetric", "KM/H (Metric)"), Localization.Get("Settings", "SpeedImperial", "MPH (Imperial)") };
             int currentUnitIdx = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var unitItem = new UIMenuListItem(
                 Localization.Get("Settings", "SpeedUnit", "Speed Unit"),
