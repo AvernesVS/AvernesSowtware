@@ -28,6 +28,8 @@ namespace AvernesTreiner.Modules
         private bool _unlimitedOxygen = ConfigManager.GetBool("Player", "UnlimitedOxygen", false);
         private bool _infiniteSpecialAbility = ConfigManager.GetBool("Player", "InfiniteSpecialAbility", false);
         private bool _maxStatsEnabled = ConfigManager.GetBool("Player", "MaxAllStatsEnabled", false);
+        private bool _maxStatsApplied;
+        private int _lastActiveStatsRefreshTime;
         private int _lastSpecialAbilityRefillTime = 0;
         private int _lastPlayerModelCheckTime = 0;
         private int _lastObservedPedHandle = 0;
@@ -243,6 +245,8 @@ namespace AvernesTreiner.Modules
                 else
                 {
                     _maxStatsEnabled = false;
+                    _maxStatsApplied = false;
+                    _lastActiveStatsRefreshTime = 0;
                     ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
                 }
             };
@@ -402,6 +406,8 @@ namespace AvernesTreiner.Modules
 
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
+            _lastActiveStatsRefreshTime = 0;
+            _maxStatsApplied = true;
             _lastMaxStatsAbilityRefillTime = 0;
 
             // The meter native addresses the currently active player. The eight saved
@@ -514,6 +520,7 @@ namespace AvernesTreiner.Modules
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
+            _lastActiveStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
             _lastMaintenanceTime = 0;
             _lastOnTickErrorLogTime = 0;
@@ -541,16 +548,8 @@ namespace AvernesTreiner.Modules
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
             else if (_neverWanted) EnableNeverWanted();
 
-            if (!wasMaxStatsEnabled && _maxStatsEnabled)
-            {
-                try { MaxAllCharacterStats(); }
-                catch (Exception ex)
-                {
-                    _maxStatsEnabled = false;
-                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
-                    DiagnosticsManager.LogException("PlayerStats.Reload", ex);
-                }
-            }
+            if (!wasMaxStatsEnabled || !_maxStatsEnabled)
+                _maxStatsApplied = false;
         }
 
         public void OnAborted()
@@ -664,6 +663,7 @@ namespace AvernesTreiner.Modules
                 _lastObservedPedHandle = 0;
                 _lastStatsPedHandle = 0;
                 _lastStatsModelHash = 0;
+                _lastActiveStatsRefreshTime = 0;
                 _lastUnlockedSpecialAbilityModelHash = 0;
             }
             _lastObservedGameTime = now;
@@ -743,11 +743,35 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             }
 
-            // All three protagonists are written when Max Stats is enabled. Rewriting
-            // 24 persistent stats every second is unnecessary; the active hero is
-            // refreshed only when the protagonist/ped changes.
+            // Configured Max Stats is applied once at startup (or on a settings
+            // transition) only after a valid active protagonist is available.
+            if (_maxStatsEnabled && !_maxStatsApplied)
+            {
+                try
+                {
+                    MaxAllCharacterStats();
+                    _lastStatsPedHandle = player.Handle;
+                    _lastStatsModelHash = _currentPlayerModelHash;
+                    _lastActiveStatsRefreshTime = now == 0 ? 1 : now;
+                }
+                catch (Exception ex)
+                {
+                    _maxStatsEnabled = false;
+                    _maxStatsApplied = false;
+                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
+                    DiagnosticsManager.LogException("PlayerStats.Initialize", ex);
+                    ConfigManager.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
+                }
+            }
+
+            // Refresh only the active protagonist every 15 seconds to preserve the
+            // Max Stats guarantee without rewriting all 24 persistent stats each second.
+            bool activeStatsRefreshDue = _lastActiveStatsRefreshTime == 0 ||
+                now < _lastActiveStatsRefreshTime || now - _lastActiveStatsRefreshTime >= 15000;
             if (_maxStatsEnabled &&
-                (player.Handle != _lastStatsPedHandle || _currentPlayerModelHash != _lastStatsModelHash))
+                (player.Handle != _lastStatsPedHandle ||
+                 _currentPlayerModelHash != _lastStatsModelHash ||
+                 activeStatsRefreshDue))
             {
                 string activePrefix = GetCharacterStatPrefix(_currentPlayerModelHash);
                 if (!string.IsNullOrEmpty(activePrefix))
@@ -757,6 +781,7 @@ namespace AvernesTreiner.Modules
                     ApplyStatsForPrefix(activePrefix, ref activeUpdated, ref activeVerified);
                     _lastStatsPedHandle = player.Handle;
                     _lastStatsModelHash = _currentPlayerModelHash;
+                    _lastActiveStatsRefreshTime = now == 0 ? 1 : now;
                 }
             }
 
