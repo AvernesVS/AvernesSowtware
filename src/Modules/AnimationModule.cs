@@ -30,8 +30,8 @@ namespace AvernesTreiner.Modules
             );
             stopItem.Activated += (sender, selected) =>
             {
-                Ped p = Game.Player.Character;
-                if (p != null && p.Exists())
+                Ped p;
+                if (PlayerStateService.TryGetCharacter(out p))
                 {
                     p.Task.ClearAllImmediately();
                     p.Task.ClearAll();
@@ -63,8 +63,8 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuItem(label, "Perform scenario " + label);
             item.Activated += (sender, selected) =>
             {
-                Ped p = Game.Player.Character;
-                if (p != null && p.Exists())
+                Ped p;
+                if (PlayerStateService.TryGetCharacter(out p))
                 {
                     p.Task.ClearAllImmediately();
                     Function.Call(Hash.TASK_START_SCENARIO_IN_PLACE, p.Handle, scenarioName, 0, true);
