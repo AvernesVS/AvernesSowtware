@@ -107,7 +107,7 @@ namespace AvernesTreiner.Core
                 "Config.ini", "Config.ini.bak",
                 "SavedVehicles.json", "SavedVehicles.json.bak",
                 "WeaponInventory.json", "WeaponInventory.json.bak",
-                "addons.json"
+                "Favorites.json", "Favorites.json.bak", "addons.json"
             };
             for (int i = 0; i < userFiles.Length; i++)
             {
