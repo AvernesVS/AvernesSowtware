@@ -141,8 +141,7 @@ namespace AvernesTreiner.Modules
                 _mobileRadio = state;
 
                 ConfigManager.SetBool("Player", "MobileRadio", _mobileRadio);
-                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+                RadioControlService.SetMobileRadioEnabled(_mobileRadio);
                 ConfigManager.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
             };
             playerMenu.AddItem(radioItem);
@@ -319,8 +318,7 @@ namespace AvernesTreiner.Modules
 
             // Restore persisted player-level controls on initial script load.
             Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
-            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+            RadioControlService.SetMobileRadioEnabled(_mobileRadio);
         }
 
         private static void EnsureCharacterModelHashes()
@@ -537,8 +535,7 @@ namespace AvernesTreiner.Modules
                 player.DrownsInSinkingVehicle = !_unlimitedOxygen;
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 50.0f : 10.0f);
                 _lastOxygenPedHandle = _unlimitedOxygen ? player.Handle : 0;
-                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+                RadioControlService.SetMobileRadioEnabled(_mobileRadio);
             }
 
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
@@ -578,9 +575,7 @@ namespace AvernesTreiner.Modules
             _lastInvisiblePedHandle = 0;
             _lastOxygenPedHandle = 0;
             Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
-            // Restore normal radio controls; disabling the optional mobile radio must not lock vehicle radio input.
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            RadioControlService.RestoreAfterUnload();
             if (_neverWantedApplied)
             {
                 Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
@@ -677,6 +672,8 @@ namespace AvernesTreiner.Modules
             }
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
             if (!hasPlayer || player.IsDead) return;
+
+            RadioControlService.SetPlayerVehicleState(player.IsInVehicle());
 
             // Restore effects on the previous protagonist before applying them to
             // the new ped. This prevents old protagonists retaining invisibility,
