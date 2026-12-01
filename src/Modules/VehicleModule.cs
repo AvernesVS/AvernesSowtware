@@ -48,7 +48,6 @@ namespace AvernesTreiner.Modules
         private bool _autopilotActive = false;
         private Ped _autopilotDriver;
         private int _autopilotDriverHandle;
-        private float _autopilotOriginalDriverAbility = 0.5f;
         private int _lastOnTickErrorLogTime;
         private int _suppressedOnTickErrors;
         private int _autopilotStartTime = 0;
@@ -565,7 +564,6 @@ namespace AvernesTreiner.Modules
             _lastAutopilotReissueTime = 0;
             _autopilotDriver = player;
             _autopilotDriverHandle = player.Handle;
-            _autopilotOriginalDriverAbility = Function.Call<float>(Hash.GET_DRIVER_ABILITY, player.Handle);
             _autopilotActive = true;
 
             // Configure AI driver capability
@@ -611,11 +609,10 @@ namespace AvernesTreiner.Modules
                     if (driver.IsInVehicle()) driver.CurrentVehicle.HandbrakeOn = false;
                 }
                 Function.Call(Hash.SET_PED_KEEP_TASK, driver.Handle, false);
-                Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, _autopilotOriginalDriverAbility);
+                Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, 0.5f);
             }
             _autopilotDriver = null;
             _autopilotDriverHandle = 0;
-            _autopilotOriginalDriverAbility = 0.5f;
 
             if (!string.IsNullOrEmpty(notifyMsg))
             {
