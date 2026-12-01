@@ -60,8 +60,8 @@ namespace AvernesTreiner.Modules
                     _waypointLastProbeTime = 0;
                     _waypointX = wp.X;
                     _waypointY = wp.Y;
-                    Ped player = Game.Player.Character;
-                    if (player == null || !player.Exists()) return;
+                    Ped player;
+                    if (!PlayerStateService.TryGetCharacter(out player)) return;
                     _waypointTargetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
                     _waypointStartTime = Game.GameTime;
                     _waypointAttempts = 0;
@@ -85,8 +85,8 @@ namespace AvernesTreiner.Modules
             var fwdItem = new UIMenuItem(Localization.Get("Teleport", "ForwardTeleport", "Teleport 3m Forward"), Localization.Get("Teleport", "ForwardTeleportDesc", "Moves forward through doors"));
             fwdItem.Activated += (sender, selected) =>
             {
-                Ped player = Game.Player.Character;
-                if (player != null && player.Exists())
+                Ped player;
+                if (PlayerStateService.TryGetCharacter(out player))
                     Teleport(player.Position + player.ForwardVector * 3.0f, "3m Forward");
             };
             teleMenu.AddItem(fwdItem);
@@ -116,8 +116,8 @@ namespace AvernesTreiner.Modules
 
         private void Teleport(Vector3 pos, string label = null)
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player)) return;
             Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
             int targetHandle = currentVehicle != null && currentVehicle.Exists()
                 ? currentVehicle.Handle
@@ -195,8 +195,8 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 CancelDirectTeleport();
                 return;
