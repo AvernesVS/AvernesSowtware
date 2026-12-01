@@ -270,7 +270,7 @@ namespace AvernesTreiner.Modules
             };
             autoMenu.AddItem(autoCancel);
 
-            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
+            var styleList = new List<object> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
             var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
             styleItem.OnListChanged += (sender, index) =>
             {
@@ -305,7 +305,7 @@ namespace AvernesTreiner.Modules
  ConfigManager.SetBool("Vehicle", "TrafficRammer", _trafficRammer); };
             autoMenu.AddItem(rammerItem);
 
-            var speedList = new List<dynamic> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
+            var speedList = new List<object> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
             var speedVals = new[] { 17.0f, 25.0f, 36.0f, 50.0f };
             var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
             speedItem.OnListChanged += (sender, index) =>
@@ -322,7 +322,7 @@ namespace AvernesTreiner.Modules
             vehMenu.AddItem(speedoItem);
 
             // Speedometer Unit Selector (KM/H vs MPH)
-            var unitList = new List<dynamic> { "KM/H", "MPH" };
+            var unitList = new List<object> { "KM/H", "MPH" };
             int initialUnitIdx = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var speedUnitItem = new UIMenuListItem(Localization.Get("Vehicle", "SpeedUnit", "Speedometer Unit"), unitList, initialUnitIdx, Localization.Get("Vehicle", "SpeedUnitDesc", "Switch between KM/H and MPH"));
             speedUnitItem.OnListChanged += (sender, index) =>
