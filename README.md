@@ -10,12 +10,12 @@ Manual in-game regression checklist: [docs/QA-0.9.32.md](docs/QA-0.9.32.md).
 - Make Suicide explicitly disable and persistently clear God Mode so invincibility cannot be reapplied on the next tick.
 - Reject unresolved protagonist model hashes instead of treating a zero hash as a valid character.
 - Stop rewriting all 24 protagonist skill stats every second; write all protagonists when Max Stats is enabled and refresh the active protagonist on character change.
-- Use a strongly typed wanted-level list and reset PlayerModule diagnostic/ability state during settings reload.
+- Use `List<object>` for NativeUI's wanted-level list contract, avoiding `dynamic` dispatch; reset PlayerModule diagnostic/ability state during settings reload.
 - Keep the startup notification and menu subtitle tied to the canonical VERSION value.
 
 ## v0.9.32 — vehicle reliability and state recovery
 
-Manual in-game regression checklist: [docs/QA-0.9.32.md](docs/QA-0.9.32.md).
+Manual in-game regression checklist: [docs/QA-0.9.31.md](docs/QA-0.9.31.md).
 
 - Added top-level exception containment and throttled diagnostics to the vehicle tick so one managed native failure does not permanently stop vehicle maintenance.
 - Made vehicle menu player checks null-safe; autopilot now restores its driver task/ability state on cancellation, death and protagonist changes.
