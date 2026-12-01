@@ -27,6 +27,7 @@ namespace AvernesTreiner
         private int _lastCoreTickErrorLogTime;
         private int _lastCoreKeyErrorLogTime;
         private FavoritesModule _favoritesModule;
+        private readonly HashSet<IAvernesModule> _disabledModules = new HashSet<IAvernesModule>();
 
         // Menu navigation inputs are read first, then suppressed from gameplay.
         private static readonly GTA.Control[] MenuNavigationControls = new GTA.Control[]
@@ -73,12 +74,18 @@ namespace AvernesTreiner
             }
             catch (Exception ex)
             {
+                ModuleExecutionGuard.Report("Core.Initialize", ex);
+                OnAborted(this, EventArgs.Empty);
                 ConfigManager.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
             }
         }
 
         private void BuildMenus()
         {
+            if (_menuPool != null)
+            {
+                try { _menuPool.CloseAllMenus(); } catch { }
+            }
             _menuPool = new MenuPool();
             _menuPool.MouseEdgeEnabled = false;
             _menuPool.ResetCursorOnOpen = false;
@@ -115,11 +122,13 @@ namespace AvernesTreiner
             }
 
             _favoritesModule = null;
+            _disabledModules.Clear();
             foreach (var module in _modules)
             {
                 if (module is FavoritesModule) _favoritesModule = (FavoritesModule)module;
-                try { module.Initialize(_mainMenu, _menuPool); }
-                catch (Exception ex) { DiagnosticsManager.LogException(module.Name, ex); }
+                if (!ModuleExecutionGuard.TryRun(module.Name + ".Initialize",
+                    delegate { module.Initialize(_mainMenu, _menuPool); }))
+                    _disabledModules.Add(module);
             }
 
             foreach (UIMenu menu in _menuPool.ToList())
@@ -189,8 +198,9 @@ namespace AvernesTreiner
                     _reloadModuleSettingsRequested = false;
                     for (int i = 0; i < _modules.Count; i++)
                     {
-                        try { _modules[i].ReloadSettings(); }
-                        catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name, ex); }
+                        if (!_disabledModules.Contains(_modules[i]))
+                            ModuleExecutionGuard.TryRun(_modules[i].Name + ".ReloadSettings",
+                                delegate { _modules[i].ReloadSettings(); });
                     }
                 }
                 BuildMenus();
@@ -210,8 +220,9 @@ namespace AvernesTreiner
             {
                 for (int i = 0; i < _modules.Count; i++)
                 {
-                    try { _modules[i].OnTick(); }
-                    catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name, ex); }
+                    if (!_disabledModules.Contains(_modules[i]))
+                        ModuleExecutionGuard.TryRun(_modules[i].Name + ".OnTick",
+                            delegate { _modules[i].OnTick(); });
                 }
             }
         }
@@ -234,12 +245,13 @@ namespace AvernesTreiner
                 {
                     IAvernesAbortableModule abortable = _modules[i] as IAvernesAbortableModule;
                     if (abortable == null) continue;
-                    try { abortable.OnAborted(); }
-                    catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name + ".Abort", ex); }
+                    ModuleExecutionGuard.TryRun(_modules[i].Name + ".Abort",
+                        delegate { abortable.OnAborted(); });
                 }
             }
             ModelStreamingService.CancelAll();
             DiagnosticsManager.OnScriptAborted();
+            ModuleExecutionGuard.Reset();
         }
 
         private void DisableFrontendPauseControl()
