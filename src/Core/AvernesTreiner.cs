@@ -25,8 +25,6 @@ namespace AvernesTreiner
         private bool _reloadModuleSettingsRequested = false;
         private bool _isAborted;
         private int _lastObservedGameTime;
-        private int _lastCoreTickErrorLogTime;
-        private int _lastCoreKeyErrorLogTime;
         private FavoritesModule _favoritesModule;
         private readonly HashSet<IAvernesModule> _disabledModules = new HashSet<IAvernesModule>();
 
@@ -155,8 +153,6 @@ namespace AvernesTreiner
             {
                 _lastToggleTime = 0;
                 _suppressPauseUntil = 0;
-                _lastCoreTickErrorLogTime = 0;
-                _lastCoreKeyErrorLogTime = 0;
                 ModuleExecutionGuard.Reset();
             }
             _lastObservedGameTime = now;
