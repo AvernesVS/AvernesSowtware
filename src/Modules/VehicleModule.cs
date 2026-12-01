@@ -68,6 +68,7 @@ namespace AvernesTreiner.Modules
         private Ped _autopilotDriver;
         private int _autopilotDriverHandle;
         private int _lastOnTickErrorLogTime;
+        private int _lastObservedGameTime;
         private int _suppressedOnTickErrors;
         private int _autopilotStartTime = 0;
         private int _autopilotStyle = 786603; // Safe / Legal by default
@@ -1748,6 +1749,35 @@ namespace AvernesTreiner.Modules
                 CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
+            if (_lastObservedGameTime != 0 && currentTime < _lastObservedGameTime)
+            {
+                _lastMaintenanceTime = 0;
+                _lastAutoFlipTime = 0;
+                _lastTrafficRammerCheckTime = 0;
+                _stuckSinceTime = 0;
+                _lastStuckTrafficCheckTime = 0;
+                _lastAutopilotReissueTime = 0;
+                _lastSpawnCleanupTime = 0;
+                _lastVehicleDeletionTime = 0;
+                _lastExplodedVehicleCheckTime = 0;
+                _lastRampCleanupTime = 0;
+                _lastVehicleGodModeMaintenanceTime = currentTime - 1000;
+                _lastRadioControlTime = 0;
+                _lastRadioRetryTime = 0;
+                _lastOnTickErrorLogTime = 0;
+                _suppressedOnTickErrors = 0;
+                _abandonedSince.Clear();
+                if (_autopilotActive)
+                {
+                    _autopilotStartTime = currentTime;
+                    _stuckSinceTime = 0;
+                }
+                if (_pendingRadioVehicleHandle != 0)
+                    _pendingRadioUntil = currentTime + 3000;
+                if (_pendingDeleteVehicleHandle != 0)
+                    _pendingDeleteStartedTime = currentTime;
+            }
+            _lastObservedGameTime = currentTime;
             CleanupTrackedRamps(currentTime);
             ProcessPendingCurrentVehicleDeletion(currentTime);
             MaintainSpawnedVehicleRadio(player, currentTime);
