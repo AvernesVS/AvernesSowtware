@@ -488,9 +488,10 @@ namespace AvernesTreiner.Modules
 
         public void ReloadSettings()
         {
-            Ped player = Game.Player.Character;
+            Ped player;
+            bool hasPlayer = PlayerStateService.TryGetCharacter(out player);
             if (_lastPlayerEffectsPed != null &&
-                (player == null || !player.Exists() || _lastPlayerEffectsPed.Handle != player.Handle))
+                (!hasPlayer || _lastPlayerEffectsPed.Handle != player.Handle))
                 RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
 
             bool wasNeverWanted = _neverWanted;
@@ -520,13 +521,13 @@ namespace AvernesTreiner.Modules
             _lastOnTickErrorLogTime = 0;
             _lastUnlockedSpecialAbilityModelHash = 0;
             _lastPlayerEffectsModelCheckTime = 0;
-            _lastPlayerEffectsPed = player != null && player.Exists() ? player : null;
-            _lastPlayerEffectsModelHash = player != null && player.Exists()
+            _lastPlayerEffectsPed = hasPlayer ? player : null;
+            _lastPlayerEffectsModelHash = hasPlayer
                 ? Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle) : 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
-            if (player != null && player.Exists())
+            if (hasPlayer)
             {
                 ApplyGodModeProtection(player, _isGodModeActive);
                 player.IsVisible = !_isInvisible;
@@ -642,7 +643,8 @@ namespace AvernesTreiner.Modules
 
         private void OnTickCore()
         {
-            Ped player = Game.Player.Character;
+            Ped player;
+            bool hasPlayer = PlayerStateService.TryGetCharacter(out player);
             int now = Game.GameTime;
             if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
             {
@@ -674,7 +676,7 @@ namespace AvernesTreiner.Modules
                 }
             }
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
-            if (player == null || !player.Exists() || player.IsDead) return;
+            if (!hasPlayer || player.IsDead) return;
 
             // Restore effects on the previous protagonist before applying them to
             // the new ped. This prevents old protagonists retaining invisibility,
