@@ -32,7 +32,7 @@ if not exist "%BACKUP%" mkdir "%BACKUP%"
 if errorlevel 1 goto backup_failed
 
 rem Back up the full Documents data directory, including Config.ini, SavedVehicles.json,
-rem WeaponInventory.json, backups and any future persistent trainer files.
+rem WeaponInventory.json, Favorites.json, backups and any future persistent trainer files.
 if exist "%USERDATA%\*" (
   if not exist "%BACKUP%\DocumentsData" mkdir "%BACKUP%\DocumentsData"
   xcopy "%USERDATA%\*" "%BACKUP%\DocumentsData\AvernesTreiner\" /E /I /H /Y >nul
