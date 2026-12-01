@@ -97,8 +97,8 @@ namespace AvernesTreiner.Modules
 
         private void RunAimLogic()
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists() || player.IsDead)
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player) || player.IsDead)
             {
                 SetTarget(0);
                 return;
