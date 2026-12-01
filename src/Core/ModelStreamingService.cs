@@ -1,0 +1,127 @@
+using GTA;
+using System;
+using System.Collections.Generic;
+
+namespace AvernesTreiner.Core
+{
+    /// <summary>
+    /// Non-blocking, bounded model streaming for ScriptHookVDotNet v2.
+    /// Enqueue issues REQUEST_MODEL once; Update polls IsLoaded without yielding
+    /// or blocking a menu callback / script tick.
+    /// </summary>
+    public static class ModelStreamingService
+    {
+        private sealed class PendingRequest
+        {
+            public int Id;
+            public Model Model;
+            public int StartedAt;
+            public int TimeoutMilliseconds;
+            public Action<bool> Completed;
+        }
+
+        private static readonly List<PendingRequest> Pending = new List<PendingRequest>();
+        private static int _nextRequestId;
+
+        public static int PendingCount { get { return Pending.Count; } }
+
+        public static int Enqueue(Model model, int timeoutMilliseconds, Action<bool> completed)
+        {
+            if (timeoutMilliseconds < 1) timeoutMilliseconds = 5000;
+            try
+            {
+                model.Request();
+                _nextRequestId++;
+                if (_nextRequestId <= 0) _nextRequestId = 1;
+                Pending.Add(new PendingRequest
+                {
+                    Id = _nextRequestId,
+                    Model = model,
+                    StartedAt = GTA.Game.GameTime,
+                    TimeoutMilliseconds = timeoutMilliseconds,
+                    Completed = completed
+                });
+                return _nextRequestId;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("ModelStreaming.Enqueue", ex);
+                ReleaseModel(model);
+                InvokeCompletion(completed, false);
+                return 0;
+            }
+        }
+
+        public static void Update(int gameTime)
+        {
+            for (int i = Pending.Count - 1; i >= 0; i--)
+            {
+                PendingRequest request = Pending[i];
+                bool loaded = false;
+                bool failed = false;
+
+                try
+                {
+                    loaded = request.Model.IsLoaded;
+                    if (!loaded)
+                    {
+                        if (gameTime < request.StartedAt)
+                            request.StartedAt = gameTime;
+                        else if (gameTime - request.StartedAt >= request.TimeoutMilliseconds)
+                            failed = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failed = true;
+                    DiagnosticsManager.LogException("ModelStreaming.Poll", ex);
+                }
+
+                if (!loaded && !failed) continue;
+
+                Pending.RemoveAt(i);
+                try
+                {
+                    InvokeCompletion(request.Completed, loaded);
+                }
+                finally
+                {
+                    ReleaseModel(request.Model);
+                }
+            }
+        }
+
+        public static void Cancel(int requestId)
+        {
+            if (requestId == 0) return;
+            for (int i = Pending.Count - 1; i >= 0; i--)
+            {
+                if (Pending[i].Id != requestId) continue;
+                Model model = Pending[i].Model;
+                Pending.RemoveAt(i);
+                ReleaseModel(model);
+                return;
+            }
+        }
+
+        public static void CancelAll()
+        {
+            for (int i = Pending.Count - 1; i >= 0; i--)
+                ReleaseModel(Pending[i].Model);
+            Pending.Clear();
+        }
+
+        private static void InvokeCompletion(Action<bool> completed, bool loaded)
+        {
+            if (completed == null) return;
+            try { completed(loaded); }
+            catch (Exception ex) { DiagnosticsManager.LogException("ModelStreaming.Callback", ex); }
+        }
+
+        private static void ReleaseModel(Model model)
+        {
+            try { model.MarkAsNoLongerNeeded(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("ModelStreaming.Release", ex); }
+        }
+    }
+}
