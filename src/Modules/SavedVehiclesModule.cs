@@ -31,7 +31,6 @@ namespace AvernesTreiner.Modules
         private bool _menuRefreshPending;
         private long _nextVehicleId;
         private int _pendingSpawnRequestId;
-        private int _pendingSpawnPlayerHandle;
 
         public string Name { get { return "Saved Vehicles"; } }
 
@@ -636,7 +635,6 @@ namespace AvernesTreiner.Modules
             {
                 if (_pendingSpawnRequestId != requestId) return;
                 _pendingSpawnRequestId = 0;
-                _pendingSpawnPlayerHandle = 0;
 
                 if (!loaded)
                 {
@@ -661,14 +659,9 @@ namespace AvernesTreiner.Modules
                 CreateSavedVehicleFromLoadedModel(model, data, activePlayer);
             });
 
-            if (requestId == 0)
-            {
-                ConfigManager.Notify("~r~Could not queue saved vehicle model loading.");
-                return;
-            }
+            if (requestId == 0) return;
 
             _pendingSpawnRequestId = requestId;
-            _pendingSpawnPlayerHandle = playerHandle;
             ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading saved vehicle model..."));
         }
 
