@@ -950,8 +950,6 @@ namespace AvernesTreiner.Modules
             int playerHandle = player.Handle;
             int vehicleHandle = vehicle.Handle;
             int vehicleModelHash = vehicle.Model.Hash;
-            Vector3 rampPosition = vehicle.Position + vehicle.ForwardVector * 16.0f;
-            float heading = vehicle.Heading;
             int requestId = 0;
 
             requestId = ModelStreamingService.Enqueue(rampModel, 4000, delegate(bool loaded)
@@ -980,7 +978,9 @@ namespace AvernesTreiner.Modules
 
                 try
                 {
-                    Prop ramp = World.CreateProp(rampModel, rampPosition, new Vector3(0, 0, heading), false, false);
+                    Vector3 rampPosition = activeVehicle.Position + activeVehicle.ForwardVector * 16.0f;
+                    Prop ramp = World.CreateProp(rampModel, rampPosition,
+                        new Vector3(0, 0, activeVehicle.Heading), false, false);
                     if (ramp == null || !ramp.Exists())
                     {
                         ConfigManager.Notify("~r~Ramp could not be created.");
