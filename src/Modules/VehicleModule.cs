@@ -1754,7 +1754,7 @@ namespace AvernesTreiner.Modules
         {
             try
             {
-            Ped player = Game.Player.Character;
+            Ped player;
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
