@@ -13,9 +13,12 @@ using System;
 
 namespace AvernesTreiner.Modules
 {
-    public class AnimationModule : IAvernesModule
+    public class AnimationModule : IAvernesModule, IAvernesAbortableModule
     {
         public string Name { get { return "Animations"; } }
+        private bool _scenarioActive;
+        private int _scenarioPedHandle;
+        private int _scenarioPedModelHash;
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
@@ -33,6 +36,9 @@ namespace AvernesTreiner.Modules
                     p.Task.ClearAllImmediately();
                     p.Task.ClearAll();
                     Function.Call(Hash.CLEAR_PED_TASKS_IMMEDIATELY, p.Handle);
+                    _scenarioActive = false;
+                    _scenarioPedHandle = 0;
+                    _scenarioPedModelHash = 0;
                     ConfigManager.Notify("~y~Animation cancelled.");
                 }
             };
@@ -62,6 +68,9 @@ namespace AvernesTreiner.Modules
                 {
                     p.Task.ClearAllImmediately();
                     Function.Call(Hash.TASK_START_SCENARIO_IN_PLACE, p.Handle, scenarioName, 0, true);
+                    _scenarioActive = true;
+                    _scenarioPedHandle = p.Handle;
+                    _scenarioPedModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, p.Handle);
                     ConfigManager.Notify("~g~" + Localization.Get("Animations", "ScenarioStarted", "Scenario started:") + " ~w~" + label);
                 }
             };
@@ -72,6 +81,27 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
+        }
+
+        public void OnAborted()
+        {
+            if (!_scenarioActive || _scenarioPedHandle == 0) return;
+            try
+            {
+                if (Function.Call<bool>(Hash.DOES_ENTITY_EXIST, _scenarioPedHandle) &&
+                    Function.Call<int>(Hash.GET_ENTITY_MODEL, _scenarioPedHandle) == _scenarioPedModelHash)
+                    Function.Call(Hash.CLEAR_PED_TASKS_IMMEDIATELY, _scenarioPedHandle);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Animations.Abort", ex);
+            }
+            finally
+            {
+                _scenarioActive = false;
+                _scenarioPedHandle = 0;
+                _scenarioPedModelHash = 0;
+            }
         }
     }
 }
