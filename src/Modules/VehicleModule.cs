@@ -877,6 +877,97 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private void BeginRampSpawn()
+        {
+            Ped player;
+            Vehicle vehicle;
+            if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
+            {
+                ConfigManager.Notify("~r~You must be in a valid vehicle!");
+                return;
+            }
+
+            if (_pendingRampSpawnRequestId != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
+                return;
+            }
+
+            Model rampModel = new Model("prop_mp_ramp_01");
+            if (!rampModel.IsInCdImage || !rampModel.IsValid)
+            {
+                ConfigManager.Notify("~r~The ramp model is unavailable.");
+                return;
+            }
+
+            int playerHandle = player.Handle;
+            int vehicleHandle = vehicle.Handle;
+            int vehicleModelHash = vehicle.Model.Hash;
+            Vector3 rampPosition = vehicle.Position + vehicle.ForwardVector * 16.0f;
+            float heading = vehicle.Heading;
+            int requestId = 0;
+
+            requestId = ModelStreamingService.Enqueue(rampModel, 4000, delegate(bool loaded)
+            {
+                if (_pendingRampSpawnRequestId != requestId) return;
+                _pendingRampSpawnRequestId = 0;
+                _pendingRampSpawnPlayerHandle = 0;
+                _pendingRampSpawnVehicleHandle = 0;
+
+                if (!loaded)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "RampLoadFailed", "~r~Ramp model could not be loaded."));
+                    return;
+                }
+
+                Ped activePlayer;
+                Vehicle activeVehicle;
+                if (!PlayerStateService.TryGetCurrentVehicle(out activePlayer, out activeVehicle) ||
+                    activePlayer.Handle != playerHandle ||
+                    activeVehicle.Handle != vehicleHandle ||
+                    activeVehicle.Model.Hash != vehicleModelHash)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "RampCancelled", "~y~Ramp creation cancelled because the current vehicle changed."));
+                    return;
+                }
+
+                try
+                {
+                    Prop ramp = World.CreateProp(rampModel, rampPosition, new Vector3(0, 0, heading), false, false);
+                    if (ramp == null || !ramp.Exists())
+                    {
+                        ConfigManager.Notify("~r~Ramp could not be created.");
+                        return;
+                    }
+
+                    Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
+                    ramp.HasCollision = true;
+
+                    while (_spawnedRamps.Count >= MaximumSpawnedRamps)
+                    {
+                        Prop oldest = _spawnedRamps[0];
+                        _spawnedRamps.RemoveAt(0);
+                        try { if (oldest != null && oldest.Exists()) oldest.Delete(); }
+                        catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.RampLimitCleanup", ex); }
+                    }
+
+                    _spawnedRamps.Add(ramp);
+                    ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Vehicle.RampSpawn", ex);
+                    ConfigManager.Notify("~r~Ramp creation failed.");
+                }
+            });
+
+            if (requestId == 0) return;
+            _pendingRampSpawnRequestId = requestId;
+            _pendingRampSpawnPlayerHandle = playerHandle;
+            _pendingRampSpawnVehicleHandle = vehicleHandle;
+            ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading model..."));
+        }
+
         private void BeginDeleteCurrentVehicle()
         {
             Ped player;
