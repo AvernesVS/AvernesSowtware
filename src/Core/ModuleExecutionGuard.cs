@@ -57,11 +57,18 @@ namespace AvernesTreiner.Core
             }
 
             if (state.Suppressed > 0)
-                DiagnosticsManager.LogWarning(key,
-                    "Suppressed " + state.Suppressed + " repeated exception(s) during the last reporting interval.");
+            {
+                try
+                {
+                    DiagnosticsManager.LogWarning(key,
+                        "Suppressed " + state.Suppressed + " repeated exception(s) during the last reporting interval.");
+                }
+                catch { }
+            }
             state.Suppressed = 0;
             state.LastReportedAt = now == 0 ? 1 : now;
-            DiagnosticsManager.LogException(key, exception);
+            try { DiagnosticsManager.LogException(key, exception); }
+            catch { }
         }
 
         public static void Reset()
