@@ -574,12 +574,15 @@ namespace AvernesTreiner.Modules
             _lastGodModePedHandle = 0;
             _lastInvisiblePedHandle = 0;
             _lastOxygenPedHandle = 0;
-            Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-            RadioControlService.RestoreAfterUnload();
+            try { Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Swim", ex); }
+            try { RadioControlService.RestoreAfterUnload(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Radio", ex); }
             if (_neverWantedApplied)
             {
-                Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
-                _neverWantedApplied = false;
+                try { Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Wanted", ex); }
+                finally { _neverWantedApplied = false; }
             }
         }
 
