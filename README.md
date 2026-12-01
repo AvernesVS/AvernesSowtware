@@ -1,6 +1,20 @@
-# AvernesTreiner v0.9.32
+# AvernesTreiner v0.9.33
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.33 — integrated reliability, performance and favorites
+
+Manual in-game regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
+
+- Added a persistent **Favorite Functions** menu: press F9 on a selected menu item to add or remove a shortcut; shortcuts navigate to the original action rather than duplicating it. Favorites are saved to `Documents/AvernesTreiner/Favorites.json`.
+- Added shared null-safe player/vehicle access and a bounded non-blocking model-streaming service used by standard and saved-vehicle spawning and ramp creation.
+- Made current-vehicle deletion exit-first. It revalidates the entity, occupants, mission state and saved-vehicle protection before deletion.
+- Added Core-level exception isolation, throttled diagnostics, module initialization isolation, idempotent event unsubscription and model-request cancellation on script unload.
+- Restores PlayerModule effects when switching protagonists or unloading, and resets periodic timers when GTA's game clock moves backwards.
+- Reduced repeated Vehicle God Mode, Nitro, drift-hash and HUD work; ramp props are capped and stale references are cleaned.
+- Synchronized Vehicle and Settings menu controls on open and preserved existing Saved Vehicles, Bodyguards, tuning, weapons and teleport functionality.
+
+This is a static/CI-verified development build for GTA V Legacy Story Mode 1.0.2245.0. It has not been validated in-game.
 
 ## v0.9.32 — PlayerModule reliability and performance
 
