@@ -27,6 +27,7 @@ namespace AvernesTreiner.Modules
         private MenuPool _menuPool;
         private UIMenu _favoritesMenu;
         private bool _loaded;
+        private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
 
         private sealed class FavoriteEntry
         {
@@ -300,8 +301,7 @@ namespace AvernesTreiner.Modules
                 if (!File.Exists(path)) continue;
                 try
                 {
-                    JavaScriptSerializer serializer = new JavaScriptSerializer();
-                    List<FavoriteEntry> entries = serializer.Deserialize<List<FavoriteEntry>>(File.ReadAllText(path, Encoding.UTF8));
+                    List<FavoriteEntry> entries = _serializer.Deserialize<List<FavoriteEntry>>(File.ReadAllText(path, Encoding.UTF8));
                     if (entries == null) continue;
 
                     _favorites.Clear();
