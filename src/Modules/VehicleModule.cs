@@ -46,6 +46,10 @@ namespace AvernesTreiner.Modules
 
         // Autopilot State
         private bool _autopilotActive = false;
+        private Ped _autopilotDriver;
+        private int _autopilotDriverHandle;
+        private int _lastOnTickErrorLogTime;
+        private int _suppressedOnTickErrors;
         private int _autopilotStartTime = 0;
         private int _autopilotStyle = 786603; // Safe / Legal by default
         private float _autopilotAggressiveness = 0.0f;
@@ -101,7 +105,7 @@ namespace AvernesTreiner.Modules
             fixItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
                     v.Repair();
@@ -129,7 +133,7 @@ namespace AvernesTreiner.Modules
 
                 ConfigManager.SetBool("Vehicle", "VehicleGodMode", _vehicleGodMode);
                 Ped player = Game.Player.Character;
-                if (_vehicleGodMode && player.IsInVehicle()) ApplyVehicleGodMode(player.CurrentVehicle, true);
+                if (_vehicleGodMode && player != null && player.Exists() && player.IsInVehicle()) ApplyVehicleGodMode(player.CurrentVehicle, true);
                 else RestoreVehicleGodMode();
             };
             vehMenu.AddItem(godItem);
@@ -155,7 +159,7 @@ namespace AvernesTreiner.Modules
             tuneItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
                     ApplyMaximumVehicleTuning(v);
@@ -215,7 +219,7 @@ namespace AvernesTreiner.Modules
             rampItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (!player.IsInVehicle())
+                if (player == null || !player.Exists() || !player.IsInVehicle())
                 {
                     ConfigManager.Notify("~r~You must be in a vehicle!");
                     return;
@@ -343,7 +347,7 @@ namespace AvernesTreiner.Modules
             flipItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
                     v.Rotation = new Vector3(0.0f, 0.0f, v.Rotation.Z);
@@ -358,7 +362,7 @@ namespace AvernesTreiner.Modules
             openDoors.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
                     for (int i = 0; i < 7; i++) v.OpenDoor((VehicleDoor)i, false, false);
@@ -370,7 +374,7 @@ namespace AvernesTreiner.Modules
             closeDoors.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     Vehicle v = player.CurrentVehicle;
                     for (int i = 0; i < 7; i++) v.CloseDoor((VehicleDoor)i, false);
@@ -383,7 +387,7 @@ namespace AvernesTreiner.Modules
             delItem.Activated += (sender, selected) =>
             {
                 Ped player = Game.Player.Character;
-                if (player.IsInVehicle())
+                if (player != null && player.Exists() && player.IsInVehicle())
                 {
                     CancelAutopilot(true);
                     Vehicle v = player.CurrentVehicle;
@@ -558,6 +562,8 @@ namespace AvernesTreiner.Modules
             _stuckSinceTime = 0;
             _lastStuckTrafficCheckTime = 0;
             _lastAutopilotReissueTime = 0;
+            _autopilotDriver = player;
+            _autopilotDriverHandle = player.Handle;
             _autopilotActive = true;
 
             // Configure AI driver capability
@@ -594,15 +600,19 @@ namespace AvernesTreiner.Modules
             _lastStuckTrafficCheckTime = 0;
             _lastAutopilotReissueTime = 0;
 
-            Ped player = Game.Player.Character;
-            if (clearTask && player != null && player.Exists())
+            Ped driver = _autopilotDriver;
+            if (driver != null && driver.Exists() && driver.Handle == _autopilotDriverHandle)
             {
-                player.Task.ClearAll();
-                if (player.IsInVehicle())
+                if (clearTask)
                 {
-                    player.CurrentVehicle.HandbrakeOn = false;
+                    driver.Task.ClearAll();
+                    if (driver.IsInVehicle()) driver.CurrentVehicle.HandbrakeOn = false;
                 }
+                Function.Call(Hash.SET_PED_KEEP_TASK, driver.Handle, false);
+                Function.Call(Hash.SET_DRIVER_ABILITY, driver.Handle, 0.5f);
             }
+            _autopilotDriver = null;
+            _autopilotDriverHandle = 0;
 
             if (!string.IsNullOrEmpty(notifyMsg))
             {
@@ -1350,7 +1360,7 @@ namespace AvernesTreiner.Modules
                 _superTorqueOriginalMultiplier = 1.0f;
             }
 
-            vehicle.EnginePowerMultiplier = 2.5f;
+            vehicle.EnginePowerMultiplier = 3.0f;
         }
 
         public void OnAborted()
@@ -1433,13 +1443,19 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
+            try
+            {
             Ped player = Game.Player.Character;
             if (player == null || !player.Exists())
             {
+                if (_autopilotActive) CancelAutopilot(false);
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
                 return;
             }
+
+            if (_autopilotActive && _autopilotDriverHandle != player.Handle)
+                CancelAutopilot(false);
 
             int currentTime = Game.GameTime;
             MaintainSpawnedVehicleRadio(player, currentTime);
@@ -1471,7 +1487,7 @@ namespace AvernesTreiner.Modules
                 RestoreSuperTorqueMultiplier();
             }
 
-            if (player.IsInVehicle())
+            if (player != null && player.Exists() && player.IsInVehicle())
             {
                 Vehicle v = player.CurrentVehicle;
                 if (v != null && v.Exists())
@@ -1564,7 +1580,8 @@ namespace AvernesTreiner.Modules
                     if (_autoFlip && currentTime - _lastAutoFlipTime >= 100)
                     {
                         _lastAutoFlipTime = currentTime;
-                        if (v.UpVector.Z < -0.1f || Math.Abs(v.Rotation.Y) > 75.0f || Math.Abs(v.Rotation.X) > 75.0f)
+                        if (!Function.Call<bool>(Hash.IS_ENTITY_IN_AIR, v.Handle) &&
+                            (v.UpVector.Z < -0.1f || Math.Abs(v.Rotation.Y) > 75.0f || Math.Abs(v.Rotation.X) > 75.0f))
                         {
                             v.Rotation = new Vector3(0f, 0f, v.Rotation.Z);
                             v.PlaceOnGround();
@@ -1616,8 +1633,13 @@ namespace AvernesTreiner.Modules
                             {
                                 if (b != null && b.Exists() && b != v)
                                 {
-                                    Vector3 pushDir = (b.Position - v.Position).Normalized;
-                                    b.ApplyForce(pushDir * 2.5f + new Vector3(0, 0, 0.4f));
+                                    Vector3 pushDelta = b.Position - v.Position;
+                                    float pushLengthSquared = pushDelta.X * pushDelta.X + pushDelta.Y * pushDelta.Y + pushDelta.Z * pushDelta.Z;
+                                    if (pushLengthSquared > 0.0001f)
+                                    {
+                                        Vector3 pushDir = pushDelta.Normalized;
+                                        b.ApplyForce(pushDir * 2.5f + new Vector3(0, 0, 0.4f));
+                                    }
                                 }
                             }
                         }
@@ -1674,7 +1696,10 @@ namespace AvernesTreiner.Modules
                         }
 
                         // Draw Autopilot HUD status
-                        string hudText = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} km/h ~w~| Hold ~r~[S] ~w~or honk", dist, currentKmh);
+                        bool hudMph = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase);
+                        float hudSpeed = hudMph ? v.Speed * 2.236936f : currentKmh;
+                        string hudUnit = hudMph ? "mph" : "km/h";
+                        string hudText = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} {2} ~w~| Hold ~r~[S] ~w~or honk", dist, hudSpeed, hudUnit);
                         new UIText(hudText, new System.Drawing.Point(UI.WIDTH / 2, UI.HEIGHT - 35), 0.45f, System.Drawing.Color.White, GTA.Font.ChaletComprimeCologne, true, false, true).Draw();
 
                         // Cancellation check (only after 1.5s grace period)
@@ -1721,6 +1746,24 @@ namespace AvernesTreiner.Modules
                 {
                     CancelAutopilot(false);
                 }
+            }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    int now = Game.GameTime;
+                    if (now - _lastOnTickErrorLogTime >= 5000)
+                    {
+                        DiagnosticsManager.LogException("Vehicle.OnTick", ex);
+                        if (_suppressedOnTickErrors > 0)
+                            DiagnosticsManager.LogWarning("Vehicle.OnTick", "Suppressed " + _suppressedOnTickErrors + " repeated tick exceptions.");
+                        _suppressedOnTickErrors = 0;
+                        _lastOnTickErrorLogTime = now;
+                    }
+                    else _suppressedOnTickErrors++;
+                }
+                catch { }
             }
         }
     }
