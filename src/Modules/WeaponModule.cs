@@ -34,6 +34,7 @@ namespace AvernesTreiner.Modules
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
         private readonly HashSet<int> _affectedWeaponPedHandles = new HashSet<int>();
+        private readonly Dictionary<int, int> _affectedWeaponPedModelHashes = new Dictionary<int, int>();
         private int _lastForcedReloadTime = 0;
         private readonly Dictionary<string, WeaponInventoryData> _savedInventories =
             new Dictionary<string, WeaponInventoryData>(StringComparer.OrdinalIgnoreCase);
@@ -292,7 +293,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player != null && player.Exists())
                 {
-                    _affectedWeaponPedHandles.Add(player.Handle);
+                    TrackAffectedWeaponPed(player);
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
                 }
             };
@@ -795,14 +796,19 @@ namespace AvernesTreiner.Modules
         {
             Ped currentPlayer;
             if (PlayerStateService.TryGetCharacter(out currentPlayer))
-                _affectedWeaponPedHandles.Add(currentPlayer.Handle);
+                TrackAffectedWeaponPed(currentPlayer);
 
             foreach (int pedHandle in _affectedWeaponPedHandles)
             {
                 try
                 {
                     if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, pedHandle)) continue;
-                    // Player-ped scoped controls can survive a protagonist switch and script unload.
+                    int expectedModelHash;
+                    if (!_affectedWeaponPedModelHashes.TryGetValue(pedHandle, out expectedModelHash) ||
+                        expectedModelHash == 0 ||
+                        Function.Call<int>(Hash.GET_ENTITY_MODEL, pedHandle) != expectedModelHash)
+                        continue;
+                    // A recycled handle must never receive cleanup intended for a previous protagonist.
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, pedHandle, false);
                     Function.Call((Hash)0x614DA022990752DC, pedHandle, 100);
                 }
@@ -816,6 +822,7 @@ namespace AvernesTreiner.Modules
             catch (Exception ex) { DiagnosticsManager.LogException("Weapons.AbortDamageModifier", ex); }
 
             _affectedWeaponPedHandles.Clear();
+            _affectedWeaponPedModelHashes.Clear();
             _lastWeaponPedHandle = 0;
             _lastClipRefreshTime = 0;
             _lastAmmoRefreshTime = 0;
@@ -842,7 +849,7 @@ namespace AvernesTreiner.Modules
             if (PlayerStateService.TryGetCharacter(out current))
             {
                 // ReloadSettings must apply both enabled and disabled ped-scoped states immediately.
-                _affectedWeaponPedHandles.Add(current.Handle);
+                TrackAffectedWeaponPed(current);
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, current.Handle, _infiniteClip);
                 ApplyFireRateBoost(current);
                 _lastWeaponPedHandle = current.Handle;
@@ -852,10 +859,19 @@ namespace AvernesTreiner.Modules
             _lastForcedReloadTime = 0;
         }
 
+        private void TrackAffectedWeaponPed(Ped ped)
+        {
+            if (ped == null || !ped.Exists()) return;
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle);
+            if (modelHash == 0) return;
+            _affectedWeaponPedHandles.Add(ped.Handle);
+            _affectedWeaponPedModelHashes[ped.Handle] = modelHash;
+        }
+
         private void ApplyFireRateBoost(Ped player)
         {
             if (player == null || !player.Exists()) return;
-            _affectedWeaponPedHandles.Add(player.Handle);
+            TrackAffectedWeaponPed(player);
             Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
         }
 
