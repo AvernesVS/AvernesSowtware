@@ -27,7 +27,9 @@ namespace AvernesTreiner.Modules
         private bool _seatbelt = ConfigManager.GetBool("Vehicle", "Seatbelt", true);
         private bool _autoRepair = ConfigManager.GetBool("Vehicle", "AutoRepair", false);
         private Vehicle _driftVehicle;
+        private int _driftVehicleModelHash;
         private Vehicle _godModeVehicle;
+        private int _godModeVehicleModelHash;
         private int _lastEnteredVehicleHandle;
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
@@ -1503,11 +1505,13 @@ namespace AvernesTreiner.Modules
         private void ApplyVehicleGodMode(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists()) return;
-            if (_godModeVehicle != null && _godModeVehicle.Exists() && _godModeVehicle.Handle != vehicle.Handle)
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (_godModeVehicle != null && _godModeVehicle.Exists() &&
+                (_godModeVehicle.Handle != vehicle.Handle || _godModeVehicleModelHash != modelHash))
                 RestoreVehicleGodMode();
 
             bool newTarget = _godModeVehicle == null || !_godModeVehicle.Exists() ||
-                _godModeVehicle.Handle != vehicle.Handle;
+                _godModeVehicle.Handle != vehicle.Handle || _godModeVehicleModelHash != modelHash;
             if (enabled && newTarget)
                 Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, vehicle.Handle);
 
@@ -1525,11 +1529,14 @@ namespace AvernesTreiner.Modules
             Function.Call((Hash)0x4E20D2A627011E8E, vehicle.Handle, enabled ? 0.0f : 1.0f);
             Function.Call(Hash.SET_VEHICLE_STRONG, vehicle.Handle, enabled);
             _godModeVehicle = enabled ? vehicle : null;
+            _godModeVehicleModelHash = enabled ? modelHash : 0;
         }
 
         private void RestoreVehicleGodMode()
         {
-            if (_godModeVehicle != null && _godModeVehicle.Exists())
+            if (_godModeVehicle != null && _godModeVehicle.Exists() &&
+                (_godModeVehicleModelHash == 0 ||
+                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _godModeVehicle.Handle) == _godModeVehicleModelHash))
             {
                 Function.Call((Hash)0x59BF8C3D52C92F66, _godModeVehicle.Handle, true);
                 _godModeVehicle.IsInvincible = false;
@@ -1541,22 +1548,29 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_VEHICLE_STRONG, _godModeVehicle.Handle, false);
             }
             _godModeVehicle = null;
+            _godModeVehicleModelHash = 0;
         }
 
         private void ApplyDriftMode(Vehicle vehicle)
         {
             if (vehicle == null || !vehicle.Exists()) return;
-            if (_driftVehicle != null && _driftVehicle.Exists() && _driftVehicle.Handle != vehicle.Handle)
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (_driftVehicle != null && _driftVehicle.Exists() &&
+                (_driftVehicle.Handle != vehicle.Handle || _driftVehicleModelHash != modelHash))
                 RestoreDriftMode();
             Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, vehicle.Handle, true);
             _driftVehicle = vehicle;
+            _driftVehicleModelHash = modelHash;
         }
 
         private void RestoreDriftMode()
         {
-            if (_driftVehicle != null && _driftVehicle.Exists())
+            if (_driftVehicle != null && _driftVehicle.Exists() &&
+                (_driftVehicleModelHash == 0 ||
+                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _driftVehicle.Handle) == _driftVehicleModelHash))
                 Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, _driftVehicle.Handle, false);
             _driftVehicle = null;
+            _driftVehicleModelHash = 0;
         }
 
         private void RestoreNitroSpeedLimit()
