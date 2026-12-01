@@ -20,6 +20,7 @@ namespace AvernesTreiner.Modules
         private bool _freezeTime = ConfigManager.GetBool("World", "FreezeTime", false);
         private bool _moonGravity = ConfigManager.GetBool("World", "MoonGravity", false);
         private int _lastWorldSettingsApplyTime = 0;
+        private int _lastObservedGameTime;
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
@@ -163,6 +164,9 @@ namespace AvernesTreiner.Modules
         public void OnTick()
         {
             int now = Game.GameTime;
+            if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
+                _lastWorldSettingsApplyTime = 0;
+            _lastObservedGameTime = now;
             if (now - _lastWorldSettingsApplyTime < 250) return;
             _lastWorldSettingsApplyTime = now;
             if (_freezeTime) Function.Call(Hash.PAUSE_CLOCK, true);
