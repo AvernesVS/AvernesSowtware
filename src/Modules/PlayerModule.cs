@@ -597,19 +597,27 @@ namespace AvernesTreiner.Modules
 
                 int handle = ped.Handle;
                 if (_lastGodModePedHandle == handle)
-                    ApplyGodModeProtection(ped, false);
+                {
+                    try { ApplyGodModeProtection(ped, false); }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreGodMode", ex); }
+                }
 
                 if (_lastInvisiblePedHandle == handle)
                 {
-                    ped.IsVisible = true;
+                    try { ped.IsVisible = true; }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreVisibility", ex); }
                     _lastInvisiblePedHandle = 0;
                 }
 
                 if (_lastOxygenPedHandle == handle)
                 {
-                    ped.DrownsInWater = true;
-                    ped.DrownsInSinkingVehicle = true;
-                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, ped, 10.0f);
+                    try
+                    {
+                        ped.DrownsInWater = true;
+                        ped.DrownsInSinkingVehicle = true;
+                        Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, ped, 10.0f);
+                    }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreOxygen", ex); }
                     _lastOxygenPedHandle = 0;
                 }
             }
