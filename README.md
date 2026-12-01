@@ -25,6 +25,7 @@ Manual in-game regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
 
 - Added a persistent **Favorite Functions** menu: press F9 on a selected menu item to add or remove a shortcut; shortcuts navigate to the original action rather than duplicating it. Favorites are saved to `Documents/AvernesTreiner/Favorites.json`.
 - Added shared null-safe player/vehicle access and a bounded non-blocking model-streaming service used by standard and saved-vehicle spawning and ramp creation.
+- Centralized Mobile Radio and in-vehicle radio-control state so PlayerModule and VehicleModule no longer overwrite each other's global radio input settings.
 - Made current-vehicle deletion exit-first. It revalidates the entity, occupants, mission state and saved-vehicle protection before deletion.
 - Added Core-level exception isolation, throttled diagnostics, module initialization isolation, idempotent event unsubscription and model-request cancellation on script unload.
 - Restores PlayerModule effects when switching protagonists or unloading, and resets periodic timers when GTA's game clock moves backwards.
