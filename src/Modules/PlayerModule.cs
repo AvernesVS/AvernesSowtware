@@ -55,6 +55,9 @@ namespace AvernesTreiner.Modules
         private int _lastGodModePedHandle = 0;
         private int _lastInvisiblePedHandle = 0;
         private int _lastOxygenPedHandle = 0;
+        private Ped _lastPlayerEffectsPed;
+        private int _lastPlayerEffectsModelHash;
+        private int _lastPlayerEffectsModelCheckTime;
         private int _lastUnlockedSpecialAbilityModelHash = 0;
         private int _originalMaxWantedLevel = 5;
         private bool _neverWantedApplied = false;
@@ -512,6 +515,7 @@ namespace AvernesTreiner.Modules
             _lastMaintenanceTime = 0;
             _lastOnTickErrorLogTime = 0;
             _lastUnlockedSpecialAbilityModelHash = 0;
+            _lastPlayerEffectsModelCheckTime = 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
@@ -546,18 +550,26 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
-            Ped player = Game.Player.Character;
-            if (player != null && player.Exists())
+            Ped currentPlayer;
+            if (PlayerStateService.TryGetCharacter(out currentPlayer))
             {
-                ApplyGodModeProtection(player, false);
-                if (_isInvisible) player.IsVisible = true;
-                _lastInvisiblePedHandle = 0;
-                _lastOxygenPedHandle = 0;
-                player.DrownsInWater = true;
-                player.DrownsInSinkingVehicle = true;
-                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+                if (_lastPlayerEffectsPed != null)
+                    RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+
+                if (_lastPlayerEffectsPed == null || _lastPlayerEffectsPed.Handle != currentPlayer.Handle)
+                    RestoreEffectsFromPed(currentPlayer, Function.Call<int>(Hash.GET_ENTITY_MODEL, currentPlayer.Handle));
             }
+            else if (_lastPlayerEffectsPed != null)
+            {
+                RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+            }
+
+            _lastPlayerEffectsPed = null;
+            _lastPlayerEffectsModelHash = 0;
+            _lastGodModePedHandle = 0;
+            _lastInvisiblePedHandle = 0;
+            _lastOxygenPedHandle = 0;
+            Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
             Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
             // Restore normal radio controls; disabling the optional mobile radio must not lock vehicle radio input.
             Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
@@ -565,6 +577,39 @@ namespace AvernesTreiner.Modules
             {
                 Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
                 _neverWantedApplied = false;
+            }
+        }
+
+        private void RestoreEffectsFromPed(Ped ped, int expectedModelHash)
+        {
+            if (ped == null || !ped.Exists()) return;
+            try
+            {
+                if (expectedModelHash != 0 &&
+                    Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != expectedModelHash)
+                    return;
+
+                int handle = ped.Handle;
+                if (_lastGodModePedHandle == handle)
+                    ApplyGodModeProtection(ped, false);
+
+                if (_lastInvisiblePedHandle == handle)
+                {
+                    ped.IsVisible = true;
+                    _lastInvisiblePedHandle = 0;
+                }
+
+                if (_lastOxygenPedHandle == handle)
+                {
+                    ped.DrownsInWater = true;
+                    ped.DrownsInSinkingVehicle = true;
+                    Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, ped, 10.0f);
+                    _lastOxygenPedHandle = 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Player.RestorePreviousPed", ex);
             }
         }
 
@@ -607,6 +652,26 @@ namespace AvernesTreiner.Modules
             }
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
             if (player == null || !player.Exists() || player.IsDead) return;
+
+            // Restore effects on the previous protagonist before applying them to
+            // the new ped. This prevents old protagonists retaining invisibility,
+            // proofs or oxygen overrides after a character switch.
+            if (_lastPlayerEffectsPed == null ||
+                _lastPlayerEffectsPed.Handle != player.Handle ||
+                now < _lastPlayerEffectsModelCheckTime ||
+                now - _lastPlayerEffectsModelCheckTime >= 1000)
+            {
+                int currentModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle);
+                if (_lastPlayerEffectsPed != null &&
+                    (_lastPlayerEffectsPed.Handle != player.Handle ||
+                     (_lastPlayerEffectsModelHash != 0 && _lastPlayerEffectsModelHash != currentModelHash)))
+                {
+                    RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+                }
+                _lastPlayerEffectsPed = player;
+                _lastPlayerEffectsModelHash = currentModelHash;
+                _lastPlayerEffectsModelCheckTime = now;
+            }
 
             // These natives are explicitly frame-scoped and must run every frame.
             if (_superJump) Game.Player.SetSuperJumpThisFrame();
