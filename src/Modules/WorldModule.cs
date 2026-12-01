@@ -83,7 +83,12 @@ namespace AvernesTreiner.Modules
             var clearItem = new UIMenuItem(Localization.Get("World", "ClearArea", "Clear Traffic & Pedestrians"), Localization.Get("World", "ClearAreaDesc", "Removes NPCs and vehicles"));
             clearItem.Activated += (sender, selected) =>
             {
-                Ped player = Game.Player.Character;
+                Ped player;
+                if (!PlayerStateService.TryGetCharacter(out player))
+                {
+                    ConfigManager.Notify("~y~Clear Area unavailable: player not found.");
+                    return;
+                }
                 Function.Call(Hash.CLEAR_AREA_OF_PEDS, player.Position.X, player.Position.Y, player.Position.Z, 150.0f, 1);
                 Function.Call(Hash.CLEAR_AREA_OF_VEHICLES, player.Position.X, player.Position.Y, player.Position.Z, 150.0f, false, false, false, false, false);
                 ConfigManager.Notify("~g~Nearby area cleared!");
@@ -175,12 +180,18 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
-            // These are global game states; do not leave them altered after script unload.
-            Function.Call(Hash.PAUSE_CLOCK, false);
-            World.GravityLevel = 0;
-            Game.TimeScale = 1.0f;
-            Function.Call(Hash.SET_TIME_SCALE, 1.0f);
-            Function.Call(Hash.CLEAR_TIMECYCLE_MODIFIER);
+            // Restore each global state independently so one failed native cannot
+            // prevent the remaining game settings from being returned to defaults.
+            try { Function.Call(Hash.PAUSE_CLOCK, false); }
+            catch (Exception ex) { DiagnosticsManager.LogException("World.Abort.Clock", ex); }
+            try { World.GravityLevel = 0; }
+            catch (Exception ex) { DiagnosticsManager.LogException("World.Abort.Gravity", ex); }
+            try { Game.TimeScale = 1.0f; }
+            catch (Exception ex) { DiagnosticsManager.LogException("World.Abort.TimeScale", ex); }
+            try { Function.Call(Hash.SET_TIME_SCALE, 1.0f); }
+            catch (Exception ex) { DiagnosticsManager.LogException("World.Abort.TimeScaleNative", ex); }
+            try { Function.Call(Hash.CLEAR_TIMECYCLE_MODIFIER); }
+            catch (Exception ex) { DiagnosticsManager.LogException("World.Abort.Timecycle", ex); }
         }
     }
 }
