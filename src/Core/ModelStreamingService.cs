@@ -31,7 +31,7 @@ namespace AvernesTreiner.Core
             if (timeoutMilliseconds < 1) timeoutMilliseconds = 5000;
             if (Pending.Count >= MaximumPendingRequests)
             {
-                ReleaseModel(model);
+                // No REQUEST_MODEL was issued for this rejected request.
                 InvokeCompletion(completed, false);
                 DiagnosticsManager.LogWarning("ModelStreaming", "Pending model request limit reached; request rejected.");
                 return 0;
@@ -54,7 +54,7 @@ namespace AvernesTreiner.Core
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("ModelStreaming.Enqueue", ex);
-                ReleaseModel(model);
+                ReleaseModelIfUnused(model);
                 InvokeCompletion(completed, false);
                 return 0;
             }
@@ -102,7 +102,7 @@ namespace AvernesTreiner.Core
                 }
                 finally
                 {
-                    ReleaseModel(request.Model);
+                    ReleaseModelIfUnused(request.Model);
                 }
             }
         }
@@ -122,16 +122,35 @@ namespace AvernesTreiner.Core
                 if (Pending[i].Id != requestId) continue;
                 Model model = Pending[i].Model;
                 Pending.RemoveAt(i);
-                ReleaseModel(model);
+                ReleaseModelIfUnused(model);
                 return;
             }
         }
 
         public static void CancelAll()
         {
-            for (int i = Pending.Count - 1; i >= 0; i--)
-                ReleaseModel(Pending[i].Model);
+            HashSet<int> releasedHashes = new HashSet<int>();
+            List<Model> modelsToRelease = new List<Model>();
+            for (int i = 0; i < Pending.Count; i++)
+            {
+                Model model = Pending[i].Model;
+                if (releasedHashes.Add(model.Hash))
+                    modelsToRelease.Add(model);
+            }
             Pending.Clear();
+
+            for (int i = 0; i < modelsToRelease.Count; i++)
+                ReleaseModel(modelsToRelease[i]);
+        }
+
+        private static void ReleaseModelIfUnused(Model model)
+        {
+            if (model == null) return;
+            int hash = model.Hash;
+            for (int i = 0; i < Pending.Count; i++)
+                if (Pending[i].Model.Hash == hash)
+                    return;
+            ReleaseModel(model);
         }
 
         private static void InvokeCompletion(Action<bool> completed, bool loaded)
