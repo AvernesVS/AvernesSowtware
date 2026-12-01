@@ -105,7 +105,7 @@ namespace AvernesTreiner.Modules
             settingsMenu.AddItem(loadItem);
 
             var verItem = new UIMenuItem(
-                Localization.Get("Settings", "VersionLabel", "Version: v0.9.0"),
+                Localization.Get("Settings", "VersionLabel", "Version: v0.9.33"),
                 Localization.Get("Settings", "VersionDesc", "Official AvernesTreiner version"));
             settingsMenu.AddItem(verItem);
 
