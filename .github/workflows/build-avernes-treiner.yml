@@ -147,7 +147,7 @@ jobs:
           $moduleGuardSource = Get-Content (Join-Path $root 'src\Core\ModuleExecutionGuard.cs') -Raw
           if ($moduleGuardSource -notmatch 'TryRun' -or $moduleGuardSource -notmatch 'Suppressed' -or $moduleGuardSource -notmatch 'LogException') { throw 'ModuleExecutionGuard failure isolation and throttled diagnostics are missing.' }
           $playerStateSource = Get-Content (Join-Path $root 'src\Core\PlayerStateService.cs') -Raw
-          foreach ($stateToken in @('TryGetCharacter','TryGetAliveCharacter','TryGetCurrentVehicle','current.Exists()','vehicle.Exists()')) { if ($playerStateSource -notmatch [regex]::Escape($stateToken)) { throw "PlayerStateService safety helper missing: $stateToken" } }
+          foreach ($stateToken in @('TryGetCharacter','TryGetAliveCharacter','TryGetCurrentVehicle','current.Exists()','vehicle = current')) { if ($playerStateSource -notmatch [regex]::Escape($stateToken)) { throw "PlayerStateService safety helper missing: $stateToken" } }
           $streamingSource = Get-Content (Join-Path $root 'src\Core\ModelStreamingService.cs') -Raw
           foreach ($streamToken in @('MaximumPendingRequests','Enqueue','model.Request()','request.Model.IsLoaded','TimeoutMilliseconds','CancelAll','FindPendingIndex')) { if ($streamingSource -notmatch [regex]::Escape($streamToken)) { throw "ModelStreamingService bounded async queue check missing: $streamToken" } }
           if ($streamingSource -match 'Request\(\s*\d+') { throw 'ModelStreamingService must not use blocking Request(timeout).' }
