@@ -747,6 +747,12 @@ namespace AvernesTreiner.Modules
                 if (player == null || !player.Exists() || !model.IsLoaded)
                     throw new InvalidOperationException("Player or streamed vehicle model is no longer available.");
 
+                // Trailers and other seatless vehicles are valid saved vehicles.
+                // Query the model before creation and never force the protagonist
+                // into a driver seat that does not exist.
+                int modelSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, model.Hash);
+                if (modelSeatCount < 0) modelSeatCount = 0;
+
                 Vector3 position;
                 if (!TryFindSavedVehicleSpawnPosition(player, out position))
                 {
@@ -773,9 +779,17 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.LogInfo("SavedVehicles", "Customization completed: " + data.Name + ".");
 
                 VehicleModule.TrackSpawnedVehicle(vehicle, true);
-                player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
-                playerEnteredVehicle = player.IsInVehicle() && player.CurrentVehicle.Handle == vehicle.Handle;
-                VehicleModule.ActivateVehicleRadio(vehicle);
+                if (modelSeatCount > 0)
+                {
+                    player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
+                    playerEnteredVehicle = player.IsInVehicle() && player.CurrentVehicle.Handle == vehicle.Handle;
+                    VehicleModule.ActivateVehicleRadio(vehicle);
+                }
+                else
+                {
+                    ConfigManager.Notify("~y~This saved vehicle has no driver seat; it was spawned without entering it.");
+                    DiagnosticsManager.LogInfo("SavedVehicles", "Spawned seatless saved vehicle without attempting driver entry: " + data.Name + ".");
+                }
                 ConfigManager.Notify("~g~Saved vehicle loaded: ~w~" + data.Name);
                 DiagnosticsManager.LogInfo("SavedVehicles", "Spawn completed: " + data.Name + ", handle=" + vehicle.Handle + ".");
             }
