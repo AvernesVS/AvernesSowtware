@@ -298,7 +298,7 @@ namespace AvernesTreiner.Modules
                 }
                 else
                 {
-                    _autopilotStyle = 786468;          // Rushed/reckless preset without the Reverse (1024) driving flag
+                    _autopilotStyle = 1074528293;      // Fast pathfinding without the Reverse (1024) driving flag
                     _autopilotAggressiveness = 1.0f;
                 }
 
