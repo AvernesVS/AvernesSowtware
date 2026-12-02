@@ -240,12 +240,11 @@ namespace AvernesTreiner.Modules
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
-            // 0-2 are companion/respect/like (allies); never acquire them, even if
-            // a transient combat/mission marker is present. 3 is neutral; 4-5 hostile.
-            // Negative values and 255 are invalid/sentinel values and are rejected.
-            if (relationship < 0 || relationship > 5 || relationship <= 2)
+            // Some ordinary ambient civilians are reported as LIKE (2) rather than
+            // NEUTRAL (3) on this game build. Explicit friend/group exclusions remain active.
+            if (relationship < 2 || relationship > 5)
                 return false;
-            bool eligibleRelationship = relationship >= 3 && relationship <= 5;
+            bool eligibleRelationship = relationship >= 2 && relationship <= 5;
             bool fightingPlayer = Function.Call<bool>((Hash)0x4859F1FC66A6278E,
                 candidate.Handle, player.Handle);
 

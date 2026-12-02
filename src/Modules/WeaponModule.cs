@@ -203,8 +203,16 @@ namespace AvernesTreiner.Modules
             0x72B66B11u, // WEAPON_BATTLERIFLE
             0x1CF5FA48u, // WEAPON_HACKINGDEVICE
         };
-        private static string WeaponInventoryPath
+        // These hashes are unavailable in the pinned GTA V build 1.0.2245.0.
+        // Retain them for forward-compatible inventory parsing, but skip them in Story Mode.
+        private static readonly HashSet<uint> UnavailableGiveAllWeaponHashes = new HashSet<uint>
         {
+            0x184140A1u, 0x1BC4FDB9u, 0x45CD9CF3u, 0x6589186Au, 0x6E7DDDECu,
+            0xC78D71B4u, 0xD1D5F52Bu, 0xDB26713Au, 0xDBA2E809u, 0xF7F1E25Eu, 0xFEA23564u
+        };
+
+        private static string WeaponInventoryPath
+{
             get { return Path.Combine(ConfigManager.UserDataDirectoryPath, "WeaponInventory.json"); }
         }
 
@@ -222,12 +230,19 @@ namespace AvernesTreiner.Modules
                 int grantedWeapons = 0;
                 int attachedComponents = 0;
                 int extendedMagazines = 0;
-                foreach (WeaponHash weapon in Enum.GetValues(typeof(WeaponHash)))
+                int skippedUnsupportedWeapons = 0;
+                HashSet<uint> weaponsToGrant = new HashSet<uint>(KnownWeaponHashes);
+                foreach (WeaponHash weapon in Enum.GetValues(typeof(WeaponHash))) weaponsToGrant.Add((uint)weapon);
+                foreach (uint weaponHash in weaponsToGrant)
                 {
-                    uint weaponHash = (uint)weapon;
+                    if (UnavailableGiveAllWeaponHashes.Contains(weaponHash) || !Function.Call<bool>((Hash)0x937C71165CF334B3, weaponHash))
+                    {
+                        skippedUnsupportedWeapons++;
+                        continue;
+                    }
                     try
                     {
-                        player.Weapons.Give(weapon, 9999, false, true);
+                        player.Weapons.Give((WeaponHash)weaponHash, 9999, false, true);
                         if (!Function.Call<bool>(Hash.HAS_PED_GOT_WEAPON, player.Handle, weaponHash, false))
                         {
                             DiagnosticsManager.LogWarning("Weapons", "Give All Weapons could not verify weapon " + weaponHash + ".");
@@ -258,8 +273,8 @@ namespace AvernesTreiner.Modules
                         DiagnosticsManager.LogWarning("Weapons", "Could not grant weapon " + weaponHash + ": " + ex.Message);
                     }
                 }
-                DiagnosticsManager.LogInfo("Weapons", "Give All Weapons completed: " + grantedWeapons + " weapons, " + attachedComponents + " verified attachments, " + extendedMagazines + " verified extended magazines.");
-                ConfigManager.Notify("~g~Weapons: " + grantedWeapons + " | Attachments: " + attachedComponents + " | Extended mags: " + extendedMagazines);
+                DiagnosticsManager.LogInfo("Weapons", "Give All Weapons completed: " + grantedWeapons + " weapons, " + attachedComponents + " verified attachments, " + extendedMagazines + " verified extended magazines, " + skippedUnsupportedWeapons + " unsupported hashes skipped.");
+                ConfigManager.Notify("~g~Weapons: " + grantedWeapons + " | Attachments: " + attachedComponents + " | Skipped: " + skippedUnsupportedWeapons);
             };
             weapMenu.AddItem(giveAll);
 

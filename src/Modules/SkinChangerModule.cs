@@ -44,6 +44,11 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Skins", "SafeModeDesc",
                     "Edits clothing and accessories on the current protagonist without changing the character model."));
             appearanceMenu.AddItem(info);
+            var resetAppearance = new UIMenuItem(
+                Localization.Get("Skins", "ResetAppearance", "Reset appearance"),
+                Localization.Get("Skins", "ResetAppearanceDesc", "Restore the character model's default outfit and remove all accessories."));
+            resetAppearance.Activated += (sender, selected) => ResetAppearance();
+            appearanceMenu.AddItem(resetAppearance);
 
             var componentNames = new List<object>();
             for (int i = 0; i < ComponentNames.Length; i++)
@@ -101,6 +106,8 @@ namespace AvernesTreiner.Modules
             _propTextureItem.OnListChanged += (sender, index) => ApplyPropTexture(index);
 
             appearanceMenu.OnMenuOpen += (sender) => RefreshAllSelections();
+            DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
+            DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
         }
 
         private static List<object> BuildNumberList(int count)
@@ -134,10 +141,14 @@ namespace AvernesTreiner.Modules
             Ped ped;
             if (!TryGetPed(out ped)) return;
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
+            int drawableCount = Math.Max(0, Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component));
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
+            drawable = drawableCount == 0 ? 0 : Clamp(drawable, 0, drawableCount - 1);
+            SetNumericItems(_drawableItem, drawableCount, drawable);
+            int textureCount = drawableCount == 0 ? 0 : Math.Max(0,
+                Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable));
             int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
-            _drawableItem.Index = Clamp(drawable, 0, 255);
-            _textureItem.Index = Clamp(texture, 0, 63);
+            SetNumericItems(_textureItem, textureCount, texture);
         }
 
         private void ApplyComponentDrawable(int drawable)
@@ -146,16 +157,30 @@ namespace AvernesTreiner.Modules
             if (!TryGetPed(out ped)) return;
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
-            if (drawable < 0 || drawable >= count)
+            if (drawable < 0 || drawable >= count ||
+                !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, 0))
             {
+                RefreshComponentSelection();
                 ConfigManager.Notify("~y~That clothing style is not available for this character.");
-                RefreshAllSelections();
                 return;
             }
 
             Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, drawable, 0, 0);
-            _drawableItem.Index = drawable;
-            _textureItem.Index = 0;
+            int applied = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
+            if (applied != drawable)
+            {
+                RefreshComponentSelection();
+                ConfigManager.Notify("~r~The game rejected this clothing style.");
+                DiagnosticsManager.LogWarning("SkinChanger", "Clothing drawable rejected: component=" + component + ", drawable=" + drawable + ".");
+                return;
+            }
+            if (component == 8 || component == 11)
+            {
+                ClearDependentOverlays(ped);
+                EnsureTorsoVariationValid(ped);
+            }
+            RefreshComponentSelection();
+            DiagnosticsManager.LogInfo("SkinChanger", "Clothing changed: component=" + component + ", drawable=" + drawable + ".");
             ConfigManager.Notify("~g~Appearance updated.");
         }
 
@@ -166,14 +191,25 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             int count = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable);
-            if (texture < 0 || texture >= count)
+            if (count <= 0 || texture < 0 || texture >= count ||
+                !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, texture))
             {
+                RefreshComponentSelection();
                 ConfigManager.Notify("~y~That texture is not available for this clothing style.");
-                RefreshAllSelections();
                 return;
             }
 
             Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, drawable, texture, 0);
+            int appliedTexture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
+            if (appliedTexture != texture)
+            {
+                RefreshComponentSelection();
+                ConfigManager.Notify("~r~The game rejected this clothing texture.");
+                DiagnosticsManager.LogWarning("SkinChanger", "Clothing texture rejected: component=" + component + ", texture=" + texture + ".");
+                return;
+            }
+            RefreshComponentSelection();
+            DiagnosticsManager.LogInfo("SkinChanger", "Clothing texture changed: component=" + component + ", texture=" + texture + ".");
             ConfigManager.Notify("~g~Appearance texture updated.");
         }
 
@@ -184,10 +220,12 @@ namespace AvernesTreiner.Modules
             int slot = Clamp(_propItem.Index, 0, PropIds.Length - 1);
             int propId = PropIds[slot];
             int drawable = Function.Call<int>((Hash)0x898CC20EA75BACD8, ped.Handle, propId);
-            _propDrawableItem.Index = drawable < 0 ? 0 : Clamp(drawable + 1, 0, 256);
-            int texture = drawable < 0 ? 0 :
-                Function.Call<int>((Hash)0xE131A28626F81AB2, ped.Handle, propId);
-            _propTextureItem.Index = Clamp(texture, 0, 63);
+            int drawableCount = Math.Max(0, Function.Call<int>((Hash)0x5FAF9754E789FB47, ped.Handle, propId));
+            SetPropDrawableItems(drawableCount, drawable);
+            int textureCount = drawable < 0 ? 0 : Math.Max(0,
+                Function.Call<int>((Hash)0xA6E7F1CEB523E171, ped.Handle, propId, drawable));
+            int texture = drawable < 0 ? 0 : Function.Call<int>((Hash)0xE131A28626F81AB2, ped.Handle, propId);
+            SetNumericItems(_propTextureItem, textureCount, texture);
         }
 
         private void ApplyPropDrawable(int drawable)
@@ -198,21 +236,29 @@ namespace AvernesTreiner.Modules
             if (drawable < 0)
             {
                 Function.Call((Hash)0x0943E5B8E078E76E, ped.Handle, propId);
-                _propDrawableItem.Index = 0;
-                _propTextureItem.Index = 0;
+                RefreshPropSelection();
+                DiagnosticsManager.LogInfo("SkinChanger", "Accessory removed: prop=" + propId + ".");
                 return;
             }
 
             int count = Function.Call<int>((Hash)0x5FAF9754E789FB47, ped.Handle, propId);
             if (drawable >= count)
             {
-                ConfigManager.Notify("~y~That accessory is not available for this character.");
                 RefreshPropSelection();
+                ConfigManager.Notify("~y~That accessory is not available for this character.");
                 return;
             }
             Function.Call((Hash)0x93376B65A266EB5F, ped.Handle, propId, drawable, 0, true);
-            _propDrawableItem.Index = drawable + 1;
-            _propTextureItem.Index = 0;
+            int applied = Function.Call<int>((Hash)0x898CC20EA75BACD8, ped.Handle, propId);
+            if (applied != drawable)
+            {
+                RefreshPropSelection();
+                ConfigManager.Notify("~r~The game rejected this accessory.");
+                DiagnosticsManager.LogWarning("SkinChanger", "Accessory drawable rejected: prop=" + propId + ", drawable=" + drawable + ".");
+                return;
+            }
+            RefreshPropSelection();
+            DiagnosticsManager.LogInfo("SkinChanger", "Accessory changed: prop=" + propId + ", drawable=" + drawable + ".");
             ConfigManager.Notify("~g~Accessory updated.");
         }
 
@@ -222,15 +268,89 @@ namespace AvernesTreiner.Modules
             if (!TryGetPed(out ped)) return;
             int propId = PropIds[Clamp(_propItem.Index, 0, PropIds.Length - 1)];
             int drawable = Function.Call<int>((Hash)0x898CC20EA75BACD8, ped.Handle, propId);
-            if (drawable < 0) return;
+            if (drawable < 0) { RefreshPropSelection(); return; }
             int count = Function.Call<int>((Hash)0xA6E7F1CEB523E171, ped.Handle, propId, drawable);
-            if (texture < 0 || texture >= count)
+            if (count <= 0 || texture < 0 || texture >= count)
             {
-                ConfigManager.Notify("~y~That accessory texture is not available.");
                 RefreshPropSelection();
+                ConfigManager.Notify("~y~That accessory texture is not available.");
                 return;
             }
             Function.Call((Hash)0x93376B65A266EB5F, ped.Handle, propId, drawable, texture, true);
+            int appliedTexture = Function.Call<int>((Hash)0xE131A28626F81AB2, ped.Handle, propId);
+            if (appliedTexture != texture)
+            {
+                RefreshPropSelection();
+                ConfigManager.Notify("~r~The game rejected this accessory texture.");
+                DiagnosticsManager.LogWarning("SkinChanger", "Accessory texture rejected: prop=" + propId + ", texture=" + texture + ".");
+                return;
+            }
+            RefreshPropSelection();
+            DiagnosticsManager.LogInfo("SkinChanger", "Accessory texture changed: prop=" + propId + ", texture=" + texture + ".");
+            ConfigManager.Notify("~g~Accessory texture updated.");
+        }
+
+        private void ClearDependentOverlays(Ped ped)
+        {
+            int[] dependentComponents = new int[] { 1, 5, 9, 10 };
+            for (int i = 0; i < dependentComponents.Length; i++)
+            {
+                int component = dependentComponents[i];
+                int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
+                if (count > 0 && Function.Call<bool>((Hash)0xE825F6B6CEA7671D,
+                    ped.Handle, component, 0, 0))
+                    Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, 0, 0, 0);
+            }
+            DiagnosticsManager.LogDetail("SkinChanger", "Dependent mission outfit overlay slots normalized after top/undershirt change.");
+        }
+
+        private void EnsureTorsoVariationValid(Ped ped)
+        {
+            const int torsoComponent = 3;
+            int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, torsoComponent);
+            int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, torsoComponent);
+            if (Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, drawable, texture)) return;
+            int drawableCount = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, torsoComponent);
+            for (int candidateDrawable = 0; candidateDrawable < drawableCount; candidateDrawable++)
+            {
+                int textureCount = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, torsoComponent, candidateDrawable);
+                for (int candidateTexture = 0; candidateTexture < textureCount; candidateTexture++)
+                {
+                    if (!Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, candidateDrawable, candidateTexture)) continue;
+                    Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, torsoComponent, candidateDrawable, candidateTexture, 0);
+                    DiagnosticsManager.LogInfo("SkinChanger", "Invalid torso variation was replaced with the first valid model variation.");
+                    return;
+                }
+            }
+        }
+
+        private void SetNumericItems(UIMenuListItem item, int count, int selected)
+        {
+            if (item == null) return;
+            int visibleCount = Math.Max(1, count);
+            item.Items.Clear();
+            for (int i = 0; i < visibleCount; i++) item.Items.Add(i);
+            item.Index = count <= 0 ? 0 : Clamp(selected, 0, count - 1);
+        }
+
+        private void SetPropDrawableItems(int drawableCount, int currentDrawable)
+        {
+            if (_propDrawableItem == null) return;
+            _propDrawableItem.Items.Clear();
+            _propDrawableItem.Items.Add(Localization.Get("Skins", "None", "None"));
+            for (int i = 0; i < drawableCount; i++) _propDrawableItem.Items.Add(i);
+            _propDrawableItem.Index = currentDrawable < 0 ? 0 : Clamp(currentDrawable + 1, 0, drawableCount);
+        }
+
+        private void ResetAppearance()
+        {
+            Ped ped;
+            if (!TryGetPed(out ped)) return;
+            Function.Call((Hash)0x45EEE61580806D63, ped.Handle);
+            for (int i = 0; i < PropIds.Length; i++) Function.Call((Hash)0x0943E5B8E078E76E, ped.Handle, PropIds[i]);
+            RefreshAllSelections();
+            DiagnosticsManager.LogInfo("SkinChanger", "Default protagonist appearance restored.");
+            ConfigManager.Notify("~g~Default appearance restored.");
         }
 
         private static int Clamp(int value, int minimum, int maximum)

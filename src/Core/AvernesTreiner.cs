@@ -128,6 +128,8 @@ namespace AvernesTreiner
                 if (!ModuleExecutionGuard.TryRun(module.Name + ".Initialize",
                     delegate { module.Initialize(_mainMenu, _menuPool); }))
                     _disabledModules.Add(module);
+                else
+                    DiagnosticsManager.LogInfo("Modules", module.Name + " module initialized.");
             }
 
             foreach (UIMenu menu in _menuPool.ToList())

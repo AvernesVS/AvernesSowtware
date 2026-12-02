@@ -37,6 +37,11 @@ namespace AvernesTreiner.Modules
         private bool _waypointFocusActive;
         private int _waypointLastCollisionRequestTime;
         private int _waypointLastProbeTime;
+        private int _lastObservedPlayerPedHandle;
+        private bool _wasPlayerDead;
+        private int _respawnCollisionUntil;
+        private int _respawnLastCollisionRequestTime;
+        private bool _respawnFocusActive;
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
             1200.0f, 1000.0f, 900.0f, 800.0f, 700.0f, 600.0f, 500.0f,
@@ -67,6 +72,7 @@ namespace AvernesTreiner.Modules
                     _waypointAttempts = 0;
                     _waypointTeleportPending = true;
                     _waypointFocusActive = true;
+                    DiagnosticsManager.LogInfo("Teleport", "Waypoint teleport requested: " + _waypointX + ", " + _waypointY + ".");
                     Function.Call(Hash._SET_FOCUS_AREA, _waypointX, _waypointY, 500.0f, 0.0f, 0.0f, 0.0f);
                     _waypointLoadSceneStarted = Function.Call<bool>(Hash.NEW_LOAD_SCENE_START,
                         _waypointX, _waypointY, 500.0f,
@@ -94,13 +100,13 @@ namespace AvernesTreiner.Modules
             // Famous Locations
             AddLocation(teleMenu, Localization.Get("Teleport", "MazeBank", "Maze Bank Summit"), new Vector3(-75.015f, -818.215f, 327.376f));
             AddLocation(teleMenu, Localization.Get("Teleport", "VinewoodSign", "Vinewood Sign"), new Vector3(711.362f, 1198.134f, 349.726f));
-            AddLocation(teleMenu, Localization.Get("Teleport", "MountChiliad", "Mount Chiliad Summit"), new Vector3(450.718f, 5566.614f, 807.383f));
+            AddLocation(teleMenu, Localization.Get("Teleport", "MountChiliad", "Mount Chiliad Summit"), new Vector3(450.718f, 5566.614f, 806.183f));
             AddLocation(teleMenu, Localization.Get("Teleport", "Airport", "Los Santos International Airport"), new Vector3(-1037.7f, -2737.8f, 14.9f));
             AddLocation(teleMenu, Localization.Get("Teleport", "DelPerroPier", "Del Perro Pier"), new Vector3(-1850.127f, -1231.751f, 14.217f));
             AddLocation(teleMenu, Localization.Get("Teleport", "FortZancudo", "Fort Zancudo Military Base"), new Vector3(-2047.0f, 3132.0f, 33.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "Prison", "Bolingbroke Penitentiary"), new Vector3(1846.0f, 2585.0f, 46.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "SandyShoresAirfield", "Sandy Shores Airfield"), new Vector3(1710.2f, 3256.0f, 42.3f));
-            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), new Vector3(3615.0f, 3740.0f, 28.0f));
+            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), new Vector3(3525.495f, 3705.301f, 20.992f));
             AddLocation(teleMenu, Localization.Get("Teleport", "GalileoObservatory", "Galileo Observatory"), new Vector3(-438.804f, 1076.097f, 353.611f));
         }
 
@@ -131,6 +137,20 @@ namespace AvernesTreiner.Modules
             if (_waypointTeleportPending) CancelWaypointTeleport();
             if (_directTeleportPending) CancelDirectTeleport();
 
+            Ped player;
+            if (PlayerStateService.TryGetCharacter(out player) && !player.IsInVehicle())
+            {
+                Vector3 delta = destination - player.Position;
+                float distanceSquared = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z;
+                if (distanceSquared <= 100.0f)
+                {
+                    Function.Call(Hash.REQUEST_COLLISION_AT_COORD, destination.X, destination.Y, destination.Z);
+                    ApplyTeleportEntity(targetHandle, destination, settleLandVehicle);
+                    DiagnosticsManager.LogInfo("Teleport", "Immediate local teleport completed: " + (label ?? "nearby destination") + ".");
+                    ConfigManager.Notify("~g~Teleport completed.");
+                    return;
+                }
+            }
             _directTeleportTargetHandle = targetHandle;
             _directTeleportDestination = destination;
             _directTeleportSettleLandVehicle = settleLandVehicle;
@@ -146,6 +166,7 @@ namespace AvernesTreiner.Modules
                 destination.X, destination.Y, destination.Z,
                 0.0f, 0.0f, 0.0f, 300.0f, 0);
             RequestDirectTeleportCollision();
+            DiagnosticsManager.LogInfo("Teleport", "Direct teleport requested: " + (label ?? "custom destination") + ", target=" + targetHandle + ".");
             ConfigManager.Notify("~b~Loading destination and collision...");
         }
 
@@ -155,6 +176,7 @@ namespace AvernesTreiner.Modules
             Function.Call(Hash.REQUEST_COLLISION_AT_COORD, pos.X, pos.Y, pos.Z);
             Function.Call(Hash.SET_ENTITY_COORDS_NO_OFFSET, targetHandle,
                 pos.X, pos.Y, pos.Z, false, false, false);
+            Function.Call(Hash.SET_ENTITY_VELOCITY, targetHandle, 0.0f, 0.0f, 0.0f);
 
             // Cars and motorcycles can otherwise remain slightly below/above the
             // streamed road surface after a distant teleport. Do not ground boats,
@@ -224,6 +246,20 @@ namespace AvernesTreiner.Modules
             int elapsed = now - _directTeleportStartTime;
             bool sceneLoaded = Function.Call<bool>(Hash.IS_NEW_LOAD_SCENE_LOADED);
             bool streamingReady = sceneLoaded || !_directTeleportLoadSceneStarted || elapsed >= 4000;
+            bool humaneLabsInterior = Math.Abs(_directTeleportDestination.X - 3525.495f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 3705.301f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 20.992f) < 0.1f;
+            bool mountChiliadSummit = Math.Abs(_directTeleportDestination.X - 450.718f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 5566.614f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 806.183f) < 0.1f;
+            if ((humaneLabsInterior || mountChiliadSummit) && elapsed >= 1000 && streamingReady)
+            {
+                int completedTarget = _directTeleportTargetHandle;
+                ApplyTeleportEntity(completedTarget, _directTeleportDestination, false);
+                _directTeleportPending = false;
+                _directTeleportTargetHandle = 0;
+                StopDirectTeleportStreaming();
+                string destinationName = humaneLabsInterior ? "Humane Labs interior" : "Mount Chiliad summit ground point";
+                DiagnosticsManager.LogInfo("Teleport", destinationName + " teleport completed at its fixed coordinate.");
+                ConfigManager.Notify("~g~Teleported: " + destinationName);
+                return;
+            }
             if (elapsed >= 1000 && streamingReady &&
                 now - _directTeleportLastProbeTime >= 250)
             {
@@ -280,12 +316,19 @@ namespace AvernesTreiner.Modules
                     else if (waterFound)
                         destination.Z = waterZ + 1.0f;
 
-                    ApplyTeleportEntity(_directTeleportTargetHandle, destination,
-                        _directTeleportSettleLandVehicle);
-                    string message = string.IsNullOrEmpty(_directTeleportLabel)
+                    int completedTarget = _directTeleportTargetHandle;
+                    string completedLabel = _directTeleportLabel;
+                    ApplyTeleportEntity(completedTarget, destination, _directTeleportSettleLandVehicle);
+                    // Critical: clear the pending flag before returning. Without this,
+                    // ProcessDirectTeleport reapplies the same coordinates every tick,
+                    // snapping the player back and making movement appear frozen.
+                    _directTeleportPending = false;
+                    _directTeleportTargetHandle = 0;
+                    string message = string.IsNullOrEmpty(completedLabel)
                         ? "~g~Teleport completed."
-                        : "~g~Teleported: " + _directTeleportLabel;
+                        : "~g~Teleported: " + completedLabel;
                     StopDirectTeleportStreaming();
+                    DiagnosticsManager.LogInfo("Teleport", "Direct teleport completed: " + (completedLabel ?? "custom destination") + ", target=" + completedTarget + ".");
                     ConfigManager.Notify(message);
                     return;
                 }
@@ -294,12 +337,14 @@ namespace AvernesTreiner.Modules
             if (elapsed > 20000)
             {
                 CancelDirectTeleport();
+                DiagnosticsManager.LogWarning("Teleport", "Direct teleport timed out because no safe collision surface was confirmed.");
                 ConfigManager.Notify("~r~Destination collision did not load. No teleport was made.");
             }
         }
 
         private void CancelDirectTeleport()
         {
+            if (_directTeleportPending) DiagnosticsManager.LogInfo("Teleport", "Direct teleport cancelled.");
             _directTeleportPending = false;
             _directTeleportTargetHandle = 0;
             StopDirectTeleportStreaming();
@@ -351,6 +396,9 @@ namespace AvernesTreiner.Modules
             _waypointLoadSceneStarted = false;
             _waypointFocusActive = false;
             _waypointTargetHandle = 0;
+            if (_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+            _respawnFocusActive = false;
+            _respawnCollisionUntil = 0;
         }
 
         public void OnTick()
@@ -372,11 +420,15 @@ namespace AvernesTreiner.Modules
                 _waypointLoadSceneStarted = false;
                 _waypointFocusActive = false;
                 _waypointTargetHandle = 0;
+                if (_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                _respawnFocusActive = false;
+                _respawnCollisionUntil = 0;
             }
         }
 
         private void OnTickCore()
         {
+            MaintainRespawnCollision();
             if (_directTeleportPending)
             {
                 ProcessDirectTeleport();
@@ -480,12 +532,53 @@ namespace AvernesTreiner.Modules
             if (elapsed > 20000 || _waypointAttempts > 1200)
             {
                 CancelWaypointTeleport();
+                DiagnosticsManager.LogWarning("Teleport", "Waypoint teleport timed out without a safe ground/water/navmesh result.");
                 ConfigManager.Notify("~r~Could not resolve a safe surface at this waypoint. No teleport was made.");
             }
         }
 
-        private void RequestWaypointCollision()
+        private void MaintainRespawnCollision()
         {
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player)) return;
+            if (player.IsDead)
+            {
+                _wasPlayerDead = true;
+                if (_directTeleportPending) CancelDirectTeleport();
+                if (_waypointTeleportPending) CancelWaypointTeleport();
+                return;
+            }
+            if (_lastObservedPlayerPedHandle == 0) _lastObservedPlayerPedHandle = player.Handle;
+            if (_wasPlayerDead || (_lastObservedPlayerPedHandle != 0 && _lastObservedPlayerPedHandle != player.Handle))
+            {
+                _wasPlayerDead = false;
+                _lastObservedPlayerPedHandle = player.Handle;
+                _respawnCollisionUntil = Game.GameTime + 3000;
+                _respawnLastCollisionRequestTime = 0;
+                _respawnFocusActive = true;
+                Function.Call(Hash._SET_FOCUS_AREA, player.Position.X, player.Position.Y, player.Position.Z, 0.0f, 0.0f, 0.0f);
+                DiagnosticsManager.LogInfo("Teleport", "Respawn detected; refreshing nearby collision and scene streaming.");
+            }
+            if (_respawnCollisionUntil == 0) return;
+            int now = Game.GameTime;
+            if (now >= _respawnCollisionUntil)
+            {
+                _respawnCollisionUntil = 0;
+                if (_respawnFocusActive) Function.Call(Hash.CLEAR_FOCUS);
+                _respawnFocusActive = false;
+                return;
+            }
+            if (now - _respawnLastCollisionRequestTime >= 250)
+            {
+                _respawnLastCollisionRequestTime = now;
+                Vector3 position = player.Position;
+                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, position.X, position.Y, position.Z);
+                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, position.X, position.Y, position.Z + 50.0f);
+            }
+        }
+
+        private void RequestWaypointCollision()
+{
             // Ask for collision at several elevations; one high-altitude request
             // is not enough for every terrain and interior streaming state.
             Function.Call(Hash.REQUEST_COLLISION_AT_COORD, _waypointX, _waypointY, 1000.0f);
@@ -503,6 +596,7 @@ namespace AvernesTreiner.Modules
             {
                 ApplyTeleportEntity(_waypointTargetHandle, destination, settleLandVehicle);
                 StopWaypointStreaming();
+                DiagnosticsManager.LogInfo("Teleport", "Waypoint teleport completed: target=" + _waypointTargetHandle + ".");
                 ConfigManager.Notify(message);
             }
             else
@@ -515,6 +609,7 @@ namespace AvernesTreiner.Modules
 
         private void CancelWaypointTeleport()
         {
+            if (_waypointTeleportPending) DiagnosticsManager.LogInfo("Teleport", "Waypoint teleport cancelled.");
             _waypointTeleportPending = false;
             _waypointTargetHandle = 0;
             StopWaypointStreaming();
