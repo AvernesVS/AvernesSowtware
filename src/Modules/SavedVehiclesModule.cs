@@ -837,7 +837,13 @@ namespace AvernesTreiner.Modules
             if (data.PlateStyle >= 0 && data.PlateStyle <= 5)
                 Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT_INDEX, handle, data.PlateStyle);
             if (!string.IsNullOrEmpty(data.PlateText))
-                Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT, handle, data.PlateText);
+            {
+                // GTA V accepts at most eight plate characters. Older or manually
+                // edited JSON must not pass an oversized string to the native.
+                string plateText = data.PlateText.Trim();
+                if (plateText.Length > 8) plateText = plateText.Substring(0, 8);
+                Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT, handle, plateText);
+            }
             if (data.Livery >= 0)
             {
                 int liveryCount = Function.Call<int>(Hash.GET_VEHICLE_LIVERY_COUNT, handle);
