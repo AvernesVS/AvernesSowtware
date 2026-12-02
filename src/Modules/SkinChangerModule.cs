@@ -165,7 +165,7 @@ namespace AvernesTreiner.Modules
                 if (_componentDrawableValues.Count > 0)
                     textureDrawable = _componentDrawableValues[0];
             }
-            SetNumericItems(_drawableItem, _componentDrawableValues.Count, selectedDrawableIndex);
+            SetComponentDrawableItems(selectedDrawableIndex);
             int textureCount = drawableCount == 0 || _componentDrawableValues.Count == 0 ? 0 : Math.Max(0,
                 Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, textureDrawable));
             int texture = textureDrawable == drawable
@@ -389,6 +389,30 @@ namespace AvernesTreiner.Modules
                 }
             }
             DiagnosticsManager.LogWarning("SkinChanger", "No safe torso variation was found within the bounded fallback scan.");
+        }
+
+        private void SetComponentDrawableItems(int selectedIndex)
+        {
+            if (_drawableItem == null) return;
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                _drawableItem.Items.Clear();
+                if (_componentDrawableValues.Count == 0)
+                    _drawableItem.Items.Add(0);
+                else
+                {
+                    for (int i = 0; i < _componentDrawableValues.Count; i++)
+                        _drawableItem.Items.Add(_componentDrawableValues[i]);
+                }
+                _drawableItem.Index = _componentDrawableValues.Count == 0
+                    ? 0 : Clamp(selectedIndex, 0, _componentDrawableValues.Count - 1);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
+            }
         }
 
         private void SetNumericItems(UIMenuListItem item, int count, int selected)
