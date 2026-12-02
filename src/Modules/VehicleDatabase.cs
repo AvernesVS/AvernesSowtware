@@ -2,7 +2,7 @@ namespace AvernesTreiner.Modules
 {
     /// <summary>
     /// Additional built-in vehicle model names for GTA V Legacy 1.0.2245.0.
-    ///     /// Includes only base-game and DLC vehicle models available on the pinned Legacy build.
+    /// Includes only base-game and DLC vehicle models available on the pinned Legacy build.
     /// Later DLC entries are excluded even when their hashes are known to the script.
     /// </summary>
     public static class VehicleDatabase
