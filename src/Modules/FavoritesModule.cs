@@ -386,6 +386,8 @@ namespace AvernesTreiner.Modules
 
             string temporaryPath = StoragePath + ".tmp";
             string backupPath = StoragePath + ".bak";
+            string previousBackupPath = StoragePath + ".bak.previous";
+            bool previousBackupMoved = false;
             try
             {
                 string directory = Path.GetDirectoryName(StoragePath);
@@ -405,8 +407,24 @@ namespace AvernesTreiner.Modules
                         throw new InvalidDataException("Favorites.json became unreadable; refusing to replace it.");
                     }
 
-                    // Replace atomically and retain the previous valid catalog as backup.
-                    File.Replace(temporaryPath, StoragePath, backupPath);
+                    // Preserve the last backup until the next atomic replacement succeeds.
+                    if (File.Exists(backupPath))
+                    {
+                        if (File.Exists(previousBackupPath)) File.Delete(previousBackupPath);
+                        File.Move(backupPath, previousBackupPath);
+                        previousBackupMoved = true;
+                    }
+
+                    try
+                    {
+                        File.Replace(temporaryPath, StoragePath, backupPath);
+                    }
+                    catch
+                    {
+                        if (previousBackupMoved && !File.Exists(backupPath) && File.Exists(previousBackupPath))
+                            File.Move(previousBackupPath, backupPath);
+                        throw;
+                    }
                 }
                 else
                 {
