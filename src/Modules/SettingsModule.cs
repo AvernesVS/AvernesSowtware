@@ -95,6 +95,9 @@ namespace AvernesTreiner.Modules
                 {
                     Localization.LoadLanguage(ConfigManager.Language);
                     ConfigManager.Notify(Localization.Get("Settings", "SettingsLoaded", "Settings loaded."));
+                    // The kernel reloads every active module before rebuilding menus.
+                    // This is required for runtime effects (including Player God Mode)
+                    // to be applied immediately, not merely reflected in checkboxes.
                     if (_requestMenuRebuild != null) _requestMenuRebuild(true);
                 }
                 else
