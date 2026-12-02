@@ -672,7 +672,7 @@ namespace AvernesTreiner.Modules
         private void SpawnSavedVehicle(SavedVehicleData data)
         {
             Ped player;
-            if (!PlayerStateService.TryGetCharacter(out player))
+            if (!PlayerStateService.TryGetAliveCharacter(out player))
             {
                 ConfigManager.Notify("~r~Player not found.");
                 return;
@@ -715,7 +715,7 @@ namespace AvernesTreiner.Modules
                 }
 
                 Ped activePlayer;
-                if (!PlayerStateService.TryGetCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
+                if (!PlayerStateService.TryGetAliveCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
                 {
                     ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Saved vehicle spawn cancelled because the active character changed."));
                     return;
