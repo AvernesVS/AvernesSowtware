@@ -235,8 +235,10 @@ namespace AvernesTreiner.Modules
             if (playerRelationshipGroup != 0 && candidateRelationshipGroup == playerRelationshipGroup)
                 return false;
 
-            if (Function.Call<bool>((Hash)0x12534C348C6CB68B, candidate.Handle))
-                return false;
+            // Do not reject IS_PED_FRIEND here: on build 1.0.2245.0 it
+            // also classifies ordinary LIKE (2) civilians as friends, which
+            // contradicts the intended neutral/peaceful-NPC targeting behavior.
+            // Bodyguards and squad members are already excluded by relationship groups.
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
