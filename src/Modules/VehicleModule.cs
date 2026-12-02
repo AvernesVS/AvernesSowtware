@@ -1801,8 +1801,13 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
+                // The player ped can temporarily disappear during death, respawn,
+                // or a model switch. Never leave proofs/strong state on the last
+                // trainer-protected vehicle when its owner is unavailable.
+                RestoreVehicleGodMode();
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                RestoreDriftMode();
                 ClearPendingVehicleDeletion();
                 return;
             }
