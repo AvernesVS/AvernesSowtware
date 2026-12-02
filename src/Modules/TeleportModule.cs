@@ -71,6 +71,11 @@ namespace AvernesTreiner.Modules
                     _waypointStartTime = Game.GameTime;
                     _waypointAttempts = 0;
                     _waypointTeleportPending = true;
+                    if (_respawnFocusActive)
+                    {
+                        Function.Call(Hash.CLEAR_FOCUS);
+                        _respawnFocusActive = false;
+                    }
                     _waypointFocusActive = true;
                     DiagnosticsManager.LogInfo("Teleport", "Waypoint teleport requested: " + _waypointX + ", " + _waypointY + ".");
                     Function.Call(Hash._SET_FOCUS_AREA, _waypointX, _waypointY, 500.0f, 0.0f, 0.0f, 0.0f);
@@ -159,6 +164,11 @@ namespace AvernesTreiner.Modules
             _directTeleportLastProbeTime = 0;
             _directTeleportLabel = label;
             _directTeleportPending = true;
+            if (_respawnFocusActive)
+            {
+                Function.Call(Hash.CLEAR_FOCUS);
+                _respawnFocusActive = false;
+            }
             _directTeleportFocusActive = true;
             Function.Call(Hash._SET_FOCUS_AREA, destination.X, destination.Y, destination.Z,
                 0.0f, 0.0f, 0.0f);
@@ -410,7 +420,7 @@ namespace AvernesTreiner.Modules
                 bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
                 if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
                 if (_waypointLoadSceneStarted && !directActive) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
-                if (_directTeleportFocusActive || _waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                if ((_directTeleportFocusActive || _waypointFocusActive) && !_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
                 _directTeleportPending = false;
                 _directTeleportLoadSceneStarted = false;
                 _directTeleportFocusActive = false;
@@ -420,7 +430,7 @@ namespace AvernesTreiner.Modules
                 _waypointLoadSceneStarted = false;
                 _waypointFocusActive = false;
                 _waypointTargetHandle = 0;
-                if (_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                if (_respawnFocusActive && !_directTeleportFocusActive && !_waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
                 _respawnFocusActive = false;
                 _respawnCollisionUntil = 0;
             }
@@ -555,8 +565,11 @@ namespace AvernesTreiner.Modules
                 _lastObservedPlayerPedHandle = player.Handle;
                 _respawnCollisionUntil = Game.GameTime + 3000;
                 _respawnLastCollisionRequestTime = 0;
-                _respawnFocusActive = true;
-                Function.Call(Hash._SET_FOCUS_AREA, player.Position.X, player.Position.Y, player.Position.Z, 0.0f, 0.0f, 0.0f);
+                // Focus/scene streaming are process-global GTA state. Do not let
+                // respawn maintenance take ownership while a teleport owns focus.
+                _respawnFocusActive = !_directTeleportPending && !_waypointTeleportPending;
+                if (_respawnFocusActive)
+                    Function.Call(Hash._SET_FOCUS_AREA, player.Position.X, player.Position.Y, player.Position.Z, 0.0f, 0.0f, 0.0f);
                 DiagnosticsManager.LogInfo("Teleport", "Respawn detected; refreshing nearby collision and scene streaming.");
             }
             if (_respawnCollisionUntil == 0) return;
@@ -564,7 +577,8 @@ namespace AvernesTreiner.Modules
             if (now >= _respawnCollisionUntil)
             {
                 _respawnCollisionUntil = 0;
-                if (_respawnFocusActive) Function.Call(Hash.CLEAR_FOCUS);
+                if (_respawnFocusActive && !_directTeleportPending && !_waypointTeleportPending)
+                    Function.Call(Hash.CLEAR_FOCUS);
                 _respawnFocusActive = false;
                 return;
             }
