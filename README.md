@@ -1,6 +1,16 @@
-# AvernesTreiner v0.9.33
+# AvernesTreiner v0.9.34
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.34 — combat, vehicle and teleport fixes
+
+Manual regression checklist: [docs/QA-0.9.34.md](docs/QA-0.9.34.md).
+
+- **Aim Bot:** target neutral and hostile human NPCs; exclude animals, protagonist allies and bodyguards. Revalidate target eligibility while tracking.
+- **Nitro:** remove forced vehicle MaxSpeed overrides; retain the original vehicle speed behavior.
+- **Aggressive Autopilot:** remove the reverse-driving flag while preserving the fast driving style.
+- **Teleport:** require a confirmed ground, water or nearby safe-navmesh surface before moving the player/vehicle; cancel if protagonist or vehicle changes during streaming.
+- **Safe Appearance:** enable clothing component and accessory editing on the existing protagonist ped. Whole-ped model replacement remains disabled to protect Story Mode identity and state.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 
