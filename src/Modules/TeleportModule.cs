@@ -247,12 +247,37 @@ namespace AvernesTreiner.Modules
                         !float.IsInfinity(waterZ) && waterZ > -200.0f && waterZ < 1200.0f;
                 }
 
-                if (sceneLoaded || groundFound || waterFound)
+                Vector3 safeNavmeshDestination = Vector3.Zero;
+                bool safeNavmeshFound = false;
+                if (!groundFound && !waterFound)
                 {
-                    Vector3 destination = _directTeleportDestination;
-                    if (groundFound && Math.Abs(groundZ - destination.Z) <= 15.0f)
+                    // A loaded scene is not proof that the destination has a safe surface.
+                    // Try nearby navmesh-safe coordinates before considering the teleport ready.
+                    for (int i = 0; i < SafeCoordProbeHeights.Length; i++)
+                    {
+                        Vector3 safePosition = World.GetSafeCoordForPed(
+                            new Vector3(_directTeleportDestination.X, _directTeleportDestination.Y,
+                                SafeCoordProbeHeights[i]), false, 0);
+                        if (safePosition == Vector3.Zero ||
+                            Math.Abs(safePosition.X - _directTeleportDestination.X) > 15.0f ||
+                            Math.Abs(safePosition.Y - _directTeleportDestination.Y) > 15.0f ||
+                            safePosition.Z <= -200.0f || safePosition.Z >= 1200.0f)
+                            continue;
+
+                        safeNavmeshDestination = safePosition + new Vector3(0.0f, 0.0f, 1.0f);
+                        safeNavmeshFound = true;
+                        break;
+                    }
+                }
+
+                if (groundFound || waterFound || safeNavmeshFound)
+                {
+                    Vector3 destination = safeNavmeshFound
+                        ? safeNavmeshDestination
+                        : _directTeleportDestination;
+                    if (groundFound)
                         destination.Z = groundZ + 1.0f;
-                    else if (waterFound && Math.Abs(waterZ - destination.Z) <= 15.0f)
+                    else if (waterFound)
                         destination.Z = waterZ + 1.0f;
 
                     ApplyTeleportEntity(_directTeleportTargetHandle, destination,
@@ -368,6 +393,28 @@ namespace AvernesTreiner.Modules
                 _waypointAttempts = 0;
             }
             _waypointAttempts++;
+
+            // A protagonist/vehicle switch during streaming invalidates the original
+            // teleport target. Do not move an old ped or a recycled entity handle.
+            Ped activePlayer;
+            if (!PlayerStateService.TryGetCharacter(out activePlayer))
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the active character is unavailable.");
+                return;
+            }
+
+            Vehicle activeVehicle = activePlayer.IsInVehicle() ? activePlayer.CurrentVehicle : null;
+            int activeTargetHandle = activeVehicle != null && activeVehicle.Exists()
+                ? activeVehicle.Handle
+                : activePlayer.Handle;
+            if (activeTargetHandle != _waypointTargetHandle)
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the active player or vehicle changed.");
+                return;
+            }
+
             if (now - _waypointLastCollisionRequestTime >= 250)
             {
                 _waypointLastCollisionRequestTime = now;

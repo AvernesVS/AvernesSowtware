@@ -41,7 +41,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Combat", "AimBotEnabled", "Aim Bot"),
                 _enabled,
                 Localization.Get("Combat", "AimBotEnabledDesc",
-                    "Smoothly assists aim against hostile NPCs and mission enemies. Does not fire automatically."));
+                    "Smoothly assists aim against neutral and hostile human NPCs. Excludes animals, allied relationship groups and the player's bodyguard group. Does not fire automatically."));
             aimBotItem.CheckboxEvent += (sender, state) =>
             {
                 _enabled = state;
@@ -132,7 +132,9 @@ namespace AvernesTreiner.Modules
             if (_targetHandle == 0) return;
 
             Ped target = new Ped(_targetHandle);
-            if (!target.Exists() || target.IsDead)
+            int currentPlayerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
+            if (!target.Exists() || target.IsDead ||
+                !IsEnemy(target, player, currentPlayerGroup))
             {
                 SetTarget(0);
                 return;
@@ -152,7 +154,7 @@ namespace AvernesTreiner.Modules
                 if (_lastLoggedTargetHandle == handle && now - _lastTargetLogTime < 10000) return;
                 _lastLoggedTargetHandle = handle;
                 _lastTargetLogTime = now;
-                DiagnosticsManager.LogDetail("AimBot", "Hostile NPC target selected. Entity handle: " + handle + ".");
+                DiagnosticsManager.LogDetail("AimBot", "NPC target selected. Entity handle: " + handle + ".");
             }
             else
             {
@@ -219,21 +221,31 @@ namespace AvernesTreiner.Modules
             if (!Function.Call<bool>((Hash)0xB980061DA992779D, candidate.Handle))
                 return false;
 
-            // Exclude only members of the player's actual ped group. Relationship
-            // groups are faction relationships and are not the same as squad membership.
+            // Exclude members of the player's current squad. Bodyguards can temporarily
+            // leave that group for Hold/Attack orders, so also exclude the protagonist's
+            // relationship group, which BodyguardModule assigns to every guard.
             if (playerGroup != 0)
             {
                 int candidateGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, candidate.Handle);
                 if (candidateGroup == playerGroup) return false;
             }
 
+            int playerRelationshipGroup = Function.Call<int>((Hash)0x7DBDD04862D95F04, player.Handle);
+            int candidateRelationshipGroup = Function.Call<int>((Hash)0x7DBDD04862D95F04, candidate.Handle);
+            if (playerRelationshipGroup != 0 && candidateRelationshipGroup == playerRelationshipGroup)
+                return false;
+
             if (Function.Call<bool>((Hash)0x12534C348C6CB68B, candidate.Handle))
                 return false;
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
-            // GTA relationship values 4 and 5 mean dislike/hate; 255 is an invalid/sentinel value.
-            bool hostileRelationship = relationship >= 4 && relationship <= 5;
+            // 0-2 are companion/respect/like (allies); never acquire them, even if
+            // a transient combat/mission marker is present. 3 is neutral; 4-5 hostile.
+            // Negative values and 255 are invalid/sentinel values and are rejected.
+            if (relationship < 0 || relationship > 5 || relationship <= 2)
+                return false;
+            bool eligibleRelationship = relationship >= 3 && relationship <= 5;
             bool fightingPlayer = Function.Call<bool>((Hash)0x4859F1FC66A6278E,
                 candidate.Handle, player.Handle);
 
@@ -245,7 +257,7 @@ namespace AvernesTreiner.Modules
             bool wantedPolice = Game.Player.WantedLevel > 0 &&
                 (pedType == 6 || pedType == 27);
 
-            return hostileRelationship || fightingPlayer ||
+            return eligibleRelationship || fightingPlayer ||
                 markedAsMissionEnemy || wantedPolice;
         }
 

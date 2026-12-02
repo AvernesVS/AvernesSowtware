@@ -34,9 +34,6 @@ namespace AvernesTreiner.Modules
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
-        private Vehicle _nitroVehicle;
-        private int _nitroVehicleModelHash;
-        private float _nitroOriginalMaxSpeed;
         private Vehicle _superTorqueVehicle;
         private int _superTorqueVehicleModelHash;
         private float _superTorqueOriginalMultiplier;
@@ -301,7 +298,7 @@ namespace AvernesTreiner.Modules
                 }
                 else
                 {
-                    _autopilotStyle = 262143;          // 0x3FFFF: Ignore lights, wrong way, overtake, reckless
+                    _autopilotStyle = 1074528293;      // Fast pathfinding without the Reverse (1024) driving flag
                     _autopilotAggressiveness = 1.0f;
                 }
 
@@ -1573,50 +1570,6 @@ namespace AvernesTreiner.Modules
             _driftVehicleModelHash = 0;
         }
 
-        private void RestoreNitroSpeedLimit()
-        {
-            if (_nitroVehicle != null)
-            {
-                try
-                {
-                    if (_nitroVehicle.Exists() &&
-                        Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
-                        _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
-                }
-                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
-            }
-            _nitroVehicle = null;
-            _nitroVehicleModelHash = 0;
-            _nitroOriginalMaxSpeed = 0.0f;
-        }
-
-        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
-        {
-            if (vehicle == null || !vehicle.Exists())
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
-            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
-            if (_nitroVehicle == null || !_nitroVehicle.Exists() ||
-                _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
-            {
-                RestoreNitroSpeedLimit();
-                _nitroVehicle = vehicle;
-                _nitroVehicleModelHash = modelHash;
-                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
-                // The speed cap is only changed when Nitro becomes active or its target changes.
-                vehicle.MaxSpeed = 400.0f;
-            }
-        }
-
         private void RestoreSuperTorqueMultiplier()
         {
             if (_superTorqueVehicle != null)
@@ -1702,8 +1655,6 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
 
-            try { RestoreNitroSpeedLimit(); }
-            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
             try { RestoreSuperTorqueMultiplier(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
 
@@ -1768,7 +1719,6 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
-                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
                 ClearPendingVehicleDeletion();
                 return;
@@ -1835,7 +1785,6 @@ namespace AvernesTreiner.Modules
             if (!player.IsInVehicle())
             {
                 _lastRadioControlVehicleHandle = 0;
-                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
             }
 
@@ -1892,10 +1841,9 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro is bound to the dedicated numeric keypad 0 key.
-                    // Restore the vehicle's original speed cap as soon as the key is released.
+                    // Nitro adds forward force while held. Do not alter MaxSpeed:
+                    // the game's original vehicle speed behaviour remains untouched.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    MaintainNitroSpeedLimit(v, nitroActive);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
