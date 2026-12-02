@@ -263,12 +263,20 @@ namespace AvernesTreiner.Modules
 
         private void SaveCurrentVehicle()
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists() || !player.IsInVehicle())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player) || !player.IsInVehicle())
             {
                 ConfigManager.Notify("~r~Get inside the vehicle you want to save first.");
                 return;
             }
+
+            Vehicle originalVehicle = player.CurrentVehicle;
+            if (originalVehicle == null || !originalVehicle.Exists())
+            {
+                ConfigManager.Notify("~r~Could not identify the current vehicle.");
+                return;
+            }
+            int originalVehicleHandle = originalVehicle.Handle;
 
             string name = Game.GetUserInput(30);
             if (string.IsNullOrWhiteSpace(name))
@@ -283,14 +291,27 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Vehicle vehicle = player.CurrentVehicle;
-            if (vehicle == null || !vehicle.Exists()) return;
+            // Game.GetUserInput yields control to the game. Reacquire the player and
+            // verify that the original vehicle still exists and is still occupied.
+            Ped currentPlayer;
+            if (!PlayerStateService.TryGetCharacter(out currentPlayer) || !currentPlayer.IsInVehicle())
+            {
+                ConfigManager.Notify("~y~Vehicle save cancelled: you left the vehicle.");
+                return;
+            }
+
+            Vehicle vehicle = currentPlayer.CurrentVehicle;
+            if (vehicle == null || !vehicle.Exists() || vehicle.Handle != originalVehicleHandle ||
+                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, originalVehicleHandle))
+            {
+                ConfigManager.Notify("~y~Vehicle save cancelled: your vehicle changed during name entry.");
+                return;
+            }
 
             SavedVehicleData data;
             try
             {
-                data = CaptureVehicle(vehicle, name.Trim());
-            }
+                data = CaptureVehicle(vehicle, name);
             catch (Exception ex)
             {
                 ConfigManager.Notify("~r~Could not read vehicle customization: " + ex.Message);
