@@ -20,6 +20,7 @@ namespace AvernesTreiner.Modules
         private UIMenuListItem _propDrawableItem;
         private UIMenuListItem _propTextureItem;
         private bool _isRefreshingSelection;
+        private readonly List<int> _componentDrawableValues = new List<int>();
 
         private static readonly int[] PropIds = new int[] { 0, 1, 2, 6, 7 };
         private static readonly string[] ComponentNames = new string[]
@@ -100,7 +101,11 @@ namespace AvernesTreiner.Modules
             appearanceMenu.AddItem(_propTextureItem);
 
             _componentItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshComponentSelection(); };
-            _drawableItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyComponentDrawable(index); };
+            _drawableItem.OnListChanged += (sender, index) =>
+            {
+                if (!_isRefreshingSelection && index >= 0 && index < _componentDrawableValues.Count)
+                    ApplyComponentDrawable(_componentDrawableValues[index]);
+            };
             _textureItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyComponentTexture(index); };
             _propItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshPropSelection(); };
             _propDrawableItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyPropDrawable(index - 1); };
@@ -143,8 +148,15 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawableCount = Math.Max(0, Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component));
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
-            drawable = drawableCount == 0 ? 0 : Clamp(drawable, 0, drawableCount - 1);
-            SetNumericItems(_drawableItem, drawableCount, drawable);
+            _componentDrawableValues.Clear();
+            for (int candidate = 0; candidate < drawableCount; candidate++)
+            {
+                if (!IsKnownBrokenFranklinVariation(ped, component, candidate))
+                    _componentDrawableValues.Add(candidate);
+            }
+            int selectedDrawableIndex = _componentDrawableValues.IndexOf(drawable);
+            if (selectedDrawableIndex < 0) selectedDrawableIndex = 0;
+            SetNumericItems(_drawableItem, _componentDrawableValues.Count, selectedDrawableIndex);
             int textureCount = drawableCount == 0 ? 0 : Math.Max(0,
                 Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable));
             int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
@@ -158,6 +170,7 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
             if (drawable < 0 || drawable >= count ||
+                IsKnownBrokenFranklinVariation(ped, component, drawable) ||
                 !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, 0))
             {
                 RefreshComponentSelection();
@@ -288,6 +301,25 @@ namespace AvernesTreiner.Modules
             RefreshPropSelection();
             DiagnosticsManager.LogInfo("SkinChanger", "Accessory texture changed: prop=" + propId + ", texture=" + texture + ".");
             ConfigManager.Notify("~g~Accessory texture updated.");
+        }
+
+        private bool IsKnownBrokenFranklinVariation(Ped ped, int component, int drawable)
+        {
+            if (ped == null || !ped.Exists()) return false;
+            int franklinModel = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
+            if (franklinModel == 0 ||
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != franklinModel)
+                return false;
+
+            // User-confirmed broken component/drawable combinations on GTA V Legacy
+            // build 1.0.2245.0. Keep them out of Franklin's selector instead of
+            // allowing known mesh/slot corruption to be applied again.
+            if (component == 11 && (drawable == 1 || drawable == 3 || drawable == 9)) return true;
+            if (component == 3 && (drawable == 10 || drawable == 18 ||
+                drawable == 21 || drawable == 22 || drawable == 23)) return true;
+            if (component == 4 && drawable == 9) return true;
+            if (component == 2 && drawable == 5) return true;
+            return false;
         }
 
         private void ClearDependentOverlays(Ped ped)
