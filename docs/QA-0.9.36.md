@@ -53,4 +53,5 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Corrupt the primary Favorites.json while keeping a valid .bak; verify favorites recover and the corrupt primary is preserved as a .corrupt-* file.
 - [ ] Corrupt both Favorites.json and Favorites.json.bak; verify existing files remain untouched and adding/removing favorites cannot overwrite them.
 - [ ] Start saving a vehicle, enter its name, then exit or switch vehicles before confirming; verify the operation is cancelled and no different vehicle is saved.
+- [ ] Start changing a vehicle plate, enter text, then exit or switch vehicles before confirming; verify the plate change is cancelled and no other vehicle is modified.
 - [ ] Keep a valid SavedVehicles.json.bak while making the primary unreadable/locked; verify backup entries remain available in memory and automatic writes stay disabled if restoration cannot safely complete.
