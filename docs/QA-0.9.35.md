@@ -1,0 +1,33 @@
+# AvernesTreiner v0.9.35 — regression checklist
+
+Target: GTA V Legacy Story Mode build 1.0.2245.0, ScriptHookVDotNet 2.10.13, NativeUI 1.9.0.
+
+## Appearance editor
+- Drawable and texture lists contain only indices reported by the active protagonist model.
+- Invalid drawable/texture combinations are rejected without a success notification.
+- Prop texture list contains only the available textures; None removes the prop and does not expose phantom texture indices.
+- Reset Appearance restores the model default outfit and clears supported props.
+- Change Tops/Undershirt repeatedly and confirm masks, armor, bags and decals do not accumulate; check all three protagonists.
+
+## Nitro and vehicle protection
+- Hold NumPad 0 and confirm the previous high-speed ceiling is restored; release it and verify the original vehicle MaxSpeed is restored.
+- Switch vehicles and exit the vehicle while Nitro is active; confirm no speed override leaks to the next vehicle.
+- Vehicle God Mode: collide repeatedly at low/high speed; verify scratches/deformation are repaired quickly and normal damage returns when disabled.
+
+## Aim Bot and weapons
+- Aim at ordinary neutral civilians, hostile NPCs, mission enemies, friends, bodyguards and animals. Only eligible human NPCs should be tracked.
+- Give All Weapons skips hashes unavailable on build 1.0.2245.0; verify no repeated false verification warnings.
+
+## Teleport and respawn
+- Use 3m Forward repeatedly; movement must remain controllable and must not snap back.
+- Test waypoint and named destinations; verify no repeated teleport after completion.
+- Test Mount Chiliad summit and Humane Labs lower tunnel interior.
+- Die/respawn after teleporting and verify nearby ground collision and textures load.
+- Confirm focus/scene streaming is released after success, timeout, cancellation and script unload.
+
+## Diagnostics and lifecycle
+- Trigger appearance, teleport, Nitro and Vehicle God Mode actions; verify their areas appear in AvernesBags\Logs.
+- Confirm module initialization and feature events are recorded in the diagnostics log.
+- Reload/unload the script cleanly; inspect Session.active and prior-session warnings. A marker after a forced process kill/crash remains expected evidence, not proof of a trainer defect.
+
+Static build/CI does not replace GTA V in-game testing.

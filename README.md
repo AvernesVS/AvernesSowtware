@@ -1,16 +1,20 @@
-# AvernesTreiner v0.9.34
+# AvernesTreiner v0.9.35
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
-## v0.9.34 — combat, vehicle and teleport fixes
+## v0.9.35 — appearance, teleport, vehicle and diagnostics fixes
 
-Manual regression checklist: [docs/QA-0.9.34.md](docs/QA-0.9.34.md).
+Manual regression checklist: [docs/QA-0.9.35.md](docs/QA-0.9.35.md).
 
-- **Aim Bot:** target neutral and hostile human NPCs; exclude animals, protagonist allies and bodyguards. Revalidate target eligibility while tracking.
-- **Nitro:** remove forced vehicle MaxSpeed overrides; retain the original vehicle speed behavior.
-- **Aggressive Autopilot:** remove the reverse-driving flag while preserving the fast driving style.
-- **Teleport:** require a confirmed ground, water or nearby safe-navmesh surface before moving the player/vehicle; cancel if protagonist or vehicle changes during streaming.
-- **Safe Appearance:** enable clothing component and accessory editing on the existing protagonist ped. Whole-ped model replacement remains disabled to protect Story Mode identity and state.
+- **Safe Appearance:** live per-model drawable/texture ranges, valid combination checks, no false success messages, accessory None handling and default-outfit reset.
+- **Teleport:** fixed a critical completion-state bug that repeatedly reapplied the same destination every tick; short local teleports are immediate, velocity is cleared, respawn collision is refreshed, and Mount Chiliad/Humane Labs destinations are corrected.
+- **Nitro:** restored the prior temporary 400 m/s speed ceiling and safe restoration of the vehicle's original limit.
+- **Vehicle God Mode:** more frequent cosmetic deformation/window maintenance and explicit diagnostics.
+- **Aim Bot:** includes ordinary human civilians reported with a Like relationship while still excluding game-identified friends and the player's group.
+- **Give All Weapons:** validates hashes against the active game build and skips 11 unavailable weapon hashes without false verification warnings.
+- **Diagnostics:** records module initialization and key appearance, teleport, Nitro and vehicle-protection events.
+
+**Verification:** pending fresh CI build and in-game regression testing.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 

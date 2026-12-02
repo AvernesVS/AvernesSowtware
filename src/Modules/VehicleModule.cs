@@ -30,6 +30,10 @@ namespace AvernesTreiner.Modules
         private int _driftVehicleModelHash;
         private Vehicle _godModeVehicle;
         private int _godModeVehicleModelHash;
+        private Vehicle _nitroVehicle;
+        private int _nitroVehicleModelHash;
+        private float _nitroOriginalMaxSpeed;
+        private bool _nitroWasActive;
         private int _lastEnteredVehicleHandle;
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
@@ -1525,6 +1529,7 @@ namespace AvernesTreiner.Modules
             // removes dents but does not suppress every cosmetic collision mark.
             Function.Call((Hash)0x4E20D2A627011E8E, vehicle.Handle, enabled ? 0.0f : 1.0f);
             Function.Call(Hash.SET_VEHICLE_STRONG, vehicle.Handle, enabled);
+            if (enabled) DiagnosticsManager.LogInfo("VehicleGodMode", "Protection enabled for vehicle model " + modelHash + ".");
             _godModeVehicle = enabled ? vehicle : null;
             _godModeVehicleModelHash = enabled ? modelHash : 0;
         }
@@ -1543,13 +1548,48 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_VEHICLE_TYRES_CAN_BURST, _godModeVehicle.Handle, true);
                 Function.Call((Hash)0x4E20D2A627011E8E, _godModeVehicle.Handle, 1.0f);
                 Function.Call(Hash.SET_VEHICLE_STRONG, _godModeVehicle.Handle, false);
+                DiagnosticsManager.LogInfo("VehicleGodMode", "Vehicle protection disabled and original damage behavior restored.");
             }
             _godModeVehicle = null;
             _godModeVehicleModelHash = 0;
         }
 
-        private void ApplyDriftMode(Vehicle vehicle)
+        private void RestoreNitroSpeedLimit()
         {
+            if (_nitroVehicle != null)
+            {
+                try
+                {
+                    if (_nitroVehicle.Exists() && Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+                        _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
+                }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
+            }
+            _nitroVehicle = null;
+            _nitroVehicleModelHash = 0;
+            _nitroOriginalMaxSpeed = 0.0f;
+            _nitroWasActive = false;
+        }
+
+        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
+        {
+            if (vehicle == null || !vehicle.Exists()) { RestoreNitroSpeedLimit(); return; }
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (!active) { RestoreNitroSpeedLimit(); return; }
+            if (_nitroVehicle == null || !_nitroVehicle.Exists() || _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
+            {
+                RestoreNitroSpeedLimit();
+                _nitroVehicle = vehicle;
+                _nitroVehicleModelHash = modelHash;
+                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+                vehicle.MaxSpeed = 400.0f;
+                DiagnosticsManager.LogInfo("Nitro", "Nitro speed override enabled for vehicle model " + modelHash + ".");
+            }
+            if (!_nitroWasActive) { _nitroWasActive = true; DiagnosticsManager.LogInfo("Nitro", "Nitro boost activated."); }
+        }
+
+        private void ApplyDriftMode(Vehicle vehicle)
+{
             if (vehicle == null || !vehicle.Exists()) return;
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
             if (_driftVehicle != null && _driftVehicle.Exists() &&
@@ -1640,6 +1680,8 @@ namespace AvernesTreiner.Modules
 
             try { RestoreVehicleGodMode(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.GodMode", ex); }
+            try { RestoreNitroSpeedLimit(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
 
             try { RestoreDriftMode(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.DriftMode", ex); }
@@ -1698,6 +1740,7 @@ namespace AvernesTreiner.Modules
             _trafficRammer = ConfigManager.GetBool("Vehicle", "TrafficRammer", false);
 
             if (wasGodMode && !_vehicleGodMode) RestoreVehicleGodMode();
+            if (!_speedBoost) RestoreNitroSpeedLimit();
             if (wasDriftMode && !_driftMode) RestoreDriftMode();
 
             Ped player = Game.Player.Character;
@@ -1719,6 +1762,7 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
+                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
                 ClearPendingVehicleDeletion();
                 return;
@@ -1785,6 +1829,7 @@ namespace AvernesTreiner.Modules
             if (!player.IsInVehicle())
             {
                 _lastRadioControlVehicleHandle = 0;
+                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
             }
 
@@ -1814,13 +1859,15 @@ namespace AvernesTreiner.Modules
                             RepairVehicleWindows(v);
                             _lastVehicleGodModeMaintenanceTime = currentTime;
                         }
-                        else if (maintenanceTick && currentTime - _lastVehicleGodModeMaintenanceTime >= 1000)
+                        else if (maintenanceTick && currentTime - _lastVehicleGodModeMaintenanceTime >= 250)
                         {
                             // Protection flags persist until restored. Only deformation and
                             // glass need a throttled maintenance pass while God Mode is active.
                             _lastVehicleGodModeMaintenanceTime = currentTime;
                             Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
                             RepairVehicleWindows(v);
+                            v.CanBeVisiblyDamaged = false;
+                            Function.Call((Hash)0x4E20D2A627011E8E, v.Handle, 0.0f);
                         }
                     }
                     else if (_godModeVehicle != null)
@@ -1841,9 +1888,9 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro adds forward force while held. Do not alter MaxSpeed:
-                    // the game's original vehicle speed behaviour remains untouched.
+                    // Nitro temporarily raises the vehicle speed ceiling and applies forward force.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
+                    MaintainNitroSpeedLimit(v, nitroActive);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
