@@ -151,9 +151,10 @@ namespace AvernesTreiner.Modules
             int drawableCount = Math.Max(0, Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component));
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             _componentDrawableValues.Clear();
+            bool isFranklin = IsFranklinPed(ped);
             for (int candidate = 0; candidate < drawableCount; candidate++)
             {
-                if (!IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, candidate))
+                if (!IsKnownBrokenFranklinVariation(isFranklin, component, candidate))
                     _componentDrawableValues.Add(candidate);
             }
             int selectedDrawableIndex = _componentDrawableValues.IndexOf(drawable);
