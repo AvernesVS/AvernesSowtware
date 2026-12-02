@@ -14,7 +14,7 @@ Manual regression checklist: [docs/QA-0.9.36.md](docs/QA-0.9.36.md).
 - **Give All Weapons:** validates hashes against the active game build and skips 11 unavailable weapon hashes without false verification warnings.
 - **Diagnostics:** records module initialization and key appearance, teleport, Nitro and vehicle-protection events.
 
-**Verification:** pending fresh CI build and in-game regression testing.
+**Verification:** GitHub Actions run [#721](https://github.com/AvernesVS/AvernesSowtware/actions/runs/46920625945) passed dependency restore, .NET Framework 4.8 compilation, static regression/resource checks, installer ZIP creation, source archive creation and artifact uploads. This is static/CI verification only. No GTA V in-game testing has been performed.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 
