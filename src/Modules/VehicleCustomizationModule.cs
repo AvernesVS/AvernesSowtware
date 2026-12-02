@@ -213,6 +213,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Customization", "TireStyleDesc", "Selects the available custom tire variation"));
             tireStyleItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= tireStyleNames.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v == null) return;
                 int installedWheel = Function.Call<int>(Hash.GET_VEHICLE_MOD, v.Handle, 23);
@@ -278,16 +279,37 @@ namespace AvernesTreiner.Modules
             var plateTextItem = new UIMenuItem(Localization.Get("Customization", "CustomPlateText", "Enter Plate Text"), Localization.Get("Customization", "CustomPlateTextDesc", "Changes the license plate text"));
             plateTextItem.Activated += (sender, selected) =>
             {
-                Vehicle v = GetPlayerVehicle();
-                if (v != null)
+                Vehicle originalVehicle = GetPlayerVehicle();
+                if (originalVehicle == null) return;
+                int originalVehicleHandle = originalVehicle.Handle;
+
+                string input = Game.GetUserInput(8);
+                if (string.IsNullOrWhiteSpace(input)) return;
+                input = input.Trim();
+                if (input.Length > 8) input = input.Substring(0, 8);
+                input = input.ToUpperInvariant();
+
+                // Game.GetUserInput yields control to the game. Never apply the
+                // entered plate to a vehicle the player switched to in the meantime.
+                Ped currentPlayer;
+                if (!PlayerStateService.TryGetCharacter(out currentPlayer) ||
+                    !currentPlayer.IsInVehicle())
                 {
-                    string input = Game.GetUserInput(8);
-                    if (!string.IsNullOrEmpty(input))
-                    {
-                        v.NumberPlate = input.ToUpper();
-                        ConfigManager.Notify("~g~Plate changed to: ~w~" + input.ToUpper());
-                    }
+                    ConfigManager.Notify("~y~Plate change cancelled: you left the vehicle.");
+                    return;
                 }
+
+                Vehicle currentVehicle = currentPlayer.CurrentVehicle;
+                if (currentVehicle == null || !currentVehicle.Exists() ||
+                    currentVehicle.Handle != originalVehicleHandle ||
+                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, originalVehicleHandle))
+                {
+                    ConfigManager.Notify("~y~Plate change cancelled: your vehicle changed during text entry.");
+                    return;
+                }
+
+                currentVehicle.NumberPlate = input;
+                ConfigManager.Notify("~g~Plate changed to: ~w~" + input);
             };
             plateMenu.AddItem(plateTextItem);
         }
