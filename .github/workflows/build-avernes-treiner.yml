@@ -348,7 +348,8 @@ jobs:
           if ($weaponSource -match 'SetSuperJumpThisFrame' -or $weaponSource -notmatch 'SET_PLAYER_WEAPON_DAMAGE_MODIFIER') { throw 'Super Damage must not trigger Super Jump and must restore its weapon damage modifier.' }
           $vehicleDatabase = Get-Content (Join-Path $root 'src\Modules\VehicleDatabase.cs') -Raw
           $databaseModels = [regex]::Matches($vehicleDatabase, '"[a-z0-9_]+"', [System.Text.RegularExpressions.RegexOptions]::Multiline)
-          if ($databaseModels.Count -ne 236) { throw "Expected 236 supported road-vehicle models, found $($databaseModels.Count)." }
+          if ($databaseModels.Count -ne 235) { throw "Expected 235 pinned-build vehicle models, found $($databaseModels.Count)." }
+          if ($vehicleDatabase -match '"youga4"') { throw 'The Contract Youga Custom (build 2545) must not be offered on the older pinned GTA build.' }
           foreach ($trainModel in @('cablecar','freight','freightcar','freightcar2','freightcont1','freightcont2','freightgrain','freighttrailer','metrotrain','tankercar')) {
             if ($vehicleDatabase -match ('"' + $trainModel + '"')) { throw "Train model must not use the standard CreateVehicle database path: $trainModel" }
           }
