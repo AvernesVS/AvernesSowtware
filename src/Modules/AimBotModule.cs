@@ -132,7 +132,9 @@ namespace AvernesTreiner.Modules
             if (_targetHandle == 0) return;
 
             Ped target = new Ped(_targetHandle);
-            if (!target.Exists() || target.IsDead)
+            int currentPlayerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
+            if (!target.Exists() || target.IsDead ||
+                !IsEnemy(target, player, currentPlayerGroup))
             {
                 SetTarget(0);
                 return;
