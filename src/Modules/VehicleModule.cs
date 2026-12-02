@@ -856,6 +856,12 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
+                // Some valid vehicle models are trailers or special vehicles with
+                // no driver seat. Spawn them normally, but never try to put the
+                // protagonist into a nonexistent seat.
+                int modelSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, model.Hash);
+                if (modelSeatCount < 0) modelSeatCount = 0;
+
                 Vector3 spawnPosition;
                 if (!TryFindVehicleSpawnPosition(player, out spawnPosition))
                 {
@@ -883,9 +889,17 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.DECOR_REGISTER, "Player_Vehicle", 3);
                 Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
-                player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
+                if (modelSeatCount > 0)
+                {
+                    player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
+                    ActivateVehicleRadio(createdVehicle);
+                }
+                else
+                {
+                    ConfigManager.Notify("~y~This vehicle has no driver seat; it was spawned without entering it.");
+                    DiagnosticsManager.LogInfo("VehicleSpawner", "Spawned seatless vehicle without attempting driver entry: " + modelName + ".");
+                }
                 createdVehicle.PlaceOnGround();
-                ActivateVehicleRadio(createdVehicle);
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
                 _lastSpawnedVehicleModel = modelName;
