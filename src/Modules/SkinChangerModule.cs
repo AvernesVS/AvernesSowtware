@@ -158,11 +158,19 @@ namespace AvernesTreiner.Modules
                     _componentDrawableValues.Add(candidate);
             }
             int selectedDrawableIndex = _componentDrawableValues.IndexOf(drawable);
-            if (selectedDrawableIndex < 0) selectedDrawableIndex = 0;
+            int textureDrawable = drawable;
+            if (selectedDrawableIndex < 0)
+            {
+                selectedDrawableIndex = 0;
+                if (_componentDrawableValues.Count > 0)
+                    textureDrawable = _componentDrawableValues[0];
+            }
             SetNumericItems(_drawableItem, _componentDrawableValues.Count, selectedDrawableIndex);
-            int textureCount = drawableCount == 0 ? 0 : Math.Max(0,
-                Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable));
-            int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
+            int textureCount = drawableCount == 0 || _componentDrawableValues.Count == 0 ? 0 : Math.Max(0,
+                Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, textureDrawable));
+            int texture = textureDrawable == drawable
+                ? Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component)
+                : 0;
             SetNumericItems(_textureItem, textureCount, texture);
         }
 
@@ -207,7 +215,8 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             int count = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable);
-            if (count <= 0 || texture < 0 || texture >= count ||
+            if (IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, drawable) ||
+                count <= 0 || texture < 0 || texture >= count ||
                 !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, texture))
             {
                 RefreshComponentSelection();
