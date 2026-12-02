@@ -1893,6 +1893,9 @@ namespace AvernesTreiner.Modules
                             // Protection flags persist until restored. Only deformation and
                             // glass need a throttled maintenance pass while God Mode is active.
                             _lastVehicleGodModeMaintenanceTime = currentTime;
+                            // Repair both structural deformation and residual body damage;
+                            // deformation-only repair can leave small collision scratches.
+                            Function.Call(Hash.SET_VEHICLE_FIXED, v.Handle);
                             Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
                             RepairVehicleWindows(v);
                             v.CanBeVisiblyDamaged = false;
