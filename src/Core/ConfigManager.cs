@@ -216,7 +216,7 @@ namespace AvernesTreiner.Core
                     EnsureConfigFile();
                     _settings = ScriptSettings.Load(_configPath);
                 }
-                // Keep changes in memory until the user presses Save Settings.
+                // Stage the selected value, then persist it immediately for crash/reinstall safety.
                 _settings.SetValue(section, key, value ? "true" : "false");
                 // Persist feature toggles immediately so reinstalling the DLL cannot
                 // discard the user's last selected state if Save Settings was missed.
