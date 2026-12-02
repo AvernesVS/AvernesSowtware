@@ -1856,6 +1856,10 @@ namespace AvernesTreiner.Modules
                 _lastRadioControlVehicleHandle = 0;
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                // Vehicle God Mode belongs only to the vehicle currently occupied.
+                // Restore the previous vehicle as soon as the player exits (including
+                // water bail-outs and teleport transitions), then reapply on re-entry.
+                if (_godModeVehicle != null) RestoreVehicleGodMode();
             }
 
             if (player != null && player.Exists() && player.IsInVehicle())
