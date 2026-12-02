@@ -153,7 +153,7 @@ namespace AvernesTreiner.Modules
             _componentDrawableValues.Clear();
             for (int candidate = 0; candidate < drawableCount; candidate++)
             {
-                if (!IsKnownBrokenFranklinVariation(ped, component, candidate))
+                if (!IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, candidate))
                     _componentDrawableValues.Add(candidate);
             }
             int selectedDrawableIndex = _componentDrawableValues.IndexOf(drawable);
@@ -172,7 +172,7 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
             if (drawable < 0 || drawable >= count ||
-                IsKnownBrokenFranklinVariation(ped, component, drawable) ||
+                IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, drawable) ||
                 !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, 0))
             {
                 RefreshComponentSelection();
@@ -305,7 +305,7 @@ namespace AvernesTreiner.Modules
             ConfigManager.Notify("~g~Accessory texture updated.");
         }
 
-        private bool IsKnownBrokenFranklinVariation(Ped ped, int component, int drawable)
+        private bool IsFranklinPed(Ped ped)
         {
             if (ped == null || !ped.Exists()) return false;
             if (!_franklinModelHashInitialized)
@@ -313,9 +313,13 @@ namespace AvernesTreiner.Modules
                 _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
                 _franklinModelHashInitialized = _franklinModelHash != 0;
             }
-            if (!_franklinModelHashInitialized ||
-                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != _franklinModelHash)
-                return false;
+            return _franklinModelHashInitialized &&
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) == _franklinModelHash;
+        }
+
+        private bool IsKnownBrokenFranklinVariation(bool isFranklin, int component, int drawable)
+        {
+            if (!isFranklin) return false;
 
             // User-confirmed broken component/drawable combinations on GTA V Legacy
             // build 1.0.2245.0. Keep them out of Franklin's selector instead of
