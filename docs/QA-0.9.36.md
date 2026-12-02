@@ -50,3 +50,5 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Confirm the pinned-build vehicle catalog contains 235 entries and does not offer `youga4` (The Contract, build 2545); validate every listed model in GTA V Legacy 1.0.2245.0 before release.
 - [ ] Force a trainer-owned vehicle deletion failure (for example by keeping it occupied/mission-protected) and verify it is not retried in repeated five-attempt bursts; it remains tracked and is reconsidered after the 60-second cooldown.
 - [ ] Switch between Michael, Franklin and Trevor with multiple owned weapons; verify all SHVDN2 `WeaponHash` entries and locally catalogued DLC weapons survive the swap, including non-selected weapons.
+- [ ] Corrupt the primary Favorites.json while keeping a valid .bak; verify favorites recover and the corrupt primary is preserved as a .corrupt-* file.
+- [ ] Corrupt both Favorites.json and Favorites.json.bak; verify existing files remain untouched and adding/removing favorites cannot overwrite them.
