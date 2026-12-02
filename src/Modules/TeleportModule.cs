@@ -42,6 +42,23 @@ namespace AvernesTreiner.Modules
         private int _respawnCollisionUntil;
         private int _respawnLastCollisionRequestTime;
         private bool _respawnFocusActive;
+        private bool TryGetTeleportTarget(Ped player, out int targetHandle)
+        {
+            targetHandle = 0;
+            if (player == null || !player.Exists()) return false;
+            if (player.IsInVehicle())
+            {
+                Vehicle vehicle = player.CurrentVehicle;
+                if (vehicle == null || !vehicle.Exists()) return false;
+                targetHandle = vehicle.Handle;
+            }
+            else
+            {
+                targetHandle = player.Handle;
+            }
+            return targetHandle != 0;
+        }
+
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
             1200.0f, 1000.0f, 900.0f, 800.0f, 700.0f, 600.0f, 500.0f,
@@ -67,7 +84,11 @@ namespace AvernesTreiner.Modules
                     _waypointY = wp.Y;
                     Ped player;
                     if (!PlayerStateService.TryGetCharacter(out player)) return;
-                    _waypointTargetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
+                    if (!TryGetTeleportTarget(player, out _waypointTargetHandle))
+                    {
+                        ConfigManager.Notify("~y~Waypoint teleport cancelled: the current vehicle is unavailable.");
+                        return;
+                    }
                     _waypointStartTime = Game.GameTime;
                     _waypointAttempts = 0;
                     _waypointTeleportPending = true;
@@ -129,10 +150,8 @@ namespace AvernesTreiner.Modules
         {
             Ped player;
             if (!PlayerStateService.TryGetCharacter(out player)) return;
-            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
-            int targetHandle = currentVehicle != null && currentVehicle.Exists()
-                ? currentVehicle.Handle
-                : player.Handle;
+            int targetHandle;
+            if (!TryGetTeleportTarget(player, out targetHandle)) return;
             BeginDirectTeleport(targetHandle, pos, true, label);
         }
 
@@ -233,10 +252,13 @@ namespace AvernesTreiner.Modules
                 CancelDirectTeleport();
                 return;
             }
-            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
-            int currentTargetHandle = currentVehicle != null && currentVehicle.Exists()
-                ? currentVehicle.Handle
-                : player.Handle;
+            int currentTargetHandle;
+            if (!TryGetTeleportTarget(player, out currentTargetHandle))
+            {
+                CancelDirectTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the current vehicle is unavailable.");
+                return;
+            }
             if (currentTargetHandle != _directTeleportTargetHandle)
             {
                 CancelDirectTeleport();
@@ -466,10 +488,13 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Vehicle activeVehicle = activePlayer.IsInVehicle() ? activePlayer.CurrentVehicle : null;
-            int activeTargetHandle = activeVehicle != null && activeVehicle.Exists()
-                ? activeVehicle.Handle
-                : activePlayer.Handle;
+            int activeTargetHandle;
+            if (!TryGetTeleportTarget(activePlayer, out activeTargetHandle))
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the current vehicle is unavailable.");
+                return;
+            }
             if (activeTargetHandle != _waypointTargetHandle)
             {
                 CancelWaypointTeleport();
