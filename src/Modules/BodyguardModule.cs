@@ -393,6 +393,18 @@ namespace AvernesTreiner.Modules
                 enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
         }
 
+        private int GetActiveBodyguardCount()
+        {
+            int activeCount = 0;
+            for (int i = 0; i < _bodyguards.Count; i++)
+            {
+                Ped guard = _bodyguards[i];
+                if (guard != null && guard.Exists() && !guard.IsDead)
+                    activeCount++;
+            }
+            return activeCount;
+        }
+
         private void QueueBodyguardSpawn(string modelName, WeaponHash weapon, string displayName, SpawnBatch batch)
         {
             Model model = new Model(modelName);
@@ -408,7 +420,7 @@ namespace AvernesTreiner.Modules
 
                 // Count tracked bodyguards, not only group members: Hold/Attack detach peds
                 // from the player group, but they still consume the seven-guard cap.
-                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
+                if (GetActiveBodyguardCount() + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     CompleteSpawnBatch(batch, false);
@@ -618,7 +630,7 @@ namespace AvernesTreiner.Modules
                 }
                 PedGroup playerGroup = GetPlayerGroup(player);
                 // Recheck the trainer-owned guard count immediately before creation.
-                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
+                if (GetActiveBodyguardCount() + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
