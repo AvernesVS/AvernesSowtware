@@ -56,3 +56,4 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Start saving a vehicle, enter its name, then exit or switch vehicles before confirming; verify the operation is cancelled and no different vehicle is saved.
 - [ ] Start changing a vehicle plate, enter text, then exit or switch vehicles before confirming; verify the plate change is cancelled and no other vehicle is modified.
 - [ ] Keep a valid SavedVehicles.json.bak while making the primary unreadable/locked; verify backup entries remain available in memory and automatic writes stay disabled if restoration cannot safely complete.
+- [ ] Request a saved-vehicle spawn, then die before model streaming completes; verify the request is cancelled and no vehicle is spawned for a dead protagonist.
