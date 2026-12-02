@@ -361,19 +361,34 @@ namespace AvernesTreiner.Modules
             const int torsoComponent = 3;
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, torsoComponent);
             int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, torsoComponent);
-            if (Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, drawable, texture)) return;
+            bool isFranklin = IsFranklinPed(ped);
+            if (!IsKnownBrokenFranklinVariation(isFranklin, torsoComponent, drawable) &&
+                Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, drawable, texture))
+                return;
+
             int drawableCount = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, torsoComponent);
+            int probes = 0;
+            const int maximumProbes = 128;
             for (int candidateDrawable = 0; candidateDrawable < drawableCount; candidateDrawable++)
             {
+                if (IsKnownBrokenFranklinVariation(isFranklin, torsoComponent, candidateDrawable))
+                    continue;
                 int textureCount = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, torsoComponent, candidateDrawable);
                 for (int candidateTexture = 0; candidateTexture < textureCount; candidateTexture++)
                 {
+                    if (probes++ >= maximumProbes)
+                    {
+                        DiagnosticsManager.LogWarning("SkinChanger",
+                            "Torso fallback scan reached its safety limit; current appearance was left unchanged.");
+                        return;
+                    }
                     if (!Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, candidateDrawable, candidateTexture)) continue;
                     Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, torsoComponent, candidateDrawable, candidateTexture, 0);
-                    DiagnosticsManager.LogInfo("SkinChanger", "Invalid torso variation was replaced with the first valid model variation.");
+                    DiagnosticsManager.LogInfo("SkinChanger", "Invalid torso variation was replaced with the first safe model variation.");
                     return;
                 }
             }
+            DiagnosticsManager.LogWarning("SkinChanger", "No safe torso variation was found within the bounded fallback scan.");
         }
 
         private void SetNumericItems(UIMenuListItem item, int count, int selected)
