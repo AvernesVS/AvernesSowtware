@@ -1266,7 +1266,18 @@ namespace AvernesTreiner.Modules
                     try { if (vehicle.Exists()) vehicle.Delete(); } catch { }
                 }
 
-                _explodedVehicleRemovalBuffer.Add(handle);
+                if (Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                {
+                    // Do not forget a trainer-owned vehicle when both deletion
+                    // paths fail. Route it through the bounded retry queue.
+                    QueueVehicleDeletion(handle);
+                    DiagnosticsManager.LogWarning("Vehicle.Cleanup",
+                        "Exploded spawned vehicle could not be deleted immediately; bounded retry queued. Handle: " + handle + ".");
+                }
+                else
+                {
+                    _explodedVehicleRemovalBuffer.Add(handle);
+                }
             }
 
             for (int i = 0; i < _explodedVehicleRemovalBuffer.Count; i++)
