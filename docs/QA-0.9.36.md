@@ -44,7 +44,7 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Nitro on/off, water collisions and teleport do not leave vehicle damage protection enabled when Vehicle God Mode is off.
 - [ ] Peaceful ambient NPCs are valid Aim Bot candidates; animals, friends and bodyguards remain excluded.
 
-- [ ] Trailer/seatless vehicle models spawn without attempting to place the protagonist in a driver seat; ordinary cars and boats still enter the driver seat normally.
+- [ ] Trailer/seatless vehicle models spawn without attempting to place the protagonist in a driver seat; ordinary cars and boats still enter the driver seat normally. Verify the same behavior when spawning a trailer/special vehicle from Saved Vehicles.
 
 - [ ] Trigger a protagonist death/respawn or model switch while Vehicle God Mode, Nitro, and Drift Mode have been used; verify temporary vehicle proofs, strong state, speed limit, and reduced grip are restored when the player ped is unavailable.
 - [ ] Confirm the pinned-build vehicle catalog contains 235 entries and does not offer `youga4` (The Contract, build 2545); validate every listed model in GTA V Legacy 1.0.2245.0 before release.
