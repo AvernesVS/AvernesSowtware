@@ -85,6 +85,7 @@ namespace AvernesTreiner.Modules
             var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 6, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
             neonColorItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= neonColors.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -139,6 +140,7 @@ namespace AvernesTreiner.Modules
             var tintItem = new UIMenuListItem(Localization.Get("Customization", "WindowTint", "Tint Shade"), tintList, 0, Localization.Get("Customization", "WindowTintDesc", "Changes the window tint"));
             tintItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= tintValues.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -176,6 +178,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Customization", "WheelTypeDesc", "Selects the wheel category"));
             wheelTypeItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= wheelTypeNames.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -255,6 +258,7 @@ namespace AvernesTreiner.Modules
             var plateItem = new UIMenuListItem(Localization.Get("Customization", "PlateStyle", "Plate Style"), plateStyles, 0, Localization.Get("Customization", "PlateStyleDesc", "Changes the license plate style"));
             plateItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= plateStyles.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -358,9 +362,13 @@ namespace AvernesTreiner.Modules
                     int currentAvailableLevels = Function.Call<int>(Hash.GET_NUM_VEHICLE_MODS,
                         activeVehicle.Handle, (int)mod);
                     int modIndex = index - 1;
-                    if (modIndex >= currentAvailableLevels) return;
+                    if (modIndex < -1 || modIndex >= currentAvailableLevels) return;
 
-                    activeVehicle.SetMod(mod, modIndex, false);
+                    // Applying a rim level with customTires=false silently resets
+                    // the player's selected tire style. Preserve it for wheel slot 23.
+                    bool preserveCustomTires = mod == (VehicleMod)23 &&
+                        Function.Call<bool>((Hash)0xB3924ECD70E095DC, activeVehicle.Handle, 23);
+                    activeVehicle.SetMod(mod, modIndex, preserveCustomTires);
                     ConfigManager.Notify("~g~" + label + ": " +
                         (index == 0 ? Localization.Get("Customization", "Stock", "Stock") :
                         string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), index)));
@@ -400,12 +408,21 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuListItem(label, colorNames, 0, Localization.Get("Customization", "PaintColorDesc", "Changes the selected paint color"));
             item.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= colorValues.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
                     if (isPrimary) v.PrimaryColor = colorValues[index];
                     else v.SecondaryColor = colorValues[index];
                 }
+            };
+            menu.OnMenuOpen += (sender) =>
+            {
+                Vehicle v = TryGetPlayerVehicle();
+                if (v == null) return;
+                VehicleColor currentColor = isPrimary ? v.PrimaryColor : v.SecondaryColor;
+                int currentIndex = Array.IndexOf(colorValues, currentColor);
+                if (currentIndex >= 0) item.Index = currentIndex;
             };
             menu.AddItem(item);
         }
