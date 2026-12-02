@@ -271,12 +271,10 @@ namespace AvernesTreiner.Modules
                 if (groundFound || waterFound)
                 {
                     Vector3 destination = _directTeleportDestination;
-                    if (groundFound && Math.Abs(groundZ - destination.Z) <= 15.0f)
+                    if (groundFound)
                         destination.Z = groundZ + 1.0f;
-                    else if (waterFound && Math.Abs(waterZ - destination.Z) <= 15.0f)
+                    else if (waterFound)
                         destination.Z = waterZ + 1.0f;
-                    else if (groundFound)
-                        destination.Z = groundZ + 1.0f;
 
                     ApplyTeleportEntity(_directTeleportTargetHandle, destination,
                         _directTeleportSettleLandVehicle);
