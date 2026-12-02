@@ -1472,6 +1472,17 @@ namespace AvernesTreiner.Modules
                     if (!_deadBodyguardSince.TryGetValue(guard.Handle, out deadSince))
                     {
                         _deadBodyguardSince[guard.Handle] = now;
+                        // Release the dead ped's group slot immediately; physical cleanup
+                        // remains delayed to avoid deleting an entity during its death task.
+                        try
+                        {
+                            guard.NeverLeavesGroup = false;
+                            guard.LeaveGroup();
+                        }
+                        catch (Exception ex)
+                        {
+                            DiagnosticsManager.LogException("Bodyguards.DeadPedGroupRelease", ex);
+                        }
                         continue;
                     }
                     if (now - deadSince < 4000) continue;
