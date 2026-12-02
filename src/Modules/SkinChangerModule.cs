@@ -19,6 +19,7 @@ namespace AvernesTreiner.Modules
         private UIMenuListItem _propItem;
         private UIMenuListItem _propDrawableItem;
         private UIMenuListItem _propTextureItem;
+        private bool _isRefreshingSelection;
 
         private static readonly int[] PropIds = new int[] { 0, 1, 2, 6, 7 };
         private static readonly string[] ComponentNames = new string[]
@@ -98,15 +99,14 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Skins", "PropTextureDesc", "Select the accessory texture."));
             appearanceMenu.AddItem(_propTextureItem);
 
-            _componentItem.OnListChanged += (sender, index) => RefreshComponentSelection();
-            _drawableItem.OnListChanged += (sender, index) => ApplyComponentDrawable(index);
-            _textureItem.OnListChanged += (sender, index) => ApplyComponentTexture(index);
-            _propItem.OnListChanged += (sender, index) => RefreshPropSelection();
-            _propDrawableItem.OnListChanged += (sender, index) => ApplyPropDrawable(index - 1);
-            _propTextureItem.OnListChanged += (sender, index) => ApplyPropTexture(index);
+            _componentItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshComponentSelection(); };
+            _drawableItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyComponentDrawable(index); };
+            _textureItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyComponentTexture(index); };
+            _propItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshPropSelection(); };
+            _propDrawableItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyPropDrawable(index - 1); };
+            _propTextureItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyPropTexture(index); };
 
             appearanceMenu.OnMenuOpen += (sender) => RefreshAllSelections();
-            DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
             DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
         }
 
@@ -327,19 +327,37 @@ namespace AvernesTreiner.Modules
         private void SetNumericItems(UIMenuListItem item, int count, int selected)
         {
             if (item == null) return;
-            int visibleCount = Math.Max(1, count);
-            item.Items.Clear();
-            for (int i = 0; i < visibleCount; i++) item.Items.Add(i);
-            item.Index = count <= 0 ? 0 : Clamp(selected, 0, count - 1);
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                int visibleCount = Math.Max(1, count);
+                item.Items.Clear();
+                for (int i = 0; i < visibleCount; i++) item.Items.Add(i);
+                item.Index = count <= 0 ? 0 : Clamp(selected, 0, count - 1);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
+            }
         }
 
         private void SetPropDrawableItems(int drawableCount, int currentDrawable)
         {
             if (_propDrawableItem == null) return;
-            _propDrawableItem.Items.Clear();
-            _propDrawableItem.Items.Add(Localization.Get("Skins", "None", "None"));
-            for (int i = 0; i < drawableCount; i++) _propDrawableItem.Items.Add(i);
-            _propDrawableItem.Index = currentDrawable < 0 ? 0 : Clamp(currentDrawable + 1, 0, drawableCount);
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                _propDrawableItem.Items.Clear();
+                _propDrawableItem.Items.Add(Localization.Get("Skins", "None", "None"));
+                for (int i = 0; i < drawableCount; i++) _propDrawableItem.Items.Add(i);
+                _propDrawableItem.Index = currentDrawable < 0 ? 0 : Clamp(currentDrawable + 1, 0, drawableCount);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
+            }
         }
 
         private void ResetAppearance()
