@@ -105,7 +105,10 @@ namespace AvernesTreiner.Modules
         {
             public int Handle;
             public int Generation;
+            public int Attempts;
         }
+
+        private const int MaximumVehicleDeletionAttempts = 5;
 
         private readonly Queue<PendingVehicleDeletion> _vehicleDeletionQueue = new Queue<PendingVehicleDeletion>();
         private static readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
@@ -1470,10 +1473,21 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            // Keep the handle tracked and retry on the next queue interval.
-            // The original abandonment timestamp is retained, so retries do not
-            // restart the 60-second eligibility period.
-            _vehicleDeletionQueue.Enqueue(request);
+            // Retry a failed native deletion only a bounded number of times.
+            // Keep the vehicle tracked after the final failure so a later cleanup
+            // pass can reconsider it without creating an unbounded queue loop.
+            request.Attempts++;
+            if (request.Attempts < MaximumVehicleDeletionAttempts)
+            {
+                _vehicleDeletionQueue.Enqueue(request);
+            }
+            else
+            {
+                _pendingVehicleDeletion.Remove(handle);
+                DiagnosticsManager.LogWarning("Vehicle.Cleanup",
+                    "Vehicle deletion abandoned after " + request.Attempts +
+                    " attempts; entity remains tracked. Handle: " + handle + ".");
+            }
         }
 
         private void ForgetTrackedVehicle(int handle)
