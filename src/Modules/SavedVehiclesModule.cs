@@ -170,21 +170,43 @@ namespace AvernesTreiner.Modules
 
                         if (candidateIndex == 1)
                         {
-                            // Keep the damaged primary for manual recovery before restoring the valid backup.
+                            // Keep a valid backup usable in memory even if filesystem permissions
+                            // prevent preserving/replacing the damaged primary file.
+                            bool mayRestorePrimary = true;
                             if (primaryExists)
                             {
-                                string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
-                                File.Copy(StoragePath, corruptPath, false);
+                                try
+                                {
+                                    string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
+                                    File.Copy(StoragePath, corruptPath, false);
+                                }
+                                catch (Exception preserveException)
+                                {
+                                    mayRestorePrimary = false;
+                                    _storageRecoveryRequired = true;
+                                    DiagnosticsManager.LogException("SavedVehicles.PreserveCorruptPrimary", preserveException);
+                                }
                             }
-                            File.Copy(backupPath, StoragePath, true);
+
+                            if (mayRestorePrimary)
+                            {
+                                try
+                                {
+                                    File.Copy(backupPath, StoragePath, true);
+                                }
+                                catch (Exception restoreException)
+                                {
+                                    _storageRecoveryRequired = true;
+                                    DiagnosticsManager.LogException("SavedVehicles.RestoreBackup", restoreException);
+                                }
+                            }
                             DiagnosticsManager.LogWarning("SavedVehicles",
                                 "The primary catalog was invalid; the saved catalog was recovered from its backup.");
                         }
 
                         SortSavedVehicles();
                         _hasLoadedFromDisk = true;
-                        _storageRecoveryRequired = false;
-                        if (normalized) SaveToDisk();
+                        if (normalized && !_storageRecoveryRequired) SaveToDisk();
                         return;
                     }
                     catch (Exception ex)
