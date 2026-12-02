@@ -98,6 +98,7 @@ namespace AvernesTreiner.Modules
         private static readonly Dictionary<int, int> _trackedSpawnedVehicleModelHashes = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _trackedVehicleGenerations = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> _vehicleDeletionLastFailureTime = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
@@ -1397,6 +1398,15 @@ namespace AvernesTreiner.Modules
 
         private void QueueVehicleDeletion(int handle)
         {
+            int now = Game.GameTime;
+            int lastFailureTime;
+            if (_vehicleDeletionLastFailureTime.TryGetValue(handle, out lastFailureTime))
+            {
+                // A failed batch gets a cooldown before another bounded batch starts.
+                // Treat a backwards game clock as a timer reset, not a 60-second lockout.
+                if (now >= lastFailureTime && now - lastFailureTime < 60000) return;
+                _vehicleDeletionLastFailureTime.Remove(handle);
+            }
             if (!_pendingVehicleDeletion.Add(handle)) return;
             int generation;
             if (!_trackedVehicleGenerations.TryGetValue(handle, out generation))
@@ -1509,9 +1519,10 @@ namespace AvernesTreiner.Modules
             else
             {
                 _pendingVehicleDeletion.Remove(handle);
+                _vehicleDeletionLastFailureTime[handle] = now;
                 DiagnosticsManager.LogWarning("Vehicle.Cleanup",
                     "Vehicle deletion abandoned after " + request.Attempts +
-                    " attempts; entity remains tracked. Handle: " + handle + ".");
+                    " attempts; entity remains tracked and retry is deferred for 60 seconds. Handle: " + handle + ".");
             }
         }
 
@@ -1523,6 +1534,7 @@ namespace AvernesTreiner.Modules
             _trackedSpawnedVehicles.Remove(handle);
             _trackedSpawnedVehicleModelHashes.Remove(handle);
             _abandonedSince.Remove(handle);
+            _vehicleDeletionLastFailureTime.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
             _protectedSavedVehicles.Remove(handle);
             _pendingVehicleDeletion.Remove(handle);
