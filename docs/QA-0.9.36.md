@@ -48,3 +48,4 @@ Static build/CI does not replace GTA V in-game testing.
 
 - [ ] Trigger a protagonist death/respawn or model switch while Vehicle God Mode, Nitro, and Drift Mode have been used; verify temporary vehicle proofs, strong state, speed limit, and reduced grip are restored when the player ped is unavailable.
 - [ ] Confirm the pinned-build vehicle catalog contains 235 entries and does not offer `youga4` (The Contract, build 2545); validate every listed model in GTA V Legacy 1.0.2245.0 before release.
+- [ ] Force a trainer-owned vehicle deletion failure (for example by keeping it occupied/mission-protected) and verify it is not retried in repeated five-attempt bursts; it remains tracked and is reconsidered after the 60-second cooldown.
