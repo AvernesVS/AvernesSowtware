@@ -201,7 +201,7 @@ jobs:
           $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
           if ($vehicleSource -match 'MaxSpeed = 400\.0f|MaintainNitroSpeedLimit|RestoreNitroSpeedLimit' -or $vehicleSource -notmatch '_autopilotStyle = 1074528293') { throw 'Nitro must not impose a speed cap and aggressive autopilot must not enable reverse-only driving.' }
           $teleportSource = Get-Content (Join-Path $root 'src\Modules\TeleportModule.cs') -Raw
-          if ($teleportSource -match 'if \(sceneLoaded \|\| groundFound \|\| waterFound \|\| safeNavmeshFound\)' -or $teleportSource -notmatch 'if \(groundFound \|\| waterFound\)' -or $teleportSource -notmatch 'World.GetSafeCoordForPed') { throw 'Teleport must confirm a safe surface before moving the player.' }
+          if ($teleportSource -match 'if \(sceneLoaded \|\| groundFound \|\| waterFound\)' -or $teleportSource -notmatch 'if \(groundFound \|\| waterFound \|\| safeNavmeshFound\)' -or $teleportSource -notmatch 'World.GetSafeCoordForPed') { throw 'Teleport must confirm a safe surface before moving the player.' }
           $worldSource = Get-Content (Join-Path $root 'src\Modules\WorldModule.cs') -Raw
           if ($worldSource -notmatch 'blackNwhite' -or $worldSource -notmatch 'CAMERA_BW' -or $worldSource -notmatch 'Cinematic Film Look') { throw 'Visual filter names must match their displayed effects.' }
           $customizationSource = Get-Content (Join-Path $root 'src\Modules\VehicleCustomizationModule.cs') -Raw
