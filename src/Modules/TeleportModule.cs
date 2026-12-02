@@ -247,13 +247,36 @@ namespace AvernesTreiner.Modules
                         !float.IsInfinity(waterZ) && waterZ > -200.0f && waterZ < 1200.0f;
                 }
 
-                if (sceneLoaded || groundFound || waterFound)
+                if (!groundFound && !waterFound)
+                {
+                    // A loaded scene is not proof that the destination has a safe surface.
+                    // Try nearby navmesh-safe coordinates before considering the teleport ready.
+                    for (int i = 0; i < SafeCoordProbeHeights.Length; i++)
+                    {
+                        Vector3 safePosition = World.GetSafeCoordForPed(
+                            new Vector3(_directTeleportDestination.X, _directTeleportDestination.Y,
+                                SafeCoordProbeHeights[i]), false, 0);
+                        if (safePosition == Vector3.Zero ||
+                            Math.Abs(safePosition.X - _directTeleportDestination.X) > 15.0f ||
+                            Math.Abs(safePosition.Y - _directTeleportDestination.Y) > 15.0f ||
+                            safePosition.Z <= -200.0f || safePosition.Z >= 1200.0f)
+                            continue;
+
+                        groundZ = safePosition.Z;
+                        groundFound = true;
+                        break;
+                    }
+                }
+
+                if (groundFound || waterFound)
                 {
                     Vector3 destination = _directTeleportDestination;
                     if (groundFound && Math.Abs(groundZ - destination.Z) <= 15.0f)
                         destination.Z = groundZ + 1.0f;
                     else if (waterFound && Math.Abs(waterZ - destination.Z) <= 15.0f)
                         destination.Z = waterZ + 1.0f;
+                    else if (groundFound)
+                        destination.Z = groundZ + 1.0f;
 
                     ApplyTeleportEntity(_directTeleportTargetHandle, destination,
                         _directTeleportSettleLandVehicle);
