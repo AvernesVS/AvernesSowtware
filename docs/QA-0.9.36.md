@@ -43,3 +43,5 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Failed spawned-vehicle deletion stops retrying after the bounded retry limit and leaves the entity tracked.
 - [ ] Nitro on/off, water collisions and teleport do not leave vehicle damage protection enabled when Vehicle God Mode is off.
 - [ ] Peaceful ambient NPCs are valid Aim Bot candidates; animals, friends and bodyguards remain excluded.
+
+- [ ] Trailer/seatless vehicle models spawn without attempting to place the protagonist in a driver seat; ordinary cars and boats still enter the driver seat normally.
