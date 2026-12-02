@@ -247,6 +247,8 @@ namespace AvernesTreiner.Modules
                         !float.IsInfinity(waterZ) && waterZ > -200.0f && waterZ < 1200.0f;
                 }
 
+                Vector3 safeNavmeshDestination = Vector3.Zero;
+                bool safeNavmeshFound = false;
                 if (!groundFound && !waterFound)
                 {
                     // A loaded scene is not proof that the destination has a safe surface.
@@ -262,15 +264,17 @@ namespace AvernesTreiner.Modules
                             safePosition.Z <= -200.0f || safePosition.Z >= 1200.0f)
                             continue;
 
-                        groundZ = safePosition.Z;
-                        groundFound = true;
+                        safeNavmeshDestination = safePosition + new Vector3(0.0f, 0.0f, 1.0f);
+                        safeNavmeshFound = true;
                         break;
                     }
                 }
 
-                if (groundFound || waterFound)
+                if (groundFound || waterFound || safeNavmeshFound)
                 {
-                    Vector3 destination = _directTeleportDestination;
+                    Vector3 destination = safeNavmeshFound
+                        ? safeNavmeshDestination
+                        : _directTeleportDestination;
                     if (groundFound)
                         destination.Z = groundZ + 1.0f;
                     else if (waterFound)
