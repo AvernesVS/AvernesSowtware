@@ -93,7 +93,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Skins", "PropTextureDesc", "Select the accessory texture."));
             appearanceMenu.AddItem(_propTextureItem);
 
-            _componentItem.OnListChanged += (sender, index) => ApplyComponentDrawable(0);
+            _componentItem.OnListChanged += (sender, index) => RefreshComponentSelection();
             _drawableItem.OnListChanged += (sender, index) => ApplyComponentDrawable(index);
             _textureItem.OnListChanged += (sender, index) => ApplyComponentTexture(index);
             _propItem.OnListChanged += (sender, index) => RefreshPropSelection();
@@ -125,12 +125,19 @@ namespace AvernesTreiner.Modules
             Ped ped;
             if (!TryGetPed(out ped)) return;
 
+            RefreshComponentSelection();
+            RefreshPropSelection();
+        }
+
+        private void RefreshComponentSelection()
+        {
+            Ped ped;
+            if (!TryGetPed(out ped)) return;
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
             _drawableItem.Index = Clamp(drawable, 0, 255);
             _textureItem.Index = Clamp(texture, 0, 63);
-            RefreshPropSelection();
         }
 
         private void ApplyComponentDrawable(int drawable)
