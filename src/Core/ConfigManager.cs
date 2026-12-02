@@ -72,10 +72,10 @@ namespace AvernesTreiner.Core
                 "Version=v0.9.36\r\n" +
                 "Title=AvernesTreiner\r\n" +
                 "SpeedUnit=KM/H\r\n" +
+                "ActionNotifications=true\r\n" +
                 "\r\n[Diagnostics]\r\n" +
                 "Enabled=true\r\n" +
-                "DetailedLogging=false\r\n" +
-                "ActionNotifications=true\r\n";
+                "DetailedLogging=false\r\n";
         }
 
         private static bool TryPrepareWritablePath(string path)
