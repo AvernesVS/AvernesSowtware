@@ -312,6 +312,7 @@ namespace AvernesTreiner.Modules
             try
             {
                 data = CaptureVehicle(vehicle, name);
+            }
             catch (Exception ex)
             {
                 ConfigManager.Notify("~r~Could not read vehicle customization: " + ex.Message);
