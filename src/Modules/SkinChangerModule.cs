@@ -21,6 +21,8 @@ namespace AvernesTreiner.Modules
         private UIMenuListItem _propTextureItem;
         private bool _isRefreshingSelection;
         private readonly List<int> _componentDrawableValues = new List<int>();
+        private static int _franklinModelHash;
+        private static bool _franklinModelHashInitialized;
 
         private static readonly int[] PropIds = new int[] { 0, 1, 2, 6, 7 };
         private static readonly string[] ComponentNames = new string[]
@@ -306,9 +308,13 @@ namespace AvernesTreiner.Modules
         private bool IsKnownBrokenFranklinVariation(Ped ped, int component, int drawable)
         {
             if (ped == null || !ped.Exists()) return false;
-            int franklinModel = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
-            if (franklinModel == 0 ||
-                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != franklinModel)
+            if (!_franklinModelHashInitialized)
+            {
+                _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
+                _franklinModelHashInitialized = _franklinModelHash != 0;
+            }
+            if (!_franklinModelHashInitialized ||
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != _franklinModelHash)
                 return false;
 
             // User-confirmed broken component/drawable combinations on GTA V Legacy
