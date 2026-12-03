@@ -1639,7 +1639,12 @@ namespace AvernesTreiner.Modules
                 try
                 {
                     if (_nitroVehicle.Exists() && Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+                    {
+                        // Reset the handling-derived top-speed modifier before restoring
+                        // the vehicle's original hard speed ceiling.
+                        Function.Call((Hash)0x93A3996368C94158, _nitroVehicle.Handle, 0.0f);
                         _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
+                    }
                 }
                 catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
             }
@@ -1660,8 +1665,12 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+                // MaxSpeed is only a hard ceiling. Also raise the handling-derived
+                // top speed by 35% so the engine does not hit its stock flat-velocity
+                // limit around 260-300 km/h while Nitro is active.
+                Function.Call((Hash)0x93A3996368C94158, vehicle.Handle, 35.0f);
                 vehicle.MaxSpeed = 400.0f;
-                DiagnosticsManager.LogInfo("Nitro", "Nitro speed override enabled for vehicle model " + modelHash + ".");
+                DiagnosticsManager.LogInfo("Nitro", "Nitro top-speed and hard-limit overrides enabled for vehicle model " + modelHash + ".");
             }
             if (!_nitroWasActive) { _nitroWasActive = true; DiagnosticsManager.LogInfo("Nitro", "Nitro boost activated."); }
         }
