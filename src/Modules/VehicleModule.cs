@@ -983,8 +983,16 @@ namespace AvernesTreiner.Modules
                 activePlayer.Handle == playerHandle && !activePlayer.IsDead;
             if (canEnter)
             {
-                activePlayer.SetIntoVehicle(vehicle, VehicleSeat.Driver);
-                ActivateVehicleRadio(vehicle);
+                try
+                {
+                    activePlayer.SetIntoVehicle(vehicle, VehicleSeat.Driver);
+                    ActivateVehicleRadio(vehicle);
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("VehicleSpawner.DelayedEntry", ex);
+                    ConfigManager.Notify("~y~Vehicle spawned, but automatic driver entry failed.");
+                }
             }
             else
             {
