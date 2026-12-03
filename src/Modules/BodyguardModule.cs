@@ -25,6 +25,7 @@ namespace AvernesTreiner.Modules
         private const float BodyguardTeleportDistanceSquared = 3600.0f;
         private const int BodyguardTeleportIntervalMilliseconds = 2500;
         private const int BodyguardProgressTimeoutMilliseconds = 6000;
+        private const int DefenseScanIntervalMilliseconds = 250;
         private static readonly float[] BodyguardTeleportProbeOffsets = new float[] { 0.0f, 25.0f, -25.0f, 50.0f };
         private static readonly float[] BodyguardSpawnProbeHeights = new float[] { 0.0f, 5.0f, 15.0f, 25.0f, -5.0f };
         private int _lastRegroupTeleportTime;
@@ -1151,7 +1152,8 @@ namespace AvernesTreiner.Modules
 
         private void MaintainPositionDefense(int now)
         {
-            if (!_defendPositionActive || now - _lastDefenseScanTime < 1000) return;
+            if (!_defendPositionActive ||
+                now - _lastDefenseScanTime < DefenseScanIntervalMilliseconds) return;
             _lastDefenseScanTime = now;
             Ped player = Game.Player.Character;
             Ped threat = player == null || !player.Exists() ? null :
