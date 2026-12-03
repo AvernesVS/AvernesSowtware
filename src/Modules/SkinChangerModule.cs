@@ -215,9 +215,9 @@ namespace AvernesTreiner.Modules
             }
             if (component == 8 || component == 11)
             {
-                // Repair the torso first because changing it can also reset other
-                // clothing slots. Restore independent selections only after all
-                // dependent torso adjustments have finished.
+                // Changing tops/undershirts must not reset independently selected
+                // masks, bags, armor and decals. Repair the torso first, then restore
+                // the exact independent selections after dependent adjustments.
                 EnsureTorsoVariationValid(ped);
                 RestoreIndependentComponents(ped, independentComponents);
             }
