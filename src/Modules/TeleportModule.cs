@@ -61,8 +61,8 @@ namespace AvernesTreiner.Modules
 
         // Fixed anchors bypass the generic top-down ground probe, which can select
         // a roof or upper interior floor at multi-level destinations.
-        private static readonly Vector3 HumaneLabsMainHall = new Vector3(3522.93f, 3708.02f, 21.15f);
-        private static readonly Vector3 AirportMainEntrance = new Vector3(-1037.7f, -2737.8f, 14.9f);
+        private static readonly Vector3 HumaneLabsMainHall = new Vector3(3525.495f, 3705.301f, 20.992f);
+        private static readonly Vector3 AirportMainEntrance = new Vector3(-1034.6f, -2733.6f, 13.8f);
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
             1200.0f, 1000.0f, 900.0f, 800.0f, 700.0f, 600.0f, 500.0f,
