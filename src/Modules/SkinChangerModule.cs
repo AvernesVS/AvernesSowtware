@@ -200,7 +200,9 @@ namespace AvernesTreiner.Modules
             }
             if (component == 8 || component == 11)
             {
-                ClearDependentOverlays(ped);
+                // Changing tops/undershirts must not reset independently selected
+                // bags, armor, decals or masks. Preserve those slots and only repair
+                // the torso drawable if the game invalidated its current combination.
                 EnsureTorsoVariationValid(ped);
             }
             RefreshComponentSelection();
@@ -343,20 +345,6 @@ namespace AvernesTreiner.Modules
             if (component == 9 && (drawable == 1 || drawable == 6)) return true;
             if (component == 2 && drawable == 5) return true;
             return false;
-        }
-
-        private void ClearDependentOverlays(Ped ped)
-        {
-            int[] dependentComponents = new int[] { 1, 5, 9, 10 };
-            for (int i = 0; i < dependentComponents.Length; i++)
-            {
-                int component = dependentComponents[i];
-                int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
-                if (count > 0 && Function.Call<bool>((Hash)0xE825F6B6CEA7671D,
-                    ped.Handle, component, 0, 0))
-                    Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, 0, 0, 0);
-            }
-            DiagnosticsManager.LogDetail("SkinChanger", "Dependent mission outfit overlay slots normalized after top/undershirt change.");
         }
 
         private void EnsureTorsoVariationValid(Ped ped)
