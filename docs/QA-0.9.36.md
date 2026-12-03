@@ -10,7 +10,7 @@ Target: GTA V Legacy Story Mode build 1.0.2245.0, ScriptHookVDotNet 2.10.13, Nat
 - Change Tops/Undershirt repeatedly and confirm masks, armor, bags and decals do not accumulate; check all three protagonists.
 
 ## Nitro and vehicle protection
-- Hold NumPad 0 and confirm the previous high-speed ceiling is restored; release it and verify the original vehicle MaxSpeed is restored.
+- Hold NumPad 0 and verify the handling-derived top-speed modifier raises the vehicle beyond its stock 260–300 km/h ceiling; release it and verify both the original handling top speed and MaxSpeed are restored.
 - Switch vehicles and exit the vehicle while Nitro is active; confirm no speed override leaks to the next vehicle.
 - Vehicle God Mode: collide repeatedly at low/high speed; verify scratches/deformation are repaired quickly and normal damage returns when disabled.
 
@@ -65,7 +65,7 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Drive a trainer-spawned vehicle into water; verify the trainer does not remove it during the first 10 seconds after submersion, and that normal cleanup occurs only after the delay when the vehicle is destroyed.
 - [ ] Bodyguards: verify accuracy, combat ability and sustained fire improve against hostile NPCs; enter and exit the player's vehicle repeatedly and verify guards do not repeatedly cancel/reissue entry tasks or spam doors.
 - [ ] Aim Bot: test peaceful relationship states 0 and 1, LIKE (2), NEUTRAL (3), hostile NPCs, player allies, bodyguards and wildlife. Peaceful/neutral humans should be eligible; explicit squad/friend groups and wildlife must remain excluded.
-- [ ] Nitro: test sustained acceleration beyond 300 km/h across several vehicle classes; confirm no sudden speed wall and that original MaxSpeed is restored after release, vehicle switch, death and script unload.
+- [ ] Nitro: test sustained acceleration beyond 300 km/h across several vehicle classes; confirm no sudden speed wall and that original handling top speed and MaxSpeed are restored after release, vehicle switch, death and script unload.
 - [ ] Double-Action Revolver and other affected pistols: compare first-shot input latency and subsequent cadence with trainer weapon options both enabled and disabled.
 - [ ] Teleport: verify LSIA main terminal entrance and Humane Labs main hall coordinates in-game; confirm no rooftop spawn, closed-elevator obstruction or fall-through. Humane Labs now uses the published v_lab interior anchor (3522.93, 3708.02, 21.15); confirm it places the player in the requested hall.
 
