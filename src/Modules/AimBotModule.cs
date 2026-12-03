@@ -242,11 +242,12 @@ namespace AvernesTreiner.Modules
 
             int relationship = Function.Call<int>((Hash)0xEBA5AD3A0EAF7121,
                 candidate.Handle, player.Handle);
-            // Some ordinary ambient civilians are reported as LIKE (2) rather than
-            // NEUTRAL (3) on this game build. Explicit friend/group exclusions remain active.
-            if (relationship < 2 || relationship > 5)
+            // Include peaceful relationship states as well as neutral, disliked and
+            // hostile peds. Explicit player/squad relationship-group exclusions above
+            // remain the safety boundary for friends and bodyguards.
+            if (relationship < 0 || relationship > 5)
                 return false;
-            bool eligibleRelationship = relationship >= 2 && relationship <= 5;
+            bool eligibleRelationship = relationship >= 0 && relationship <= 5;
             bool fightingPlayer = Function.Call<bool>((Hash)0x4859F1FC66A6278E,
                 candidate.Handle, player.Handle);
 
