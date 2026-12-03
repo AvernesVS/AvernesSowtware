@@ -215,10 +215,11 @@ namespace AvernesTreiner.Modules
             }
             if (component == 8 || component == 11)
             {
-                // Restore independently selected masks, bags, armor and decals if
-                // GTA silently changed them while applying the new clothing item.
-                RestoreIndependentComponents(ped, independentComponents);
+                // Repair the torso first because changing it can also reset other
+                // clothing slots. Restore independent selections only after all
+                // dependent torso adjustments have finished.
                 EnsureTorsoVariationValid(ped);
+                RestoreIndependentComponents(ped, independentComponents);
             }
             RefreshComponentSelection();
             DiagnosticsManager.LogInfo("SkinChanger", "Clothing changed: component=" + component + ", drawable=" + drawable + ".");
