@@ -99,6 +99,9 @@ namespace AvernesTreiner.Modules
         private static readonly Dictionary<int, int> _trackedVehicleGenerations = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _vehicleDeletionLastFailureTime = new Dictionary<int, int>();
+        // Keep trainer-owned vehicles alive for ten seconds after submersion before
+        // the exploded-vehicle cleanup is allowed to remove them.
+        private static readonly Dictionary<int, int> _submergedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
@@ -890,6 +893,10 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.DECOR_REGISTER, "Player_Vehicle", 3);
                 Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
+                // Settle the vehicle's collision and suspension before the player
+                // enters it. Placing it on the ground after seating can disturb the
+                // occupied vehicle's physics and cause persistent vibration.
+                createdVehicle.PlaceOnGround();
                 if (modelSeatCount > 0)
                 {
                     player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
@@ -900,7 +907,6 @@ namespace AvernesTreiner.Modules
                     ConfigManager.Notify("~y~This vehicle has no driver seat; it was spawned without entering it.");
                     DiagnosticsManager.LogInfo("VehicleSpawner", "Spawned seatless vehicle without attempting driver entry: " + modelName + ".");
                 }
-                createdVehicle.PlaceOnGround();
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
                 _lastSpawnedVehicleModel = modelName;
@@ -1263,6 +1269,26 @@ namespace AvernesTreiner.Modules
                     continue;
                 }
 
+                // Water damage can destroy the engine before the player has had
+                // time to recover the vehicle. Defer trainer cleanup for ten seconds
+                // while the entity remains submerged.
+                bool inWater = Function.Call<bool>((Hash)0xCFB0A0D8EDD145A3, handle);
+                if (inWater)
+                {
+                    int submergedAt;
+                    if (!_submergedSince.TryGetValue(handle, out submergedAt))
+                    {
+                        _submergedSince[handle] = now;
+                        continue;
+                    }
+                    if (now < submergedAt) _submergedSince[handle] = now;
+                    else if (now - submergedAt < 10000) continue;
+                }
+                else
+                {
+                    _submergedSince.Remove(handle);
+                }
+
                 // Only inspect entities explicitly registered as trainer-spawned.
                 bool exploded = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) ||
                     Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle) <= -4000.0f;
@@ -1533,6 +1559,7 @@ namespace AvernesTreiner.Modules
             _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
             _trackedSpawnedVehicles.Remove(handle);
             _trackedSpawnedVehicleModelHashes.Remove(handle);
+            _submergedSince.Remove(handle);
             _abandonedSince.Remove(handle);
             _vehicleDeletionLastFailureTime.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
