@@ -62,7 +62,7 @@ namespace AvernesTreiner.Modules
         // Fixed anchors bypass the generic top-down ground probe, which can select
         // a roof or upper interior floor at multi-level destinations.
         // Humane Labs uses the lower tunnel/hall coordinate beyond the elevator.
-        private static readonly Vector3 HumaneLabsMainHall = new Vector3(3525.495f, 3705.301f, 20.992f);
+        private static readonly Vector3 HumaneLabsLowerHall = new Vector3(3525.495f, 3705.301f, 20.992f);
         private static readonly Vector3 AirportMainEntrance = new Vector3(-1034.6f, -2733.6f, 13.8f);
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
@@ -137,7 +137,7 @@ namespace AvernesTreiner.Modules
             AddLocation(teleMenu, Localization.Get("Teleport", "FortZancudo", "Fort Zancudo Military Base"), new Vector3(-2047.0f, 3132.0f, 33.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "Prison", "Bolingbroke Penitentiary"), new Vector3(1846.0f, 2585.0f, 46.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "SandyShoresAirfield", "Sandy Shores Airfield"), new Vector3(1710.2f, 3256.0f, 42.3f));
-            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), HumaneLabsMainHall);
+            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), HumaneLabsLowerHall);
             AddLocation(teleMenu, Localization.Get("Teleport", "GalileoObservatory", "Galileo Observatory"), new Vector3(-438.804f, 1076.097f, 353.611f));
         }
 
@@ -283,7 +283,7 @@ namespace AvernesTreiner.Modules
             int elapsed = now - _directTeleportStartTime;
             bool sceneLoaded = Function.Call<bool>(Hash.IS_NEW_LOAD_SCENE_LOADED);
             bool streamingReady = sceneLoaded || !_directTeleportLoadSceneStarted || elapsed >= 4000;
-            bool humaneLabsInterior = _directTeleportDestination.DistanceTo(HumaneLabsMainHall) < 0.1f;
+            bool humaneLabsInterior = _directTeleportDestination.DistanceTo(HumaneLabsLowerHall) < 0.1f;
             bool airportMainEntrance = _directTeleportDestination.DistanceTo(AirportMainEntrance) < 0.1f;
             bool mountChiliadSummit = Math.Abs(_directTeleportDestination.X - 450.718f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 5566.614f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 806.183f) < 0.1f;
             if ((humaneLabsInterior || airportMainEntrance || mountChiliadSummit) && elapsed >= 1000 && streamingReady)
