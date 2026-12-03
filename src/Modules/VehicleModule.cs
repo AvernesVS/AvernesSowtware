@@ -1007,7 +1007,10 @@ namespace AvernesTreiner.Modules
         private void CompleteSpawnedVehicle(Vehicle vehicle, string modelName)
         {
             if (vehicle != null && vehicle.Exists() && _vehicleGodMode)
-                ApplyVehicleGodMode(vehicle, true);
+            {
+                try { ApplyVehicleGodMode(vehicle, true); }
+                catch (Exception ex) { DiagnosticsManager.LogException("VehicleSpawner.GodMode", ex); }
+            }
 
             _lastSpawnedVehicleModel = modelName;
             if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
