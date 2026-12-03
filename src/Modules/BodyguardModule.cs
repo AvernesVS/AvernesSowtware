@@ -1253,9 +1253,10 @@ namespace AvernesTreiner.Modules
                 if (seatedGuard == null || !seatedGuard.Exists()) continue;
                 if (seatedGuard.IsGettingIntoAVehicle)
                 {
-                    seatedGuard.Task.ClearAll();
-                    _lastVehicleEntryTargetHandles.Remove(seatedGuard.Handle);
-                    _lastVehicleEntryOrderTimes.Remove(seatedGuard.Handle);
+                    // Let the native door/seat transition finish. Clearing this task
+                    // every follow-maintenance pass makes guards reopen the same door
+                    // indefinitely when the player exits during their entry animation.
+                    continue;
                 }
                 if (!seatedGuard.IsInVehicle())
                 {
