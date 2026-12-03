@@ -680,7 +680,7 @@ namespace AvernesTreiner.Modules
                 bg.Accuracy = 100;
                 // Professional combat ability and longer engagement range improve
                 // target acquisition and sustained fire for every guard archetype.
-                Function.Call((Hash)0xC7622C0D36B2B7A8, bg.Handle, 2);
+                Function.Call((Hash)0xC7622C0D36B2FDA8, bg.Handle, 2);
                 Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
                 Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, sniper ? 1 : 2);
                 Function.Call((Hash)0x614DA022990752DC, bg.Handle, 1000);
