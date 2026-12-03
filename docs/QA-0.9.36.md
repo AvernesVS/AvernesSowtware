@@ -57,3 +57,16 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Start changing a vehicle plate, enter text, then exit or switch vehicles before confirming; verify the plate change is cancelled and no other vehicle is modified.
 - [ ] Keep a valid SavedVehicles.json.bak while making the primary unreadable/locked; verify backup entries remain available in memory and automatic writes stay disabled if restoration cannot safely complete.
 - [ ] Request a saved-vehicle spawn, then die before model streaming completes; verify the request is cancelled and no vehicle is spawned for a dead protagonist.
+
+## Additional audit regressions
+
+- [ ] Franklin: verify the newly excluded Tops, Torso, Legs, Undershirt and Armor drawable IDs cannot be selected; verify safe neighboring variants still apply without mesh clipping.
+- [ ] Spawn several cars and motorcycles on level ground; verify the vehicle is settled before driver entry and does not vibrate or bounce after spawning.
+- [ ] Drive a trainer-spawned vehicle into water; verify the trainer does not remove it during the first 10 seconds after submersion, and that normal cleanup occurs only after the delay when the vehicle is destroyed.
+- [ ] Bodyguards: verify accuracy, combat ability and sustained fire improve against hostile NPCs; enter and exit the player's vehicle repeatedly and verify guards do not repeatedly cancel/reissue entry tasks or spam doors.
+- [ ] Aim Bot: test peaceful relationship states 0 and 1, LIKE (2), NEUTRAL (3), hostile NPCs, player allies, bodyguards and wildlife. Peaceful/neutral humans should be eligible; explicit squad/friend groups and wildlife must remain excluded.
+- [ ] Nitro: test sustained acceleration beyond 300 km/h across several vehicle classes; confirm no sudden speed wall and that original MaxSpeed is restored after release, vehicle switch, death and script unload.
+- [ ] Double-Action Revolver and other affected pistols: compare first-shot input latency and subsequent cadence with trainer weapon options both enabled and disabled.
+- [ ] Teleport: verify LSIA main terminal entrance and Humane Labs main hall coordinates in-game before accepting any coordinate adjustment; confirm no rooftop spawn, closed-elevator obstruction or fall-through.
+
+These checks are not marked passed by CI. Gameplay verification on GTA V Legacy build 1.0.2245.0 remains required.
