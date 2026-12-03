@@ -49,6 +49,12 @@ namespace AvernesTreiner.Modules
         private int _pendingVehicleSpawnRequestId;
         private int _pendingVehicleSpawnPlayerHandle;
         private string _pendingVehicleSpawnModelName;
+        private int _pendingSpawnEntryVehicleHandle;
+        private int _pendingSpawnEntryPlayerHandle;
+        private int _pendingSpawnEntryModelHash;
+        private int _pendingSpawnEntryStartedTime;
+        private string _pendingSpawnEntryModelName;
+        private const int SpawnVehiclePhysicsSettleMilliseconds = 300;
         private int _pendingRampSpawnRequestId;
         private int _pendingRampSpawnPlayerHandle;
         private int _pendingRampSpawnVehicleHandle;
@@ -789,9 +795,9 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            if (_pendingVehicleSpawnRequestId != 0)
+            if (_pendingVehicleSpawnRequestId != 0 || _pendingSpawnEntryVehicleHandle != 0)
             {
-                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading or the previous vehicle is settling."));
                 return;
             }
 
@@ -893,26 +899,29 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.DECOR_REGISTER, "Player_Vehicle", 3);
                 Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
-                // Settle the vehicle's collision and suspension before the player
-                // enters it. Placing it on the ground after seating can disturb the
-                // occupied vehicle's physics and cause persistent vibration.
+                // Request collision and let the new vehicle's suspension settle for
+                // a short period before seating the protagonist. Entering immediately
+                // after creation can transfer unsettled collision impulses into the
+                // occupied vehicle and produce continuous vibration.
+                Function.Call(Hash.REQUEST_COLLISION_AT_COORD,
+                    spawnPosition.X, spawnPosition.Y, spawnPosition.Z);
                 createdVehicle.PlaceOnGround();
                 if (modelSeatCount > 0)
                 {
-                    player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
-                    ActivateVehicleRadio(createdVehicle);
+                    _pendingSpawnEntryVehicleHandle = createdVehicle.Handle;
+                    _pendingSpawnEntryPlayerHandle = player.Handle;
+                    _pendingSpawnEntryModelHash = model.Hash;
+                    _pendingSpawnEntryStartedTime = Game.GameTime;
+                    _pendingSpawnEntryModelName = modelName;
+                    DiagnosticsManager.LogDetail("VehicleSpawner",
+                        "Vehicle created; delaying driver entry until collision settles. Handle: " +
+                        createdVehicle.Handle + ".");
+                    return;
                 }
-                else
-                {
-                    ConfigManager.Notify("~y~This vehicle has no driver seat; it was spawned without entering it.");
-                    DiagnosticsManager.LogInfo("VehicleSpawner", "Spawned seatless vehicle without attempting driver entry: " + modelName + ".");
-                }
-                if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
-                _lastSpawnedVehicleModel = modelName;
-                if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
-                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + modelName + ", handle=" + createdVehicle.Handle + ".");
-                ConfigManager.Notify("~g~Vehicle " + modelName.ToUpper() + " created!");
+                ConfigManager.Notify("~y~This vehicle has no driver seat; it was spawned without entering it.");
+                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawned seatless vehicle without attempting driver entry: " + modelName + ".");
+                CompleteSpawnedVehicle(createdVehicle, modelName);
             }
             catch (Exception ex)
             {
@@ -934,6 +943,70 @@ namespace AvernesTreiner.Modules
                 }
                 ConfigManager.Notify("~r~Vehicle spawn failed: " + modelName + " (" + ex.Message + ")");
             }
+        }
+
+        private void ProcessPendingVehicleSpawnEntry()
+        {
+            if (_pendingSpawnEntryVehicleHandle == 0) return;
+
+            int now = Game.GameTime;
+            if (now < _pendingSpawnEntryStartedTime)
+                _pendingSpawnEntryStartedTime = now;
+            if (now - _pendingSpawnEntryStartedTime < SpawnVehiclePhysicsSettleMilliseconds)
+                return;
+
+            int vehicleHandle = _pendingSpawnEntryVehicleHandle;
+            int playerHandle = _pendingSpawnEntryPlayerHandle;
+            int modelHash = _pendingSpawnEntryModelHash;
+            string modelName = _pendingSpawnEntryModelName;
+            _pendingSpawnEntryVehicleHandle = 0;
+            _pendingSpawnEntryPlayerHandle = 0;
+            _pendingSpawnEntryModelHash = 0;
+            _pendingSpawnEntryStartedTime = 0;
+            _pendingSpawnEntryModelName = null;
+
+            Vehicle vehicle = new Vehicle(vehicleHandle);
+            if (vehicle == null || !vehicle.Exists() ||
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicleHandle) != modelHash)
+            {
+                DiagnosticsManager.LogWarning("VehicleSpawner",
+                    "Delayed vehicle entry cancelled because the spawned vehicle no longer exists.");
+                return;
+            }
+
+            Vector3 position = vehicle.Position;
+            Function.Call(Hash.REQUEST_COLLISION_AT_COORD, position.X, position.Y, position.Z);
+            vehicle.PlaceOnGround();
+
+            Ped activePlayer;
+            bool canEnter = PlayerStateService.TryGetCharacter(out activePlayer) &&
+                activePlayer.Handle == playerHandle && !activePlayer.IsDead;
+            if (canEnter)
+            {
+                activePlayer.SetIntoVehicle(vehicle, VehicleSeat.Driver);
+                ActivateVehicleRadio(vehicle);
+            }
+            else
+            {
+                ConfigManager.Notify("~y~Vehicle spawned, but driver entry was skipped because the active character changed.");
+                DiagnosticsManager.LogWarning("VehicleSpawner",
+                    "Spawned vehicle was retained without driver entry after the active character changed.");
+            }
+
+            CompleteSpawnedVehicle(vehicle, modelName);
+        }
+
+        private void CompleteSpawnedVehicle(Vehicle vehicle, string modelName)
+        {
+            if (vehicle != null && vehicle.Exists() && _vehicleGodMode)
+                ApplyVehicleGodMode(vehicle, true);
+
+            _lastSpawnedVehicleModel = modelName;
+            if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
+            int handle = vehicle != null && vehicle.Exists() ? vehicle.Handle : 0;
+            DiagnosticsManager.LogInfo("VehicleSpawner",
+                "Spawn completed: model=" + modelName + ", handle=" + handle + ".");
+            ConfigManager.Notify("~g~Vehicle " + modelName.ToUpper() + " created!");
         }
 
         private void CleanupTrackedRamps(int now)
@@ -1765,6 +1838,11 @@ namespace AvernesTreiner.Modules
             _pendingVehicleSpawnRequestId = 0;
             _pendingVehicleSpawnPlayerHandle = 0;
             _pendingVehicleSpawnModelName = null;
+            _pendingSpawnEntryVehicleHandle = 0;
+            _pendingSpawnEntryPlayerHandle = 0;
+            _pendingSpawnEntryModelHash = 0;
+            _pendingSpawnEntryStartedTime = 0;
+            _pendingSpawnEntryModelName = null;
             _pendingRampSpawnRequestId = 0;
             _pendingRampSpawnPlayerHandle = 0;
             _pendingRampSpawnVehicleHandle = 0;
@@ -1850,6 +1928,7 @@ namespace AvernesTreiner.Modules
         {
             try
             {
+            ProcessPendingVehicleSpawnEntry();
             Ped player;
             if (!PlayerStateService.TryGetCharacter(out player))
             {
