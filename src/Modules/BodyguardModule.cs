@@ -393,6 +393,18 @@ namespace AvernesTreiner.Modules
                 enabled, enabled, enabled, enabled, enabled, enabled, enabled, enabled);
         }
 
+        private int GetActiveBodyguardCount()
+        {
+            int activeCount = 0;
+            for (int i = 0; i < _bodyguards.Count; i++)
+            {
+                Ped guard = _bodyguards[i];
+                if (guard != null && guard.Exists() && !guard.IsDead)
+                    activeCount++;
+            }
+            return activeCount;
+        }
+
         private void QueueBodyguardSpawn(string modelName, WeaponHash weapon, string displayName, SpawnBatch batch)
         {
             Model model = new Model(modelName);
@@ -408,7 +420,7 @@ namespace AvernesTreiner.Modules
 
                 // Count tracked bodyguards, not only group members: Hold/Attack detach peds
                 // from the player group, but they still consume the seven-guard cap.
-                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
+                if (GetActiveBodyguardCount() + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (batch == null) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     CompleteSpawnBatch(batch, false);
@@ -618,7 +630,7 @@ namespace AvernesTreiner.Modules
                 }
                 PedGroup playerGroup = GetPlayerGroup(player);
                 // Recheck the trainer-owned guard count immediately before creation.
-                if (_bodyguards.Count + _pendingBodyguardSpawns.Count >= 7)
+                if (GetActiveBodyguardCount() + _pendingBodyguardSpawns.Count >= 7)
                 {
                     if (notifyFailure) ConfigManager.Notify(Localization.Get("Bodyguards", "SpawnGroupFull", "~y~Your group is full (maximum 7 bodyguards)."));
                     return false;
@@ -665,12 +677,13 @@ namespace AvernesTreiner.Modules
                 if (sniper)
                     Function.Call((Hash)0xADF692B254977C0C, bg.Handle, (uint)weapon, true);
                 bg.NeverLeavesGroup = true;
-                bg.Accuracy = sniper ? 95 : 85;
-                if (sniper)
-                {
-                    Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
-                    Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, 1);
-                }
+                bg.Accuracy = 100;
+                // Professional combat ability and longer engagement range improve
+                // target acquisition and sustained fire for every guard archetype.
+                Function.Call((Hash)0xC7622C0D36B2FDA8, bg.Handle, 2);
+                Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
+                Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, sniper ? 1 : 2);
+                Function.Call((Hash)0x614DA022990752DC, bg.Handle, 1000);
                 bg.RelationshipGroup = player.RelationshipGroup;
 
                 if (playerGroup != null && playerGroup.MemberCount < 7)
@@ -992,10 +1005,15 @@ namespace AvernesTreiner.Modules
                 if (guard.IsGettingIntoAVehicle)
                 {
                     int targetVehicleHandle;
-                    if (_lastVehicleEntryTargetHandles.TryGetValue(guard.Handle, out targetVehicleHandle) &&
+                    // Do not cancel an in-progress native entry task merely because
+                    // this module did not create it. Clearing an untracked task here
+                    // can make the guard repeatedly open/close the same door.
+                    if (!_lastVehicleEntryTargetHandles.TryGetValue(guard.Handle, out targetVehicleHandle) ||
                         targetVehicleHandle == vehicle.Handle)
                         continue;
 
+                    // Cancel only when our own tracking proves the guard is entering
+                    // a different vehicle than the player's current vehicle.
                     guard.Task.ClearAll();
                     _lastVehicleEntryTargetHandles.Remove(guard.Handle);
                     _lastVehicleEntryOrderTimes.Remove(guard.Handle);
@@ -1235,9 +1253,10 @@ namespace AvernesTreiner.Modules
                 if (seatedGuard == null || !seatedGuard.Exists()) continue;
                 if (seatedGuard.IsGettingIntoAVehicle)
                 {
-                    seatedGuard.Task.ClearAll();
-                    _lastVehicleEntryTargetHandles.Remove(seatedGuard.Handle);
-                    _lastVehicleEntryOrderTimes.Remove(seatedGuard.Handle);
+                    // Let the native door/seat transition finish. Clearing this task
+                    // every follow-maintenance pass makes guards reopen the same door
+                    // indefinitely when the player exits during their entry animation.
+                    continue;
                 }
                 if (!seatedGuard.IsInVehicle())
                 {
@@ -1460,6 +1479,17 @@ namespace AvernesTreiner.Modules
                     if (!_deadBodyguardSince.TryGetValue(guard.Handle, out deadSince))
                     {
                         _deadBodyguardSince[guard.Handle] = now;
+                        // Release the dead ped's group slot immediately; physical cleanup
+                        // remains delayed to avoid deleting an entity during its death task.
+                        try
+                        {
+                            guard.NeverLeavesGroup = false;
+                            guard.LeaveGroup();
+                        }
+                        catch (Exception ex)
+                        {
+                            DiagnosticsManager.LogException("Bodyguards.DeadPedGroupRelease", ex);
+                        }
                         continue;
                     }
                     if (now - deadSince < 4000) continue;

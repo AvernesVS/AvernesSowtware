@@ -2,14 +2,13 @@ namespace AvernesTreiner.Modules
 {
     /// <summary>
     /// Additional built-in vehicle model names for GTA V Legacy 1.0.2245.0.
-    /// Reconstructed from the public GTA V model dump at build 2545 (Online 1.58),
-    /// excluding vehicles introduced by Los Santos Tuners and The Contract.
-    /// The local game still validates every model before attempting to spawn it.
+    /// Includes only base-game and DLC vehicle models available on the pinned Legacy build.
+    /// Later DLC entries are excluded even when their hashes are known to the script.
     /// </summary>
     public static class VehicleDatabase
     {
         public const string TargetGameVersion = "1.0.2245.0";
-        public const int AdditionalModelCount = 236;
+        public const int AdditionalModelCount = 235;
 
         public static readonly string[] AdditionalModels = new string[]
         {
@@ -73,7 +72,7 @@ namespace AvernesTreiner.Modules
             "verus", "veto", "veto2", "vigero",
             "voltic2", "vstr", "weevil", "winky",
             "xls2", "yosemite3", "youga", "youga2",
-            "youga3", "youga4", "z190", "zr380",
+            "youga3", "z190", "zr380",
             "zr3802", "zr3803"
         };
     }

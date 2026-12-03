@@ -42,6 +42,26 @@ namespace AvernesTreiner.Modules
         private int _respawnCollisionUntil;
         private int _respawnLastCollisionRequestTime;
         private bool _respawnFocusActive;
+        private bool TryGetTeleportTarget(Ped player, out int targetHandle)
+        {
+            targetHandle = 0;
+            if (player == null || !player.Exists()) return false;
+            if (player.IsInVehicle())
+            {
+                Vehicle vehicle = player.CurrentVehicle;
+                if (vehicle == null || !vehicle.Exists()) return false;
+                targetHandle = vehicle.Handle;
+            }
+            else
+            {
+                targetHandle = player.Handle;
+            }
+            return targetHandle != 0;
+        }
+
+        // Interior anchor for the main Humane Labs research facility (v_lab).
+        // Kept separate from the lower tunnel coordinate to avoid the elevator entrance.
+        private static readonly Vector3 HumaneLabsMainHall = new Vector3(3522.93f, 3708.02f, 21.15f);
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
             1200.0f, 1000.0f, 900.0f, 800.0f, 700.0f, 600.0f, 500.0f,
@@ -67,10 +87,19 @@ namespace AvernesTreiner.Modules
                     _waypointY = wp.Y;
                     Ped player;
                     if (!PlayerStateService.TryGetCharacter(out player)) return;
-                    _waypointTargetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
+                    if (!TryGetTeleportTarget(player, out _waypointTargetHandle))
+                    {
+                        ConfigManager.Notify("~y~Waypoint teleport cancelled: the current vehicle is unavailable.");
+                        return;
+                    }
                     _waypointStartTime = Game.GameTime;
                     _waypointAttempts = 0;
                     _waypointTeleportPending = true;
+                    if (_respawnFocusActive)
+                    {
+                        Function.Call(Hash.CLEAR_FOCUS);
+                        _respawnFocusActive = false;
+                    }
                     _waypointFocusActive = true;
                     DiagnosticsManager.LogInfo("Teleport", "Waypoint teleport requested: " + _waypointX + ", " + _waypointY + ".");
                     Function.Call(Hash._SET_FOCUS_AREA, _waypointX, _waypointY, 500.0f, 0.0f, 0.0f, 0.0f);
@@ -106,7 +135,7 @@ namespace AvernesTreiner.Modules
             AddLocation(teleMenu, Localization.Get("Teleport", "FortZancudo", "Fort Zancudo Military Base"), new Vector3(-2047.0f, 3132.0f, 33.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "Prison", "Bolingbroke Penitentiary"), new Vector3(1846.0f, 2585.0f, 46.0f));
             AddLocation(teleMenu, Localization.Get("Teleport", "SandyShoresAirfield", "Sandy Shores Airfield"), new Vector3(1710.2f, 3256.0f, 42.3f));
-            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), new Vector3(3525.495f, 3705.301f, 20.992f));
+            AddLocation(teleMenu, Localization.Get("Teleport", "HumaneLabs", "Humane Labs"), HumaneLabsMainHall);
             AddLocation(teleMenu, Localization.Get("Teleport", "GalileoObservatory", "Galileo Observatory"), new Vector3(-438.804f, 1076.097f, 353.611f));
         }
 
@@ -124,10 +153,8 @@ namespace AvernesTreiner.Modules
         {
             Ped player;
             if (!PlayerStateService.TryGetCharacter(out player)) return;
-            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
-            int targetHandle = currentVehicle != null && currentVehicle.Exists()
-                ? currentVehicle.Handle
-                : player.Handle;
+            int targetHandle;
+            if (!TryGetTeleportTarget(player, out targetHandle)) return;
             BeginDirectTeleport(targetHandle, pos, true, label);
         }
 
@@ -159,6 +186,11 @@ namespace AvernesTreiner.Modules
             _directTeleportLastProbeTime = 0;
             _directTeleportLabel = label;
             _directTeleportPending = true;
+            if (_respawnFocusActive)
+            {
+                Function.Call(Hash.CLEAR_FOCUS);
+                _respawnFocusActive = false;
+            }
             _directTeleportFocusActive = true;
             Function.Call(Hash._SET_FOCUS_AREA, destination.X, destination.Y, destination.Z,
                 0.0f, 0.0f, 0.0f);
@@ -223,10 +255,13 @@ namespace AvernesTreiner.Modules
                 CancelDirectTeleport();
                 return;
             }
-            Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
-            int currentTargetHandle = currentVehicle != null && currentVehicle.Exists()
-                ? currentVehicle.Handle
-                : player.Handle;
+            int currentTargetHandle;
+            if (!TryGetTeleportTarget(player, out currentTargetHandle))
+            {
+                CancelDirectTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the current vehicle is unavailable.");
+                return;
+            }
             if (currentTargetHandle != _directTeleportTargetHandle)
             {
                 CancelDirectTeleport();
@@ -246,7 +281,7 @@ namespace AvernesTreiner.Modules
             int elapsed = now - _directTeleportStartTime;
             bool sceneLoaded = Function.Call<bool>(Hash.IS_NEW_LOAD_SCENE_LOADED);
             bool streamingReady = sceneLoaded || !_directTeleportLoadSceneStarted || elapsed >= 4000;
-            bool humaneLabsInterior = Math.Abs(_directTeleportDestination.X - 3525.495f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 3705.301f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 20.992f) < 0.1f;
+            bool humaneLabsInterior = _directTeleportDestination.DistanceTo(HumaneLabsMainHall) < 0.1f;
             bool mountChiliadSummit = Math.Abs(_directTeleportDestination.X - 450.718f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 5566.614f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 806.183f) < 0.1f;
             if ((humaneLabsInterior || mountChiliadSummit) && elapsed >= 1000 && streamingReady)
             {
@@ -410,7 +445,7 @@ namespace AvernesTreiner.Modules
                 bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
                 if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
                 if (_waypointLoadSceneStarted && !directActive) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
-                if (_directTeleportFocusActive || _waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                if ((_directTeleportFocusActive || _waypointFocusActive) && !_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
                 _directTeleportPending = false;
                 _directTeleportLoadSceneStarted = false;
                 _directTeleportFocusActive = false;
@@ -420,7 +455,7 @@ namespace AvernesTreiner.Modules
                 _waypointLoadSceneStarted = false;
                 _waypointFocusActive = false;
                 _waypointTargetHandle = 0;
-                if (_respawnFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                if (_respawnFocusActive && !_directTeleportFocusActive && !_waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
                 _respawnFocusActive = false;
                 _respawnCollisionUntil = 0;
             }
@@ -456,10 +491,13 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Vehicle activeVehicle = activePlayer.IsInVehicle() ? activePlayer.CurrentVehicle : null;
-            int activeTargetHandle = activeVehicle != null && activeVehicle.Exists()
-                ? activeVehicle.Handle
-                : activePlayer.Handle;
+            int activeTargetHandle;
+            if (!TryGetTeleportTarget(activePlayer, out activeTargetHandle))
+            {
+                CancelWaypointTeleport();
+                ConfigManager.Notify("~y~Teleport cancelled because the current vehicle is unavailable.");
+                return;
+            }
             if (activeTargetHandle != _waypointTargetHandle)
             {
                 CancelWaypointTeleport();
@@ -555,8 +593,11 @@ namespace AvernesTreiner.Modules
                 _lastObservedPlayerPedHandle = player.Handle;
                 _respawnCollisionUntil = Game.GameTime + 3000;
                 _respawnLastCollisionRequestTime = 0;
-                _respawnFocusActive = true;
-                Function.Call(Hash._SET_FOCUS_AREA, player.Position.X, player.Position.Y, player.Position.Z, 0.0f, 0.0f, 0.0f);
+                // Focus/scene streaming are process-global GTA state. Do not let
+                // respawn maintenance take ownership while a teleport owns focus.
+                _respawnFocusActive = !_directTeleportPending && !_waypointTeleportPending;
+                if (_respawnFocusActive)
+                    Function.Call(Hash._SET_FOCUS_AREA, player.Position.X, player.Position.Y, player.Position.Z, 0.0f, 0.0f, 0.0f);
                 DiagnosticsManager.LogInfo("Teleport", "Respawn detected; refreshing nearby collision and scene streaming.");
             }
             if (_respawnCollisionUntil == 0) return;
@@ -564,7 +605,8 @@ namespace AvernesTreiner.Modules
             if (now >= _respawnCollisionUntil)
             {
                 _respawnCollisionUntil = 0;
-                if (_respawnFocusActive) Function.Call(Hash.CLEAR_FOCUS);
+                if (_respawnFocusActive && !_directTeleportPending && !_waypointTeleportPending)
+                    Function.Call(Hash.CLEAR_FOCUS);
                 _respawnFocusActive = false;
                 return;
             }

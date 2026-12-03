@@ -1,10 +1,10 @@
-# AvernesTreiner v0.9.35
+# AvernesTreiner v0.9.36
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
-## v0.9.35 — appearance, teleport, vehicle and diagnostics fixes
+## v0.9.36 — appearance, teleport, vehicle and diagnostics fixes
 
-Manual regression checklist: [docs/QA-0.9.35.md](docs/QA-0.9.35.md).
+Manual regression checklist: [docs/QA-0.9.36.md](docs/QA-0.9.36.md).
 
 - **Safe Appearance:** live per-model drawable/texture ranges, valid combination checks, no false success messages, accessory None handling and default-outfit reset.
 - **Teleport:** fixed a critical completion-state bug that repeatedly reapplied the same destination every tick; short local teleports are immediate, velocity is cleared, respawn collision is refreshed, and Mount Chiliad/Humane Labs destinations are corrected.
@@ -14,7 +14,7 @@ Manual regression checklist: [docs/QA-0.9.35.md](docs/QA-0.9.35.md).
 - **Give All Weapons:** validates hashes against the active game build and skips 11 unavailable weapon hashes without false verification warnings.
 - **Diagnostics:** records module initialization and key appearance, teleport, Nitro and vehicle-protection events.
 
-**Verification:** pending fresh CI build and in-game regression testing.
+**Verification:** GitHub Actions run [#721](https://github.com/AvernesVS/AvernesSowtware/actions/runs/46920625945) passed dependency restore, .NET Framework 4.8 compilation, static regression/resource checks, installer ZIP creation, source archive creation and artifact uploads. This is static/CI verification only. No GTA V in-game testing has been performed.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 

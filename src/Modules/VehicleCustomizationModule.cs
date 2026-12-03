@@ -85,6 +85,7 @@ namespace AvernesTreiner.Modules
             var neonColorItem = new UIMenuListItem(Localization.Get("Customization", "NeonColor", "Neon Color"), neonColorList, 6, Localization.Get("Customization", "NeonColorDesc", "Changes the neon color"));
             neonColorItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= neonColors.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -139,6 +140,7 @@ namespace AvernesTreiner.Modules
             var tintItem = new UIMenuListItem(Localization.Get("Customization", "WindowTint", "Tint Shade"), tintList, 0, Localization.Get("Customization", "WindowTintDesc", "Changes the window tint"));
             tintItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= tintValues.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -176,6 +178,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Customization", "WheelTypeDesc", "Selects the wheel category"));
             wheelTypeItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= wheelTypeNames.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -210,6 +213,7 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Customization", "TireStyleDesc", "Selects the available custom tire variation"));
             tireStyleItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= tireStyleNames.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v == null) return;
                 int installedWheel = Function.Call<int>(Hash.GET_VEHICLE_MOD, v.Handle, 23);
@@ -255,6 +259,7 @@ namespace AvernesTreiner.Modules
             var plateItem = new UIMenuListItem(Localization.Get("Customization", "PlateStyle", "Plate Style"), plateStyles, 0, Localization.Get("Customization", "PlateStyleDesc", "Changes the license plate style"));
             plateItem.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= plateStyles.Count) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
@@ -274,16 +279,37 @@ namespace AvernesTreiner.Modules
             var plateTextItem = new UIMenuItem(Localization.Get("Customization", "CustomPlateText", "Enter Plate Text"), Localization.Get("Customization", "CustomPlateTextDesc", "Changes the license plate text"));
             plateTextItem.Activated += (sender, selected) =>
             {
-                Vehicle v = GetPlayerVehicle();
-                if (v != null)
+                Vehicle originalVehicle = GetPlayerVehicle();
+                if (originalVehicle == null) return;
+                int originalVehicleHandle = originalVehicle.Handle;
+
+                string input = Game.GetUserInput(8);
+                if (string.IsNullOrWhiteSpace(input)) return;
+                input = input.Trim();
+                if (input.Length > 8) input = input.Substring(0, 8);
+                input = input.ToUpperInvariant();
+
+                // Game.GetUserInput yields control to the game. Never apply the
+                // entered plate to a vehicle the player switched to in the meantime.
+                Ped currentPlayer;
+                if (!PlayerStateService.TryGetCharacter(out currentPlayer) ||
+                    !currentPlayer.IsInVehicle())
                 {
-                    string input = Game.GetUserInput(8);
-                    if (!string.IsNullOrEmpty(input))
-                    {
-                        v.NumberPlate = input.ToUpper();
-                        ConfigManager.Notify("~g~Plate changed to: ~w~" + input.ToUpper());
-                    }
+                    ConfigManager.Notify("~y~Plate change cancelled: you left the vehicle.");
+                    return;
                 }
+
+                Vehicle currentVehicle = currentPlayer.CurrentVehicle;
+                if (currentVehicle == null || !currentVehicle.Exists() ||
+                    currentVehicle.Handle != originalVehicleHandle ||
+                    !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, originalVehicleHandle))
+                {
+                    ConfigManager.Notify("~y~Plate change cancelled: your vehicle changed during text entry.");
+                    return;
+                }
+
+                currentVehicle.NumberPlate = input;
+                ConfigManager.Notify("~g~Plate changed to: ~w~" + input);
             };
             plateMenu.AddItem(plateTextItem);
         }
@@ -358,9 +384,13 @@ namespace AvernesTreiner.Modules
                     int currentAvailableLevels = Function.Call<int>(Hash.GET_NUM_VEHICLE_MODS,
                         activeVehicle.Handle, (int)mod);
                     int modIndex = index - 1;
-                    if (modIndex >= currentAvailableLevels) return;
+                    if (modIndex < -1 || modIndex >= currentAvailableLevels) return;
 
-                    activeVehicle.SetMod(mod, modIndex, false);
+                    // Applying a rim level with customTires=false silently resets
+                    // the player's selected tire style. Preserve it for wheel slot 23.
+                    bool preserveCustomTires = mod == (VehicleMod)23 &&
+                        Function.Call<bool>((Hash)0xB3924ECD70E095DC, activeVehicle.Handle, 23);
+                    activeVehicle.SetMod(mod, modIndex, preserveCustomTires);
                     ConfigManager.Notify("~g~" + label + ": " +
                         (index == 0 ? Localization.Get("Customization", "Stock", "Stock") :
                         string.Format(Localization.Get("Customization", "UpgradeLevel", "Level {0}"), index)));
@@ -400,12 +430,21 @@ namespace AvernesTreiner.Modules
             var item = new UIMenuListItem(label, colorNames, 0, Localization.Get("Customization", "PaintColorDesc", "Changes the selected paint color"));
             item.OnListChanged += (sender, index) =>
             {
+                if (index < 0 || index >= colorValues.Length) return;
                 Vehicle v = GetPlayerVehicle();
                 if (v != null)
                 {
                     if (isPrimary) v.PrimaryColor = colorValues[index];
                     else v.SecondaryColor = colorValues[index];
                 }
+            };
+            menu.OnMenuOpen += (sender) =>
+            {
+                Vehicle v = TryGetPlayerVehicle();
+                if (v == null) return;
+                VehicleColor currentColor = isPrimary ? v.PrimaryColor : v.SecondaryColor;
+                int currentIndex = Array.IndexOf(colorValues, currentColor);
+                if (currentIndex >= 0) item.Index = currentIndex;
             };
             menu.AddItem(item);
         }

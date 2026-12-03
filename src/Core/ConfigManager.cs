@@ -14,7 +14,7 @@ namespace AvernesTreiner.Core
 
         private static string _language = "en-US";
         private static string _menuKey = "F10";
-        private static string _version = "v0.9.35";
+        private static string _version = "v0.9.36";
         private static string _title = "AvernesTreiner";
         private static string _speedUnit = "KM/H";
 
@@ -69,13 +69,13 @@ namespace AvernesTreiner.Core
             return "[General]\r\n" +
                 "Language=en-US\r\n" +
                 "MenuKey=F10\r\n" +
-                "Version=v0.9.35\r\n" +
+                "Version=v0.9.36\r\n" +
                 "Title=AvernesTreiner\r\n" +
                 "SpeedUnit=KM/H\r\n" +
+                "ActionNotifications=true\r\n" +
                 "\r\n[Diagnostics]\r\n" +
                 "Enabled=true\r\n" +
-                "DetailedLogging=false\r\n" +
-                "ActionNotifications=true\r\n";
+                "DetailedLogging=false\r\n";
         }
 
         private static bool TryPrepareWritablePath(string path)
@@ -142,7 +142,7 @@ namespace AvernesTreiner.Core
                 if (!string.Equals(_language, "ru-RU", StringComparison.OrdinalIgnoreCase)) _language = "en-US";
                 _speedUnit = _settings.GetValue("General", "SpeedUnit", "KM/H");
                 _menuKey = "F10";
-                _version = "v0.9.35";
+                _version = "v0.9.36";
                 _title = "AvernesTreiner";
                 // Loading must not write the file; saving is explicit through Settings.
                 LastError = null;
@@ -216,7 +216,7 @@ namespace AvernesTreiner.Core
                     EnsureConfigFile();
                     _settings = ScriptSettings.Load(_configPath);
                 }
-                // Keep changes in memory until the user presses Save Settings.
+                // Stage the selected value, then persist it immediately for crash/reinstall safety.
                 _settings.SetValue(section, key, value ? "true" : "false");
                 // Persist feature toggles immediately so reinstalling the DLL cannot
                 // discard the user's last selected state if Save Settings was missed.
@@ -238,7 +238,7 @@ namespace AvernesTreiner.Core
 
                 _settings.SetValue("General", "Language", _language);
                 _settings.SetValue("General", "MenuKey", "F10");
-                _settings.SetValue("General", "Version", "v0.9.35");
+                _settings.SetValue("General", "Version", "v0.9.36");
                 _settings.SetValue("General", "Title", "AvernesTreiner");
                 _settings.SetValue("General", "SpeedUnit", _speedUnit);
                 string backupPath = _configPath + ".bak";
@@ -264,7 +264,7 @@ namespace AvernesTreiner.Core
                     throw new IOException("Config.ini was not created.");
 
                 _menuKey = "F10";
-                _version = "v0.9.35";
+                _version = "v0.9.36";
                 _title = "AvernesTreiner";
                 LastError = null;
                 return true;

@@ -170,21 +170,43 @@ namespace AvernesTreiner.Modules
 
                         if (candidateIndex == 1)
                         {
-                            // Keep the damaged primary for manual recovery before restoring the valid backup.
+                            // Keep a valid backup usable in memory even if filesystem permissions
+                            // prevent preserving/replacing the damaged primary file.
+                            bool mayRestorePrimary = true;
                             if (primaryExists)
                             {
-                                string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
-                                File.Copy(StoragePath, corruptPath, false);
+                                try
+                                {
+                                    string corruptPath = StoragePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff");
+                                    File.Copy(StoragePath, corruptPath, false);
+                                }
+                                catch (Exception preserveException)
+                                {
+                                    mayRestorePrimary = false;
+                                    _storageRecoveryRequired = true;
+                                    DiagnosticsManager.LogException("SavedVehicles.PreserveCorruptPrimary", preserveException);
+                                }
                             }
-                            File.Copy(backupPath, StoragePath, true);
+
+                            if (mayRestorePrimary)
+                            {
+                                try
+                                {
+                                    File.Copy(backupPath, StoragePath, true);
+                                }
+                                catch (Exception restoreException)
+                                {
+                                    _storageRecoveryRequired = true;
+                                    DiagnosticsManager.LogException("SavedVehicles.RestoreBackup", restoreException);
+                                }
+                            }
                             DiagnosticsManager.LogWarning("SavedVehicles",
                                 "The primary catalog was invalid; the saved catalog was recovered from its backup.");
                         }
 
                         SortSavedVehicles();
                         _hasLoadedFromDisk = true;
-                        _storageRecoveryRequired = false;
-                        if (normalized) SaveToDisk();
+                        if (normalized && !_storageRecoveryRequired) SaveToDisk();
                         return;
                     }
                     catch (Exception ex)
@@ -263,12 +285,20 @@ namespace AvernesTreiner.Modules
 
         private void SaveCurrentVehicle()
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists() || !player.IsInVehicle())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player) || !player.IsInVehicle())
             {
                 ConfigManager.Notify("~r~Get inside the vehicle you want to save first.");
                 return;
             }
+
+            Vehicle originalVehicle = player.CurrentVehicle;
+            if (originalVehicle == null || !originalVehicle.Exists())
+            {
+                ConfigManager.Notify("~r~Could not identify the current vehicle.");
+                return;
+            }
+            int originalVehicleHandle = originalVehicle.Handle;
 
             string name = Game.GetUserInput(30);
             if (string.IsNullOrWhiteSpace(name))
@@ -283,13 +313,27 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Vehicle vehicle = player.CurrentVehicle;
-            if (vehicle == null || !vehicle.Exists()) return;
+            // Game.GetUserInput yields control to the game. Reacquire the player and
+            // verify that the original vehicle still exists and is still occupied.
+            Ped currentPlayer;
+            if (!PlayerStateService.TryGetCharacter(out currentPlayer) || !currentPlayer.IsInVehicle())
+            {
+                ConfigManager.Notify("~y~Vehicle save cancelled: you left the vehicle.");
+                return;
+            }
+
+            Vehicle vehicle = currentPlayer.CurrentVehicle;
+            if (vehicle == null || !vehicle.Exists() || vehicle.Handle != originalVehicleHandle ||
+                !Function.Call<bool>(Hash.DOES_ENTITY_EXIST, originalVehicleHandle))
+            {
+                ConfigManager.Notify("~y~Vehicle save cancelled: your vehicle changed during name entry.");
+                return;
+            }
 
             SavedVehicleData data;
             try
             {
-                data = CaptureVehicle(vehicle, name.Trim());
+                data = CaptureVehicle(vehicle, name);
             }
             catch (Exception ex)
             {
@@ -628,7 +672,7 @@ namespace AvernesTreiner.Modules
         private void SpawnSavedVehicle(SavedVehicleData data)
         {
             Ped player;
-            if (!PlayerStateService.TryGetCharacter(out player))
+            if (!PlayerStateService.TryGetAliveCharacter(out player))
             {
                 ConfigManager.Notify("~r~Player not found.");
                 return;
@@ -671,7 +715,7 @@ namespace AvernesTreiner.Modules
                 }
 
                 Ped activePlayer;
-                if (!PlayerStateService.TryGetCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
+                if (!PlayerStateService.TryGetAliveCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
                 {
                     ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Saved vehicle spawn cancelled because the active character changed."));
                     return;
@@ -703,6 +747,12 @@ namespace AvernesTreiner.Modules
                 if (player == null || !player.Exists() || !model.IsLoaded)
                     throw new InvalidOperationException("Player or streamed vehicle model is no longer available.");
 
+                // Trailers and other seatless vehicles are valid saved vehicles.
+                // Query the model before creation and never force the protagonist
+                // into a driver seat that does not exist.
+                int modelSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, model.Hash);
+                if (modelSeatCount < 0) modelSeatCount = 0;
+
                 Vector3 position;
                 if (!TryFindSavedVehicleSpawnPosition(player, out position))
                 {
@@ -729,9 +779,17 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.LogInfo("SavedVehicles", "Customization completed: " + data.Name + ".");
 
                 VehicleModule.TrackSpawnedVehicle(vehicle, true);
-                player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
-                playerEnteredVehicle = player.IsInVehicle() && player.CurrentVehicle.Handle == vehicle.Handle;
-                VehicleModule.ActivateVehicleRadio(vehicle);
+                if (modelSeatCount > 0)
+                {
+                    player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
+                    playerEnteredVehicle = player.IsInVehicle() && player.CurrentVehicle.Handle == vehicle.Handle;
+                    VehicleModule.ActivateVehicleRadio(vehicle);
+                }
+                else
+                {
+                    ConfigManager.Notify("~y~This saved vehicle has no driver seat; it was spawned without entering it.");
+                    DiagnosticsManager.LogInfo("SavedVehicles", "Spawned seatless saved vehicle without attempting driver entry: " + data.Name + ".");
+                }
                 ConfigManager.Notify("~g~Saved vehicle loaded: ~w~" + data.Name);
                 DiagnosticsManager.LogInfo("SavedVehicles", "Spawn completed: " + data.Name + ", handle=" + vehicle.Handle + ".");
             }
@@ -837,7 +895,13 @@ namespace AvernesTreiner.Modules
             if (data.PlateStyle >= 0 && data.PlateStyle <= 5)
                 Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT_INDEX, handle, data.PlateStyle);
             if (!string.IsNullOrEmpty(data.PlateText))
-                Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT, handle, data.PlateText);
+            {
+                // GTA V accepts at most eight plate characters. Older or manually
+                // edited JSON must not pass an oversized string to the native.
+                string plateText = data.PlateText.Trim();
+                if (plateText.Length > 8) plateText = plateText.Substring(0, 8);
+                Function.Call(Hash.SET_VEHICLE_NUMBER_PLATE_TEXT, handle, plateText);
+            }
             if (data.Livery >= 0)
             {
                 int liveryCount = Function.Call<int>(Hash.GET_VEHICLE_LIVERY_COUNT, handle);

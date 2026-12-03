@@ -681,8 +681,25 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.CLEAR_PLAYER_WANTED_LEVEL, Game.Player);
                 }
             }
+            // Process death before fade/cutscene guards: GTA may keep the screen
+            // faded throughout the death transition, but the God Mode marker must
+            // still be cleared before the protagonist is revived.
+            if (!hasPlayer)
+            {
+                _lastGodModePedHandle = 0;
+                return;
+            }
+            if (player.IsDead)
+            {
+                // A death/respawn can reuse the same player ped handle. Clear the
+                // applied marker while dead so God Mode is re-applied after revival.
+                if (_lastGodModePedHandle == player.Handle)
+                    ApplyGodModeProtection(player, false);
+                else
+                    _lastGodModePedHandle = 0;
+                return;
+            }
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
-            if (!hasPlayer || player.IsDead) return;
 
             RadioControlService.SetPlayerVehicleState(player.IsInVehicle());
 

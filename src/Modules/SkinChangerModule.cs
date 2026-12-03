@@ -19,6 +19,10 @@ namespace AvernesTreiner.Modules
         private UIMenuListItem _propItem;
         private UIMenuListItem _propDrawableItem;
         private UIMenuListItem _propTextureItem;
+        private bool _isRefreshingSelection;
+        private readonly List<int> _componentDrawableValues = new List<int>();
+        private static int _franklinModelHash;
+        private static bool _franklinModelHashInitialized;
 
         private static readonly int[] PropIds = new int[] { 0, 1, 2, 6, 7 };
         private static readonly string[] ComponentNames = new string[]
@@ -98,15 +102,18 @@ namespace AvernesTreiner.Modules
                 Localization.Get("Skins", "PropTextureDesc", "Select the accessory texture."));
             appearanceMenu.AddItem(_propTextureItem);
 
-            _componentItem.OnListChanged += (sender, index) => RefreshComponentSelection();
-            _drawableItem.OnListChanged += (sender, index) => ApplyComponentDrawable(index);
-            _textureItem.OnListChanged += (sender, index) => ApplyComponentTexture(index);
-            _propItem.OnListChanged += (sender, index) => RefreshPropSelection();
-            _propDrawableItem.OnListChanged += (sender, index) => ApplyPropDrawable(index - 1);
-            _propTextureItem.OnListChanged += (sender, index) => ApplyPropTexture(index);
+            _componentItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshComponentSelection(); };
+            _drawableItem.OnListChanged += (sender, index) =>
+            {
+                if (!_isRefreshingSelection && index >= 0 && index < _componentDrawableValues.Count)
+                    ApplyComponentDrawable(_componentDrawableValues[index]);
+            };
+            _textureItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyComponentTexture(index); };
+            _propItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) RefreshPropSelection(); };
+            _propDrawableItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyPropDrawable(index - 1); };
+            _propTextureItem.OnListChanged += (sender, index) => { if (!_isRefreshingSelection) ApplyPropTexture(index); };
 
             appearanceMenu.OnMenuOpen += (sender) => RefreshAllSelections();
-            DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
             DiagnosticsManager.LogInfo("SkinChanger", "Safe appearance editor initialized for the current protagonist model.");
         }
 
@@ -143,11 +150,27 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawableCount = Math.Max(0, Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component));
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
-            drawable = drawableCount == 0 ? 0 : Clamp(drawable, 0, drawableCount - 1);
-            SetNumericItems(_drawableItem, drawableCount, drawable);
-            int textureCount = drawableCount == 0 ? 0 : Math.Max(0,
-                Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable));
-            int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component);
+            _componentDrawableValues.Clear();
+            bool isFranklin = IsFranklinPed(ped);
+            for (int candidate = 0; candidate < drawableCount; candidate++)
+            {
+                if (!IsKnownBrokenFranklinVariation(isFranklin, component, candidate))
+                    _componentDrawableValues.Add(candidate);
+            }
+            int selectedDrawableIndex = _componentDrawableValues.IndexOf(drawable);
+            int textureDrawable = drawable;
+            if (selectedDrawableIndex < 0)
+            {
+                selectedDrawableIndex = 0;
+                if (_componentDrawableValues.Count > 0)
+                    textureDrawable = _componentDrawableValues[0];
+            }
+            SetComponentDrawableItems(selectedDrawableIndex);
+            int textureCount = drawableCount == 0 || _componentDrawableValues.Count == 0 ? 0 : Math.Max(0,
+                Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, textureDrawable));
+            int texture = textureDrawable == drawable
+                ? Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component)
+                : 0;
             SetNumericItems(_textureItem, textureCount, texture);
         }
 
@@ -158,6 +181,7 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
             if (drawable < 0 || drawable >= count ||
+                IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, drawable) ||
                 !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, 0))
             {
                 RefreshComponentSelection();
@@ -176,7 +200,9 @@ namespace AvernesTreiner.Modules
             }
             if (component == 8 || component == 11)
             {
-                ClearDependentOverlays(ped);
+                // Changing tops/undershirts must not reset independently selected
+                // bags, armor, decals or masks. Preserve those slots and only repair
+                // the torso drawable if the game invalidated its current combination.
                 EnsureTorsoVariationValid(ped);
             }
             RefreshComponentSelection();
@@ -191,7 +217,8 @@ namespace AvernesTreiner.Modules
             int component = Clamp(_componentItem.Index, 0, ComponentNames.Length - 1);
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             int count = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, component, drawable);
-            if (count <= 0 || texture < 0 || texture >= count ||
+            if (IsKnownBrokenFranklinVariation(IsFranklinPed(ped), component, drawable) ||
+                count <= 0 || texture < 0 || texture >= count ||
                 !Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, component, drawable, texture))
             {
                 RefreshComponentSelection();
@@ -290,18 +317,34 @@ namespace AvernesTreiner.Modules
             ConfigManager.Notify("~g~Accessory texture updated.");
         }
 
-        private void ClearDependentOverlays(Ped ped)
+        private bool IsFranklinPed(Ped ped)
         {
-            int[] dependentComponents = new int[] { 1, 5, 9, 10 };
-            for (int i = 0; i < dependentComponents.Length; i++)
+            if (ped == null || !ped.Exists()) return false;
+            if (!_franklinModelHashInitialized)
             {
-                int component = dependentComponents[i];
-                int count = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, component);
-                if (count > 0 && Function.Call<bool>((Hash)0xE825F6B6CEA7671D,
-                    ped.Handle, component, 0, 0))
-                    Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, 0, 0, 0);
+                _franklinModelHash = Function.Call<int>(Hash.GET_HASH_KEY, "player_one");
+                _franklinModelHashInitialized = _franklinModelHash != 0;
             }
-            DiagnosticsManager.LogDetail("SkinChanger", "Dependent mission outfit overlay slots normalized after top/undershirt change.");
+            return _franklinModelHashInitialized &&
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) == _franklinModelHash;
+        }
+
+        private bool IsKnownBrokenFranklinVariation(bool isFranklin, int component, int drawable)
+        {
+            if (!isFranklin) return false;
+
+            // User-confirmed broken component/drawable combinations on GTA V Legacy
+            // build 1.0.2245.0. Keep them out of Franklin's selector instead of
+            // allowing known mesh/slot corruption to be applied again.
+            if (component == 11 && (drawable == 1 || drawable == 2 || drawable == 3 ||
+                drawable == 4 || drawable == 5 || drawable == 9)) return true;
+            if (component == 3 && (drawable == 2 || drawable == 6 || drawable == 10 ||
+                drawable == 18 || drawable == 21 || drawable == 22 || drawable == 23)) return true;
+            if (component == 4 && (drawable == 5 || drawable == 9)) return true;
+            if (component == 8 && (drawable >= 1 && drawable <= 5 || drawable == 12)) return true;
+            if (component == 9 && (drawable == 1 || drawable == 6)) return true;
+            if (component == 2 && drawable == 5) return true;
+            return false;
         }
 
         private void EnsureTorsoVariationValid(Ped ped)
@@ -309,37 +352,94 @@ namespace AvernesTreiner.Modules
             const int torsoComponent = 3;
             int drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, torsoComponent);
             int texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, torsoComponent);
-            if (Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, drawable, texture)) return;
+            bool isFranklin = IsFranklinPed(ped);
+            if (!IsKnownBrokenFranklinVariation(isFranklin, torsoComponent, drawable) &&
+                Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, drawable, texture))
+                return;
+
             int drawableCount = Function.Call<int>((Hash)0x27561561732A7842, ped.Handle, torsoComponent);
+            int probes = 0;
+            const int maximumProbes = 128;
             for (int candidateDrawable = 0; candidateDrawable < drawableCount; candidateDrawable++)
             {
+                if (IsKnownBrokenFranklinVariation(isFranklin, torsoComponent, candidateDrawable))
+                    continue;
                 int textureCount = Function.Call<int>((Hash)0x8F7156A3142A6BAD, ped.Handle, torsoComponent, candidateDrawable);
                 for (int candidateTexture = 0; candidateTexture < textureCount; candidateTexture++)
                 {
+                    if (probes++ >= maximumProbes)
+                    {
+                        DiagnosticsManager.LogWarning("SkinChanger",
+                            "Torso fallback scan reached its safety limit; current appearance was left unchanged.");
+                        return;
+                    }
                     if (!Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle, torsoComponent, candidateDrawable, candidateTexture)) continue;
                     Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, torsoComponent, candidateDrawable, candidateTexture, 0);
-                    DiagnosticsManager.LogInfo("SkinChanger", "Invalid torso variation was replaced with the first valid model variation.");
+                    DiagnosticsManager.LogInfo("SkinChanger", "Invalid torso variation was replaced with the first safe model variation.");
                     return;
                 }
+            }
+            DiagnosticsManager.LogWarning("SkinChanger", "No safe torso variation was found within the bounded fallback scan.");
+        }
+
+        private void SetComponentDrawableItems(int selectedIndex)
+        {
+            if (_drawableItem == null) return;
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                _drawableItem.Items.Clear();
+                if (_componentDrawableValues.Count == 0)
+                    _drawableItem.Items.Add(0);
+                else
+                {
+                    for (int i = 0; i < _componentDrawableValues.Count; i++)
+                        _drawableItem.Items.Add(_componentDrawableValues[i]);
+                }
+                _drawableItem.Index = _componentDrawableValues.Count == 0
+                    ? 0 : Clamp(selectedIndex, 0, _componentDrawableValues.Count - 1);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
             }
         }
 
         private void SetNumericItems(UIMenuListItem item, int count, int selected)
         {
             if (item == null) return;
-            int visibleCount = Math.Max(1, count);
-            item.Items.Clear();
-            for (int i = 0; i < visibleCount; i++) item.Items.Add(i);
-            item.Index = count <= 0 ? 0 : Clamp(selected, 0, count - 1);
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                int visibleCount = Math.Max(1, count);
+                item.Items.Clear();
+                for (int i = 0; i < visibleCount; i++) item.Items.Add(i);
+                item.Index = count <= 0 ? 0 : Clamp(selected, 0, count - 1);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
+            }
         }
 
         private void SetPropDrawableItems(int drawableCount, int currentDrawable)
         {
             if (_propDrawableItem == null) return;
-            _propDrawableItem.Items.Clear();
-            _propDrawableItem.Items.Add(Localization.Get("Skins", "None", "None"));
-            for (int i = 0; i < drawableCount; i++) _propDrawableItem.Items.Add(i);
-            _propDrawableItem.Index = currentDrawable < 0 ? 0 : Clamp(currentDrawable + 1, 0, drawableCount);
+            bool wasRefreshing = _isRefreshingSelection;
+            _isRefreshingSelection = true;
+            try
+            {
+                _propDrawableItem.Items.Clear();
+                _propDrawableItem.Items.Add(Localization.Get("Skins", "None", "None"));
+                for (int i = 0; i < drawableCount; i++) _propDrawableItem.Items.Add(i);
+                _propDrawableItem.Index = currentDrawable < 0 ? 0 : Clamp(currentDrawable + 1, 0, drawableCount);
+            }
+            finally
+            {
+                _isRefreshingSelection = wasRefreshing;
+            }
         }
 
         private void ResetAppearance()

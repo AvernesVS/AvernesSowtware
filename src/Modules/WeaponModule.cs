@@ -615,10 +615,14 @@ namespace AvernesTreiner.Modules
             WeaponInventoryData snapshot = new WeaponInventoryData();
             snapshot.SelectedWeapon = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
             HashSet<uint> seenWeapons = new HashSet<uint>();
-            List<uint> weaponHashesToCapture = new List<uint>(KnownWeaponHashes);
-            // Some DLC weapons may be absent from the bundled legacy hash catalogue.
-            // Always include the currently selected owned weapon so it is not lost on a character swap.
-            if (snapshot.SelectedWeapon != 0 && !weaponHashesToCapture.Contains(snapshot.SelectedWeapon))
+            HashSet<uint> weaponHashesToCapture = new HashSet<uint>(KnownWeaponHashes);
+            // Capture every weapon known to this SHVDN2 build as well as DLC hashes
+            // maintained locally. Otherwise an owned, non-selected enum weapon can
+            // disappear when Story Mode swaps protagonists.
+            foreach (WeaponHash weapon in Enum.GetValues(typeof(WeaponHash)))
+                weaponHashesToCapture.Add((uint)weapon);
+            // Include an unknown DLC weapon when it is currently selected.
+            if (snapshot.SelectedWeapon != 0)
                 weaponHashesToCapture.Add(snapshot.SelectedWeapon);
             foreach (uint weaponHash in weaponHashesToCapture)
             {

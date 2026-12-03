@@ -98,6 +98,10 @@ namespace AvernesTreiner.Modules
         private static readonly Dictionary<int, int> _trackedSpawnedVehicleModelHashes = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _trackedVehicleGenerations = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> _abandonedSince = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> _vehicleDeletionLastFailureTime = new Dictionary<int, int>();
+        // Keep trainer-owned vehicles alive for ten seconds after submersion before
+        // the exploded-vehicle cleanup is allowed to remove them.
+        private static readonly Dictionary<int, int> _submergedSince = new Dictionary<int, int>();
         private static readonly HashSet<int> _missionSpawnedVehicles = new HashSet<int>();
         private static readonly HashSet<int> _protectedSavedVehicles = new HashSet<int>();
         private bool _missionCleanupTrackingActive = false;
@@ -105,7 +109,10 @@ namespace AvernesTreiner.Modules
         {
             public int Handle;
             public int Generation;
+            public int Attempts;
         }
+
+        private const int MaximumVehicleDeletionAttempts = 5;
 
         private readonly Queue<PendingVehicleDeletion> _vehicleDeletionQueue = new Queue<PendingVehicleDeletion>();
         private static readonly HashSet<int> _pendingVehicleDeletion = new HashSet<int>();
@@ -853,6 +860,12 @@ namespace AvernesTreiner.Modules
                     return;
                 }
 
+                // Some valid vehicle models are trailers or special vehicles with
+                // no driver seat. Spawn them normally, but never try to put the
+                // protagonist into a nonexistent seat.
+                int modelSeatCount = Function.Call<int>((Hash)0x2AD93716F184EDA4, model.Hash);
+                if (modelSeatCount < 0) modelSeatCount = 0;
+
                 Vector3 spawnPosition;
                 if (!TryFindVehicleSpawnPosition(player, out spawnPosition))
                 {
@@ -880,9 +893,20 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.DECOR_REGISTER, "Player_Vehicle", 3);
                 Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
-                player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
+                // Settle the vehicle's collision and suspension before the player
+                // enters it. Placing it on the ground after seating can disturb the
+                // occupied vehicle's physics and cause persistent vibration.
                 createdVehicle.PlaceOnGround();
-                ActivateVehicleRadio(createdVehicle);
+                if (modelSeatCount > 0)
+                {
+                    player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
+                    ActivateVehicleRadio(createdVehicle);
+                }
+                else
+                {
+                    ConfigManager.Notify("~y~This vehicle has no driver seat; it was spawned without entering it.");
+                    DiagnosticsManager.LogInfo("VehicleSpawner", "Spawned seatless vehicle without attempting driver entry: " + modelName + ".");
+                }
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
                 _lastSpawnedVehicleModel = modelName;
@@ -1245,6 +1269,26 @@ namespace AvernesTreiner.Modules
                     continue;
                 }
 
+                // Water damage can destroy the engine before the player has had
+                // time to recover the vehicle. Defer trainer cleanup for ten seconds
+                // while the entity remains submerged.
+                bool inWater = Function.Call<bool>((Hash)0xCFB0A0D8EDD145A3, handle);
+                if (inWater)
+                {
+                    int submergedAt;
+                    if (!_submergedSince.TryGetValue(handle, out submergedAt))
+                    {
+                        _submergedSince[handle] = now;
+                        continue;
+                    }
+                    if (now < submergedAt) _submergedSince[handle] = now;
+                    else if (now - submergedAt < 10000) continue;
+                }
+                else
+                {
+                    _submergedSince.Remove(handle);
+                }
+
                 // Only inspect entities explicitly registered as trainer-spawned.
                 bool exploded = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) ||
                     Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle) <= -4000.0f;
@@ -1263,7 +1307,18 @@ namespace AvernesTreiner.Modules
                     try { if (vehicle.Exists()) vehicle.Delete(); } catch { }
                 }
 
-                _explodedVehicleRemovalBuffer.Add(handle);
+                if (Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
+                {
+                    // Do not forget a trainer-owned vehicle when both deletion
+                    // paths fail. Route it through the bounded retry queue.
+                    QueueVehicleDeletion(handle);
+                    DiagnosticsManager.LogWarning("Vehicle.Cleanup",
+                        "Exploded spawned vehicle could not be deleted immediately; bounded retry queued. Handle: " + handle + ".");
+                }
+                else
+                {
+                    _explodedVehicleRemovalBuffer.Add(handle);
+                }
             }
 
             for (int i = 0; i < _explodedVehicleRemovalBuffer.Count; i++)
@@ -1369,6 +1424,15 @@ namespace AvernesTreiner.Modules
 
         private void QueueVehicleDeletion(int handle)
         {
+            int now = Game.GameTime;
+            int lastFailureTime;
+            if (_vehicleDeletionLastFailureTime.TryGetValue(handle, out lastFailureTime))
+            {
+                // A failed batch gets a cooldown before another bounded batch starts.
+                // Treat a backwards game clock as a timer reset, not a 60-second lockout.
+                if (now >= lastFailureTime && now - lastFailureTime < 60000) return;
+                _vehicleDeletionLastFailureTime.Remove(handle);
+            }
             if (!_pendingVehicleDeletion.Add(handle)) return;
             int generation;
             if (!_trackedVehicleGenerations.TryGetValue(handle, out generation))
@@ -1470,10 +1534,22 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            // Keep the handle tracked and retry on the next queue interval.
-            // The original abandonment timestamp is retained, so retries do not
-            // restart the 60-second eligibility period.
-            _vehicleDeletionQueue.Enqueue(request);
+            // Retry a failed native deletion only a bounded number of times.
+            // Keep the vehicle tracked after the final failure so a later cleanup
+            // pass can reconsider it without creating an unbounded queue loop.
+            request.Attempts++;
+            if (request.Attempts < MaximumVehicleDeletionAttempts)
+            {
+                _vehicleDeletionQueue.Enqueue(request);
+            }
+            else
+            {
+                _pendingVehicleDeletion.Remove(handle);
+                _vehicleDeletionLastFailureTime[handle] = now;
+                DiagnosticsManager.LogWarning("Vehicle.Cleanup",
+                    "Vehicle deletion abandoned after " + request.Attempts +
+                    " attempts; entity remains tracked and retry is deferred for 60 seconds. Handle: " + handle + ".");
+            }
         }
 
         private void ForgetTrackedVehicle(int handle)
@@ -1483,7 +1559,9 @@ namespace AvernesTreiner.Modules
             _trackedVehicleGenerations[handle] = generation == int.MaxValue ? 1 : generation + 1;
             _trackedSpawnedVehicles.Remove(handle);
             _trackedSpawnedVehicleModelHashes.Remove(handle);
+            _submergedSince.Remove(handle);
             _abandonedSince.Remove(handle);
+            _vehicleDeletionLastFailureTime.Remove(handle);
             _missionSpawnedVehicles.Remove(handle);
             _protectedSavedVehicles.Remove(handle);
             _pendingVehicleDeletion.Remove(handle);
@@ -1561,7 +1639,12 @@ namespace AvernesTreiner.Modules
                 try
                 {
                     if (_nitroVehicle.Exists() && Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+                    {
+                        // Reset the handling-derived top-speed modifier before restoring
+                        // the vehicle's original hard speed ceiling.
+                        Function.Call((Hash)0x93A3996368C94158, _nitroVehicle.Handle, 0.0f);
                         _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
+                    }
                 }
                 catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
             }
@@ -1582,8 +1665,12 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+                // MaxSpeed is only a hard ceiling. Also raise the handling-derived
+                // top speed by 35% so the engine does not hit its stock flat-velocity
+                // limit around 260-300 km/h while Nitro is active.
+                Function.Call((Hash)0x93A3996368C94158, vehicle.Handle, 35.0f);
                 vehicle.MaxSpeed = 400.0f;
-                DiagnosticsManager.LogInfo("Nitro", "Nitro speed override enabled for vehicle model " + modelHash + ".");
+                DiagnosticsManager.LogInfo("Nitro", "Nitro top-speed and hard-limit overrides enabled for vehicle model " + modelHash + ".");
             }
             if (!_nitroWasActive) { _nitroWasActive = true; DiagnosticsManager.LogInfo("Nitro", "Nitro boost activated."); }
         }
@@ -1636,7 +1723,9 @@ namespace AvernesTreiner.Modules
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
+            bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
+            bool powerBoostActive = active || nitroActive;
+            if (!powerBoostActive)
             {
                 RestoreSuperTorqueMultiplier();
                 return;
@@ -1648,11 +1737,14 @@ namespace AvernesTreiner.Modules
                 RestoreSuperTorqueMultiplier();
                 _superTorqueVehicle = vehicle;
                 _superTorqueVehicleModelHash = modelHash;
-                // SHVDN 2.10.13 exposes this property as write-only; stock vehicle multiplier is 1.0f.
+                // SHVDN 2.10.13 exposes this property as write-only; stock multiplier is 1.0f.
                 _superTorqueOriginalMultiplier = 1.0f;
             }
 
-            vehicle.EnginePowerMultiplier = 3.0f;
+            // Nitro receives a moderate engine/top-speed multiplier. Super Torque
+            // takes precedence while the accelerator is held, and the shared state
+            // restores the stock multiplier when both features become inactive.
+            vehicle.EnginePowerMultiplier = active ? 3.0f : 2.0f;
         }
 
         public void OnAborted()
@@ -1762,8 +1854,13 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
+                // The player ped can temporarily disappear during death, respawn,
+                // or a model switch. Never leave proofs/strong state on the last
+                // trainer-protected vehicle when its owner is unavailable.
+                RestoreVehicleGodMode();
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                RestoreDriftMode();
                 ClearPendingVehicleDeletion();
                 return;
             }
@@ -1791,6 +1888,7 @@ namespace AvernesTreiner.Modules
                 _lastOnTickErrorLogTime = 0;
                 _suppressedOnTickErrors = 0;
                 _abandonedSince.Clear();
+                _submergedSince.Clear();
                 if (_autopilotActive)
                 {
                     _autopilotStartTime = currentTime;
@@ -1831,6 +1929,10 @@ namespace AvernesTreiner.Modules
                 _lastRadioControlVehicleHandle = 0;
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                // Vehicle God Mode belongs only to the vehicle currently occupied.
+                // Restore the previous vehicle as soon as the player exits (including
+                // water bail-outs and teleport transitions), then reapply on re-entry.
+                if (_godModeVehicle != null) RestoreVehicleGodMode();
             }
 
             if (player != null && player.Exists() && player.IsInVehicle())
@@ -1864,6 +1966,9 @@ namespace AvernesTreiner.Modules
                             // Protection flags persist until restored. Only deformation and
                             // glass need a throttled maintenance pass while God Mode is active.
                             _lastVehicleGodModeMaintenanceTime = currentTime;
+                            // Repair both structural deformation and residual body damage;
+                            // deformation-only repair can leave small collision scratches.
+                            Function.Call(Hash.SET_VEHICLE_FIXED, v.Handle);
                             Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
                             RepairVehicleWindows(v);
                             v.CanBeVisiblyDamaged = false;

@@ -28,6 +28,7 @@ namespace AvernesTreiner.Modules
         private UIMenu _mainMenu;
         private UIMenu _favoritesMenu;
         private bool _loaded;
+        private bool _storageRecoveryRequired;
         private readonly JavaScriptSerializer _serializer = new JavaScriptSerializer();
 
         private sealed class FavoriteEntry
@@ -298,6 +299,7 @@ namespace AvernesTreiner.Modules
             _loaded = true;
 
             string[] candidates = new string[] { StoragePath, StoragePath + ".bak" };
+            bool anyCandidateExists = File.Exists(candidates[0]) || File.Exists(candidates[1]);
             for (int i = 0; i < candidates.Length; i++)
             {
                 string path = candidates[i];
@@ -305,7 +307,7 @@ namespace AvernesTreiner.Modules
                 try
                 {
                     List<FavoriteEntry> entries = _serializer.Deserialize<List<FavoriteEntry>>(File.ReadAllText(path, Encoding.UTF8));
-                    if (entries == null) continue;
+                    if (entries == null) throw new InvalidDataException("Favorites catalog contains an invalid JSON document.");
 
                     _favorites.Clear();
                     for (int j = 0; j < entries.Count && _favorites.Count < MaximumFavorites; j++)
@@ -314,6 +316,25 @@ namespace AvernesTreiner.Modules
                         if (entry == null || string.IsNullOrWhiteSpace(entry.ItemText) || string.IsNullOrWhiteSpace(entry.MenuSubtitle))
                             continue;
                         _favorites.Add(entry);
+                    }
+
+                    if (i == 1)
+                    {
+                        // Preserve the damaged primary before restoring the known-good backup.
+                        try
+                        {
+                            if (File.Exists(StoragePath))
+                            {
+                                string corrupt = StoragePath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
+                                File.Copy(StoragePath, corrupt, false);
+                            }
+                            File.Copy(path, StoragePath, true);
+                        }
+                        catch (Exception restoreException)
+                        {
+                            _storageRecoveryRequired = true;
+                            DiagnosticsManager.LogException("Favorites.BackupRestore", restoreException);
+                        }
                     }
                     return;
                 }
@@ -334,6 +355,16 @@ namespace AvernesTreiner.Modules
                     }
                 }
             }
+
+            // Do not turn two unreadable existing files into an empty catalog that
+            // can later overwrite the only remaining recovery material.
+            if (anyCandidateExists)
+            {
+                _storageRecoveryRequired = true;
+                DiagnosticsManager.LogWarning("Favorites",
+                    "Favorites files are unreadable; automatic writes are disabled to preserve the originals.");
+                ConfigManager.Notify("~r~Favorites data is damaged. Original files have been preserved; saving is disabled.");
+            }
         }
 
         private bool IsValidFavoritesFile(string path)
@@ -351,7 +382,12 @@ namespace AvernesTreiner.Modules
 
         private bool Save()
         {
+            if (_storageRecoveryRequired) return false;
+
             string temporaryPath = StoragePath + ".tmp";
+            string backupPath = StoragePath + ".bak";
+            string previousBackupPath = StoragePath + ".bak.previous";
+            bool previousBackupMoved = false;
             try
             {
                 string directory = Path.GetDirectoryName(StoragePath);
@@ -363,19 +399,37 @@ namespace AvernesTreiner.Modules
 
                 if (File.Exists(StoragePath))
                 {
-                    string backupPath = StoragePath + ".bak";
-                    if (IsValidFavoritesFile(StoragePath))
-                    {
-                        File.Copy(StoragePath, backupPath, true);
-                    }
-                    else
+                    if (!IsValidFavoritesFile(StoragePath))
                     {
                         string corruptPath = StoragePath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
                         File.Copy(StoragePath, corruptPath, false);
+                        _storageRecoveryRequired = true;
+                        throw new InvalidDataException("Favorites.json became unreadable; refusing to replace it.");
                     }
-                    File.Delete(StoragePath);
+
+                    // Preserve the last backup until the next atomic replacement succeeds.
+                    if (File.Exists(backupPath))
+                    {
+                        if (File.Exists(previousBackupPath)) File.Delete(previousBackupPath);
+                        File.Move(backupPath, previousBackupPath);
+                        previousBackupMoved = true;
+                    }
+
+                    try
+                    {
+                        File.Replace(temporaryPath, StoragePath, backupPath);
+                    }
+                    catch
+                    {
+                        if (previousBackupMoved && !File.Exists(backupPath) && File.Exists(previousBackupPath))
+                            File.Move(previousBackupPath, backupPath);
+                        throw;
+                    }
                 }
-                File.Move(temporaryPath, StoragePath);
+                else
+                {
+                    File.Move(temporaryPath, StoragePath);
+                }
                 return true;
             }
             catch (Exception ex)
