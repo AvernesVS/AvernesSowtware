@@ -24,6 +24,18 @@ namespace AvernesTreiner.Modules
         private static int _franklinModelHash;
         private static bool _franklinModelHashInitialized;
 
+        // These slots are independent of the selected top/undershirt. GTA may
+        // silently reset them while applying a clothing drawable, so retain the
+        // player's exact choices and restore them only when the game changed them.
+        private static readonly int[] IndependentComponentIds = new int[] { 1, 5, 9, 10 };
+
+        private sealed class ComponentSnapshot
+        {
+            public int ComponentId;
+            public int Drawable;
+            public int Texture;
+        }
+
         private static readonly int[] PropIds = new int[] { 0, 1, 2, 6, 7 };
         private static readonly string[] ComponentNames = new string[]
         {
@@ -189,6 +201,9 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
+            List<ComponentSnapshot> independentComponents =
+                (component == 8 || component == 11) ? CaptureIndependentComponents(ped) : null;
+
             Function.Call((Hash)0x262B14F48D29DE80, ped.Handle, component, drawable, 0, 0);
             int applied = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component);
             if (applied != drawable)
@@ -200,9 +215,9 @@ namespace AvernesTreiner.Modules
             }
             if (component == 8 || component == 11)
             {
-                // Changing tops/undershirts must not reset independently selected
-                // bags, armor, decals or masks. Preserve those slots and only repair
-                // the torso drawable if the game invalidated its current combination.
+                // Restore independently selected masks, bags, armor and decals if
+                // GTA silently changed them while applying the new clothing item.
+                RestoreIndependentComponents(ped, independentComponents);
                 EnsureTorsoVariationValid(ped);
             }
             RefreshComponentSelection();
@@ -345,6 +360,60 @@ namespace AvernesTreiner.Modules
             if (component == 9 && (drawable == 1 || drawable == 6)) return true;
             if (component == 2 && drawable == 5) return true;
             return false;
+        }
+
+        private List<ComponentSnapshot> CaptureIndependentComponents(Ped ped)
+        {
+            var snapshots = new List<ComponentSnapshot>(IndependentComponentIds.Length);
+            if (ped == null || !ped.Exists()) return snapshots;
+
+            for (int i = 0; i < IndependentComponentIds.Length; i++)
+            {
+                int component = IndependentComponentIds[i];
+                snapshots.Add(new ComponentSnapshot
+                {
+                    ComponentId = component,
+                    Drawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, component),
+                    Texture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, component)
+                });
+            }
+            return snapshots;
+        }
+
+        private void RestoreIndependentComponents(Ped ped, List<ComponentSnapshot> snapshots)
+        {
+            if (ped == null || !ped.Exists() || snapshots == null) return;
+
+            for (int i = 0; i < snapshots.Count; i++)
+            {
+                ComponentSnapshot snapshot = snapshots[i];
+                int currentDrawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, snapshot.ComponentId);
+                int currentTexture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, snapshot.ComponentId);
+                if (currentDrawable == snapshot.Drawable && currentTexture == snapshot.Texture)
+                    continue;
+
+                bool valid = snapshot.Drawable >= 0 &&
+                    Function.Call<bool>((Hash)0xE825F6B6CEA7671D, ped.Handle,
+                        snapshot.ComponentId, snapshot.Drawable, snapshot.Texture);
+                if (!valid)
+                {
+                    DiagnosticsManager.LogWarning("SkinChanger",
+                        "Could not preserve component " + snapshot.ComponentId +
+                        ": the previous drawable/texture is no longer valid after the clothing change.");
+                    continue;
+                }
+
+                Function.Call((Hash)0x262B14F48D29DE80, ped.Handle,
+                    snapshot.ComponentId, snapshot.Drawable, snapshot.Texture, 0);
+
+                int restoredDrawable = Function.Call<int>((Hash)0x67F3780DD425D4FC, ped.Handle, snapshot.ComponentId);
+                int restoredTexture = Function.Call<int>((Hash)0x04A355E041E004E6, ped.Handle, snapshot.ComponentId);
+                if (restoredDrawable != snapshot.Drawable || restoredTexture != snapshot.Texture)
+                {
+                    DiagnosticsManager.LogWarning("SkinChanger",
+                        "GTA rejected restoration of component " + snapshot.ComponentId + ".");
+                }
+            }
         }
 
         private void EnsureTorsoVariationValid(Ped ped)
