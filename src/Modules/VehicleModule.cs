@@ -1714,7 +1714,9 @@ namespace AvernesTreiner.Modules
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
+            bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
+            bool powerBoostActive = active || nitroActive;
+            if (!powerBoostActive)
             {
                 RestoreSuperTorqueMultiplier();
                 return;
@@ -1726,11 +1728,14 @@ namespace AvernesTreiner.Modules
                 RestoreSuperTorqueMultiplier();
                 _superTorqueVehicle = vehicle;
                 _superTorqueVehicleModelHash = modelHash;
-                // SHVDN 2.10.13 exposes this property as write-only; stock vehicle multiplier is 1.0f.
+                // SHVDN 2.10.13 exposes this property as write-only; stock multiplier is 1.0f.
                 _superTorqueOriginalMultiplier = 1.0f;
             }
 
-            vehicle.EnginePowerMultiplier = 3.0f;
+            // Nitro receives a moderate engine/top-speed multiplier. Super Torque
+            // takes precedence while the accelerator is held, and the shared state
+            // restores the stock multiplier when both features become inactive.
+            vehicle.EnginePowerMultiplier = active ? 3.0f : 2.0f;
         }
 
         public void OnAborted()
