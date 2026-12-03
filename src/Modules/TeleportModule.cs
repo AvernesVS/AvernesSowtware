@@ -59,9 +59,10 @@ namespace AvernesTreiner.Modules
             return targetHandle != 0;
         }
 
-        // Interior anchor for the main Humane Labs research facility (v_lab).
-        // Kept separate from the lower tunnel coordinate to avoid the elevator entrance.
+        // Fixed anchors bypass the generic top-down ground probe, which can select
+        // a roof or upper interior floor at multi-level destinations.
         private static readonly Vector3 HumaneLabsMainHall = new Vector3(3522.93f, 3708.02f, 21.15f);
+        private static readonly Vector3 AirportMainEntrance = new Vector3(-1037.7f, -2737.8f, 14.9f);
         private static readonly float[] SafeCoordProbeHeights = new float[] { 1000.0f, 750.0f, 500.0f, 250.0f, 100.0f, 50.0f, 0.0f, -50.0f };
         private static readonly float[] WaypointProbeHeights = new float[] {
             1200.0f, 1000.0f, 900.0f, 800.0f, 700.0f, 600.0f, 500.0f,
@@ -282,15 +283,17 @@ namespace AvernesTreiner.Modules
             bool sceneLoaded = Function.Call<bool>(Hash.IS_NEW_LOAD_SCENE_LOADED);
             bool streamingReady = sceneLoaded || !_directTeleportLoadSceneStarted || elapsed >= 4000;
             bool humaneLabsInterior = _directTeleportDestination.DistanceTo(HumaneLabsMainHall) < 0.1f;
+            bool airportMainEntrance = _directTeleportDestination.DistanceTo(AirportMainEntrance) < 0.1f;
             bool mountChiliadSummit = Math.Abs(_directTeleportDestination.X - 450.718f) < 0.1f && Math.Abs(_directTeleportDestination.Y - 5566.614f) < 0.1f && Math.Abs(_directTeleportDestination.Z - 806.183f) < 0.1f;
-            if ((humaneLabsInterior || mountChiliadSummit) && elapsed >= 1000 && streamingReady)
+            if ((humaneLabsInterior || airportMainEntrance || mountChiliadSummit) && elapsed >= 1000 && streamingReady)
             {
                 int completedTarget = _directTeleportTargetHandle;
                 ApplyTeleportEntity(completedTarget, _directTeleportDestination, false);
                 _directTeleportPending = false;
                 _directTeleportTargetHandle = 0;
                 StopDirectTeleportStreaming();
-                string destinationName = humaneLabsInterior ? "Humane Labs interior" : "Mount Chiliad summit ground point";
+                string destinationName = humaneLabsInterior ? "Humane Labs interior" :
+                    (airportMainEntrance ? "LSIA main entrance" : "Mount Chiliad summit ground point");
                 DiagnosticsManager.LogInfo("Teleport", destinationName + " teleport completed at its fixed coordinate.");
                 ConfigManager.Notify("~g~Teleported: " + destinationName);
                 return;
