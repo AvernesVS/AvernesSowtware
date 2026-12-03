@@ -677,12 +677,13 @@ namespace AvernesTreiner.Modules
                 if (sniper)
                     Function.Call((Hash)0xADF692B254977C0C, bg.Handle, (uint)weapon, true);
                 bg.NeverLeavesGroup = true;
-                bg.Accuracy = sniper ? 95 : 85;
-                if (sniper)
-                {
-                    Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
-                    Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, 1);
-                }
+                bg.Accuracy = 100;
+                // Professional combat ability and longer engagement range improve
+                // target acquisition and sustained fire for every guard archetype.
+                Function.Call((Hash)0xC7622C0D36B2B7A8, bg.Handle, 2);
+                Function.Call(Hash.SET_PED_COMBAT_RANGE, bg.Handle, 2);
+                Function.Call(Hash.SET_PED_COMBAT_MOVEMENT, bg.Handle, sniper ? 1 : 2);
+                Function.Call((Hash)0x614DA022990752DC, bg.Handle, 1000);
                 bg.RelationshipGroup = player.RelationshipGroup;
 
                 if (playerGroup != null && playerGroup.MemberCount < 7)
@@ -1004,10 +1005,15 @@ namespace AvernesTreiner.Modules
                 if (guard.IsGettingIntoAVehicle)
                 {
                     int targetVehicleHandle;
-                    if (_lastVehicleEntryTargetHandles.TryGetValue(guard.Handle, out targetVehicleHandle) &&
+                    // Do not cancel an in-progress native entry task merely because
+                    // this module did not create it. Clearing an untracked task here
+                    // can make the guard repeatedly open/close the same door.
+                    if (!_lastVehicleEntryTargetHandles.TryGetValue(guard.Handle, out targetVehicleHandle) ||
                         targetVehicleHandle == vehicle.Handle)
                         continue;
 
+                    // Cancel only when our own tracking proves the guard is entering
+                    // a different vehicle than the player's current vehicle.
                     guard.Task.ClearAll();
                     _lastVehicleEntryTargetHandles.Remove(guard.Handle);
                     _lastVehicleEntryOrderTimes.Remove(guard.Handle);
