@@ -1,0 +1,70 @@
+name: Validate AvernesTreiner v0.9.37 source
+on:
+  push:
+    branches: ['avernes-treiner-v0.9.37-development']
+    paths: ['src/**', 'dependencies.sha256', '.github/workflows/validate-v0.9.37.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up NuGet
+        uses: NuGet/setup-nuget@d105a947828025cd7a980103c35ba2bfae586d0f # v2
+        with:
+          nuget-version: 6.12.1
+      - name: Restore and verify pinned dependencies
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $packages = Join-Path $env:RUNNER_TEMP 'avernes-packages'
+          New-Item -ItemType Directory -Path $packages -Force | Out-Null
+          nuget install ScriptHookVDotNet2 -Version 2.10.13 -Source https://api.nuget.org/v3/index.json -OutputDirectory $packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'ScriptHookVDotNet2 restore failed.' }
+          nuget install NativeUI -Version 1.9.0 -DependencyVersion Ignore -Source https://api.nuget.org/v3/index.json -OutputDirectory $packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw 'NativeUI restore failed.' }
+          $shvdn = Get-ChildItem $packages -Filter ScriptHookVDotNet2.dll -Recurse -File | Select-Object -First 1
+          $native = Get-ChildItem $packages -Filter NativeUI.dll -Recurse -File | Select-Object -First 1
+          if (-not $shvdn -or -not $native) { throw 'Dependency DLLs were not found.' }
+          $hashes = @{}
+          Get-Content (Join-Path $PWD 'dependencies.sha256') | ForEach-Object {
+            $parts = $_.Split('=')
+            if ($parts.Length -eq 2) { $hashes[$parts[0]] = $parts[1].ToUpperInvariant() }
+          }
+          if ($hashes['ScriptHookVDotNet2.dll'] -ne (Get-FileHash $shvdn.FullName -Algorithm SHA256).Hash.ToUpperInvariant()) { throw 'ScriptHookVDotNet2.dll SHA256 mismatch.' }
+          if ($hashes['NativeUI.dll'] -ne (Get-FileHash $native.FullName -Algorithm SHA256).Hash.ToUpperInvariant()) { throw 'NativeUI.dll SHA256 mismatch.' }
+          "SHVDN2_DLL=$($shvdn.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "NATIVEUI_DLL=$($native.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Compile .NET Framework 4.8 assembly
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $PWD
+          $src = Join-Path $root 'src'
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $ref = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
+          if (-not (Test-Path $csc)) { throw "C# compiler not found: $csc" }
+          if (-not (Test-Path (Join-Path $ref 'mscorlib.dll'))) { throw '.NET Framework 4.8 reference assemblies not found.' }
+          $build = Join-Path $root 'build'
+          New-Item -ItemType Directory -Path $build -Force | Out-Null
+          $dll = Join-Path $build 'AvernesTreiner.dll'
+          $sources = @(Get-ChildItem $src -Filter '*.cs' -Recurse -File | ForEach-Object { $_.FullName })
+          if ($sources.Count -eq 0) { throw 'No C# source files were found.' }
+          $references = @(
+            "/reference:$(Join-Path $ref 'mscorlib.dll')",
+            "/reference:$env:SHVDN2_DLL", "/reference:$env:NATIVEUI_DLL",
+            "/reference:$(Join-Path $ref 'System.dll')",
+            "/reference:$(Join-Path $ref 'System.Core.dll')",
+            "/reference:$(Join-Path $ref 'System.Drawing.dll')",
+            "/reference:$(Join-Path $ref 'System.Windows.Forms.dll')",
+            "/reference:$(Join-Path $ref 'System.Web.Extensions.dll')",
+            "/reference:$(Join-Path $ref 'System.IO.Compression.dll')",
+            "/reference:$(Join-Path $ref 'System.IO.Compression.FileSystem.dll')",
+            "/reference:$(Join-Path $ref 'Microsoft.CSharp.dll')"
+          )
+          & $csc /noconfig /nostdlib /target:library /platform:anycpu /optimize+ "/out:$dll" $references $sources
+          if ($LASTEXITCODE -ne 0) { throw "Compilation failed: exit code $LASTEXITCODE." }
+          if (-not (Test-Path $dll) -or (Get-Item $dll).Length -lt 10000) { throw 'Compiled DLL is missing or unexpectedly small.' }
+          Get-FileHash $dll -Algorithm SHA256 | Format-List | Out-String | Write-Host
