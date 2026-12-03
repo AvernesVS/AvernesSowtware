@@ -21,7 +21,7 @@ Target: GTA V Legacy Story Mode build 1.0.2245.0, ScriptHookVDotNet 2.10.13, Nat
 ## Teleport and respawn
 - Use 3m Forward repeatedly; movement must remain controllable and must not snap back.
 - Test waypoint and named destinations; verify no repeated teleport after completion.
-- Test Mount Chiliad summit and Humane Labs lower tunnel interior.
+- Test Mount Chiliad summit and Humane Labs main laboratory interior; confirm arrival in the main hall past the elevator.
 - Die/respawn after teleporting and verify nearby ground collision and textures load.
 - Confirm focus/scene streaming is released after success, timeout, cancellation and script unload.
 
@@ -67,6 +67,6 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Aim Bot: test peaceful relationship states 0 and 1, LIKE (2), NEUTRAL (3), hostile NPCs, player allies, bodyguards and wildlife. Peaceful/neutral humans should be eligible; explicit squad/friend groups and wildlife must remain excluded.
 - [ ] Nitro: test sustained acceleration beyond 300 km/h across several vehicle classes; confirm no sudden speed wall and that original MaxSpeed is restored after release, vehicle switch, death and script unload.
 - [ ] Double-Action Revolver and other affected pistols: compare first-shot input latency and subsequent cadence with trainer weapon options both enabled and disabled.
-- [ ] Teleport: verify LSIA main terminal entrance and Humane Labs main hall coordinates in-game before accepting any coordinate adjustment; confirm no rooftop spawn, closed-elevator obstruction or fall-through.
+- [ ] Teleport: verify LSIA main terminal entrance and Humane Labs main hall coordinates in-game; confirm no rooftop spawn, closed-elevator obstruction or fall-through. Humane Labs now uses the published v_lab interior anchor (3522.93, 3708.02, 21.15); confirm it places the player in the requested hall.
 
 These checks are not marked passed by CI. Gameplay verification on GTA V Legacy build 1.0.2245.0 remains required.
