@@ -64,6 +64,8 @@ Static build/CI does not replace GTA V in-game testing.
 - [ ] Spawn several cars and motorcycles on level ground; verify the vehicle is settled before driver entry and does not vibrate or bounce after spawning.
 - [ ] Drive a trainer-spawned vehicle into water; verify the trainer does not remove it during the first 10 seconds after submersion, and that normal cleanup occurs only after the delay when the vehicle is destroyed.
 - [ ] Bodyguards: verify accuracy, combat ability and sustained fire improve against hostile NPCs; enter and exit the player's vehicle repeatedly and verify guards do not repeatedly cancel/reissue entry tasks or spam doors.
+- [ ] Change tops and undershirts while wearing bags, armor and decals; verify the appearance editor preserves each independently selected component instead of resetting it to drawable 0.
+- [ ] Exit the player's vehicle while a bodyguard is mid-entry; verify the guard completes the native entry transition and then exits once, without repeatedly reopening/cancelling the door task.
 - [ ] Aim Bot: test peaceful relationship states 0 and 1, LIKE (2), NEUTRAL (3), hostile NPCs, player allies, bodyguards and wildlife. Peaceful/neutral humans should be eligible; explicit squad/friend groups and wildlife must remain excluded.
 - [ ] Nitro: test sustained acceleration beyond 300 km/h across several vehicle classes; confirm no sudden speed wall and that original handling top speed and MaxSpeed are restored after release, vehicle switch, death and script unload.
 - [ ] Double-Action Revolver and other affected pistols: compare first-shot input latency and subsequent cadence with trainer weapon options both enabled and disabled.
