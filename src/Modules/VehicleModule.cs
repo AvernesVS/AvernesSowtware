@@ -1666,9 +1666,9 @@ namespace AvernesTreiner.Modules
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
                 // MaxSpeed is only a hard ceiling. Also raise the handling-derived
-                // top speed by 35% so the engine does not hit its stock flat-velocity
+                // top speed by 100% so the engine does not hit its stock flat-velocity
                 // limit around 260-300 km/h while Nitro is active.
-                Function.Call((Hash)0x93A3996368C94158, vehicle.Handle, 35.0f);
+                Function.Call((Hash)0x93A3996368C94158, vehicle.Handle, 100.0f);
                 vehicle.MaxSpeed = 400.0f;
                 DiagnosticsManager.LogInfo("Nitro", "Nitro top-speed and hard-limit overrides enabled for vehicle model " + modelHash + ".");
             }
