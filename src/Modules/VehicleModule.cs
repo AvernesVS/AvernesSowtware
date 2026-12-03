@@ -1874,6 +1874,7 @@ namespace AvernesTreiner.Modules
                 _lastOnTickErrorLogTime = 0;
                 _suppressedOnTickErrors = 0;
                 _abandonedSince.Clear();
+                _submergedSince.Clear();
                 if (_autopilotActive)
                 {
                     _autopilotStartTime = currentTime;
