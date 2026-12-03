@@ -1,6 +1,19 @@
-# AvernesTreiner v0.9.36
+# AvernesTreiner v0.9.37
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.37 — appearance, teleport, vehicle stability and cleanup fixes
+
+Manual regression checklist: [docs/QA-0.9.37.md](docs/QA-0.9.37.md).
+
+- **Safe Appearance:** preserves independently selected masks, bags, armor and decals after torso validation when changing tops/undershirts.
+- **Teleport:** LSIA uses a fixed main-terminal entrance anchor; Humane Labs uses the lower hall/tunnel anchor beyond the elevator.
+- **Nitro:** applies a 100% handling-derived top-speed modifier alongside the raised hard speed ceiling, restoring the original limit on exit.
+- **Vehicle Spawner:** requests collision and waits 300 ms for physics/suspension settling before automatic driver entry.
+- **Water cleanup:** starts the ten-second delay on partial submersion as well as the entity-in-water state.
+- **Bodyguards:** defensive threat scans run every 250 ms; accuracy remains at the game's 100-point maximum.
+
+**Verification:** compile-only CI checks pinned dependencies and builds the .NET Framework 4.8 assembly. This does not replace GTA V in-game testing. The Double-Action Revolver's single-action firing cadence may require a separate weapons.meta change and is not overridden by the trainer's ped fire-rate native.
 
 ## v0.9.36 — appearance, teleport, vehicle and diagnostics fixes
 
