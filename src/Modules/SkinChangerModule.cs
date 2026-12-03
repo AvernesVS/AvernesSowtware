@@ -334,10 +334,13 @@ namespace AvernesTreiner.Modules
             // User-confirmed broken component/drawable combinations on GTA V Legacy
             // build 1.0.2245.0. Keep them out of Franklin's selector instead of
             // allowing known mesh/slot corruption to be applied again.
-            if (component == 11 && (drawable == 1 || drawable == 3 || drawable == 9)) return true;
-            if (component == 3 && (drawable == 10 || drawable == 18 ||
-                drawable == 21 || drawable == 22 || drawable == 23)) return true;
-            if (component == 4 && drawable == 9) return true;
+            if (component == 11 && (drawable == 1 || drawable == 2 || drawable == 3 ||
+                drawable == 4 || drawable == 5 || drawable == 9)) return true;
+            if (component == 3 && (drawable == 2 || drawable == 6 || drawable == 10 ||
+                drawable == 18 || drawable == 21 || drawable == 22 || drawable == 23)) return true;
+            if (component == 4 && (drawable == 5 || drawable == 9)) return true;
+            if (component == 8 && (drawable >= 1 && drawable <= 5 || drawable == 12)) return true;
+            if (component == 9 && (drawable == 1 || drawable == 6)) return true;
             if (component == 2 && drawable == 5) return true;
             return false;
         }
