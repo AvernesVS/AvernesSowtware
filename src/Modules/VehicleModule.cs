@@ -1357,6 +1357,10 @@ namespace AvernesTreiner.Modules
                 // time to recover the vehicle. Defer trainer cleanup for ten seconds
                 // while the entity remains submerged.
                 bool inWater = Function.Call<bool>((Hash)0xCFB0A0D8EDD145A3, handle);
+                float submergedLevel = Function.Call<float>((Hash)0xE81AFC1BC4CC41CE, handle);
+                if (!float.IsNaN(submergedLevel) && !float.IsInfinity(submergedLevel) &&
+                    submergedLevel > 0.01f)
+                    inWater = true;
                 if (inWater)
                 {
                     int submergedAt;
