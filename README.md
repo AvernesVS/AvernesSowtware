@@ -1,14 +1,14 @@
-# AvernesTreiner v0.9.37
+# AvernesTreiner v0.9.38
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
 
-## v0.9.37 — Nitro speed control and vehicle reliability
+## v0.9.38 — Engine-powered Nitro and vehicle aim correction
 
-Manual regression checklist: [docs/QA-0.9.37.md](docs/QA-0.9.37.md).
+Manual regression checklist: [docs/QA-0.9.38.md](docs/QA-0.9.38.md).
 
-- **Nitro speed:** replaces the frame-by-frame force spike with a time-based forward-speed ramp (10 m/s²) toward 320 m/s (1152 km/h), under a 360 m/s safety ceiling. Braking and reverse are respected; releasing Nitro restores the temporary speed cap without snapping the current speed.
-- **Aim Bot:** raises the normal-car occupant aim offset to 0.50 m; the heavy-truck correction remains 0.45 m.
+- **Nitro speed:** removes forced forward-speed writes. Nitro now boosts engine power while accelerating, with a temporary 360 m/s (1296 km/h) ceiling. It does not boost while braking or reversing; the ceiling is restored when Nitro ends. The 12.0 Nitro multiplier takes priority over Super Torque's 3.0 multiplier, then Super Torque resumes if still enabled.
+- **Aim Bot:** lowers the passenger-car occupant aim point to 0.25 m to keep it inside the cabin; heavy trucks retain the tested 0.45 m correction.
 - **Vehicle controls:** Space and horn no longer cancel autopilot when their respective jump features are enabled.
 - **Autopilot recovery:** removes forced velocity kicks and spaces stuck-route task reissues to five seconds.
 - **Auto-Flip:** no longer resets vehicle rotation during Nitro, autopilot, or high-speed travel.
