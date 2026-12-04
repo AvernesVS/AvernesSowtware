@@ -1654,7 +1654,6 @@ namespace AvernesTreiner.Modules
                 }
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
-            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
             try { RestoreSuperTorqueMultiplier(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
 
