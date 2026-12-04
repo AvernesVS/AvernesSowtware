@@ -21,11 +21,12 @@ namespace AvernesTreiner.Modules
         private const float MaximumPitchStep = 2.4f;
 
         private bool _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
+        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
         private bool _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
-        private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+        private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", false);
         private bool _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
         private UIMenuCheckboxItem _aimBotItem;
+        private MenuPool _initializedMenuPool;
         private UIMenuCheckboxItem _targetCiviliansItem;
         private UIMenuCheckboxItem _targetHostileNpcsItem;
         private UIMenuCheckboxItem _targetPoliceItem;
@@ -42,6 +43,8 @@ namespace AvernesTreiner.Modules
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
+            if (mainMenu == null || menuPool == null || ReferenceEquals(_initializedMenuPool, menuPool)) return;
+            _initializedMenuPool = menuPool;
             UIMenu combatMenu = menuPool.AddSubMenu(mainMenu,
                 Localization.Get("Combat", "AimBotTitle", "Aim Bot"));
 
@@ -52,9 +55,11 @@ namespace AvernesTreiner.Modules
                     "Smoothly assists aim against hostile NPCs and mission enemies. Does not fire automatically."));
             aimBotItem.CheckboxEvent += (sender, state) =>
             {
+                bool wasEnabled = _enabled;
                 _enabled = state;
                 _targetHandle = 0;
                 _hasScanned = false;
+                if (_enabled && !wasEnabled) _errorTimes.Clear();
                 ConfigManager.SetBool("Combat", "AimBotEnabled", _enabled);
                 DiagnosticsManager.LogInfo("AimBot", _enabled ? "Aim Bot enabled." : "Aim Bot disabled.");
             };
@@ -97,9 +102,9 @@ namespace AvernesTreiner.Modules
         public void ReloadSettings()
         {
             _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
+            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
             _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
-            _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+            _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", false);
             _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
             if (_targetCiviliansItem != null) _targetCiviliansItem.Checked = _targetCivilians;
             if (_targetHostileNpcsItem != null) _targetHostileNpcsItem.Checked = _targetHostileNpcs;
@@ -123,7 +128,7 @@ namespace AvernesTreiner.Modules
             catch (Exception ex)
             {
                 int now = Game.GameTime;
-                while (_errorTimes.Count > 0 && now - _errorTimes.Peek() > 10000)
+                while (_errorTimes.Count > 0 && ElapsedMilliseconds(now, _errorTimes.Peek()) > 10000u)
                     _errorTimes.Dequeue();
                 _errorTimes.Enqueue(now);
 
@@ -172,7 +177,7 @@ namespace AvernesTreiner.Modules
             }
 
             int now = Game.GameTime;
-            if (!_hasScanned || now - _lastScanTime >= ScanInterval)
+            if (!_hasScanned || ElapsedMilliseconds(now, _lastScanTime) >= (uint)ScanInterval)
             {
                 _hasScanned = true;
                 _lastScanTime = now;
@@ -182,8 +187,12 @@ namespace AvernesTreiner.Modules
 
             if (_targetHandle == 0) return;
 
+            // Revalidate the locked target every frame; the slower candidate scan is not a validity lease.
             Ped target = new Ped(_targetHandle);
-            if (!target.Exists() || target.IsDead)
+            int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
+            if (!target.Exists() || target.IsDead ||
+                !IsEnemy(target, player, playerGroup) ||
+                !IsTargetWithinAimConstraints(target))
             {
                 SetTarget(0);
                 return;
@@ -200,7 +209,7 @@ namespace AvernesTreiner.Modules
             int now = Game.GameTime;
             if (handle != 0)
             {
-                if (_lastLoggedTargetHandle == handle && now - _lastTargetLogTime < 10000) return;
+                if (_lastLoggedTargetHandle == handle && ElapsedMilliseconds(now, _lastTargetLogTime) < 10000u) return;
                 _lastLoggedTargetHandle = handle;
                 _lastTargetLogTime = now;
                 DiagnosticsManager.LogDetail("AimBot", "Hostile NPC target selected. Entity handle: " + handle + ".");
@@ -213,10 +222,60 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private bool TryGetCamera(out Vector3 cameraPosition, out Vector3 cameraDirection)
+        {
+            cameraPosition = Vector3.Zero;
+            cameraDirection = Vector3.Zero;
+            try
+            {
+                cameraPosition = GameplayCamera.Position;
+                cameraDirection = GameplayCamera.Direction;
+                return IsFinite(cameraPosition.X) && IsFinite(cameraPosition.Y) &&
+                    IsFinite(cameraPosition.Z) && IsFinite(cameraDirection.X) &&
+                    IsFinite(cameraDirection.Y) && IsFinite(cameraDirection.Z) &&
+                    (cameraDirection.X * cameraDirection.X + cameraDirection.Y * cameraDirection.Y + cameraDirection.Z * cameraDirection.Z) > 0.0001f;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool IsTargetWithinAimConstraints(Ped target)
+        {
+            Vector3 cameraPosition;
+            Vector3 cameraDirection;
+            if (!TryGetCamera(out cameraPosition, out cameraDirection)) return false;
+
+            Vector3 aimPosition = GetAimPosition(target);
+            float dx = aimPosition.X - cameraPosition.X;
+            float dy = aimPosition.Y - cameraPosition.Y;
+            float dz = aimPosition.Z - cameraPosition.Z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared <= 0.01f || distanceSquared > MaximumRange * MaximumRange)
+                return false;
+
+            float distance = (float)Math.Sqrt(distanceSquared);
+            float dot = (cameraDirection.X * dx + cameraDirection.Y * dy +
+                cameraDirection.Z * dz) / distance;
+            return dot >= MinimumAimDot;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static uint ElapsedMilliseconds(int now, int then)
+        {
+            return unchecked((uint)(now - then));
+        }
+
         private int FindBestTarget(Ped player)
         {
-            Vector3 cameraPosition = GameplayCamera.Position;
-            Vector3 cameraDirection = GameplayCamera.Direction;
+            Vector3 cameraPosition;
+            Vector3 cameraDirection;
+            if (!TryGetCamera(out cameraPosition, out cameraDirection)) return 0;
             float bestScore = float.MinValue;
             int bestHandle = 0;
             float maxDistanceSquared = MaximumRange * MaximumRange;
@@ -243,14 +302,13 @@ namespace AvernesTreiner.Modules
                 float dot = cameraDirection.X * dx / distance +
                     cameraDirection.Y * dy / distance +
                     cameraDirection.Z * dz / distance;
-                // Prefer the exact entity GTA reports under the free-aim reticle.
-                // This avoids rejecting a valid target because camera projection or
-                // player-origin LOS checks disagree with the actual aiming state.
+                // The exact free-aim target has priority, but never bypasses
+                // the configured range or camera-cone checks.
+                if (dot < MinimumAimDot) continue;
                 bool exactAimTarget = Function.Call<bool>(
                     (Hash)0x3C06B5C839B38F7B, Game.Player.Handle, candidate.Handle);
                 if (!exactAimTarget)
                 {
-                    if (dot < MinimumAimDot) continue;
                     if (!Function.Call<bool>(Hash.IS_ENTITY_ON_SCREEN, candidate.Handle)) continue;
                     if (!Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY,
                         player.Handle, candidate.Handle, 17)) continue;
@@ -270,7 +328,7 @@ namespace AvernesTreiner.Modules
         private bool IsEnemy(Ped candidate, Ped player, int playerGroup)
         {
             if (candidate == null || !candidate.Exists() || candidate.Handle == player.Handle ||
-                candidate.IsDead)
+                candidate.IsDead || Function.Call<bool>(Hash.IS_PED_A_PLAYER, candidate.Handle))
                 return false;
 
             // Aim Bot is for human opponents only: explicitly reject wildlife and pets.
@@ -303,7 +361,7 @@ namespace AvernesTreiner.Modules
             bool policePed = pedType == 6 || pedType == 27;
 
             bool hostileTarget = !policePed && (hostileRelationship || fightingPlayer);
-            bool civilianTarget = !policePed && relationship == 3 && !markedAsMissionEnemy;
+            bool civilianTarget = !policePed && (pedType == 4 || pedType == 5) && !markedAsMissionEnemy;
 
             return (_targetHostileNpcs && hostileTarget) ||
                 (_targetPolice && policePed) ||
@@ -323,21 +381,17 @@ namespace AvernesTreiner.Modules
 
         private Vector3 GetAimPosition(Ped ped)
         {
-            // Keep the head bone for pedestrians on foot, with a small downward
-            // correction to avoid aiming above the head. Vehicle occupants use Spine3.
+            // Use the actual head bone for vehicle occupants instead of Spine3.
+            // This moves the aim point from the torso to the visible upper body/head.
             bool inVehicle = ped.IsInVehicle();
-            int bone = inVehicle ? 24818 : HeadBone;
             Vector3 position = Function.Call<Vector3>((Hash)0x17C07FC640E86B4E,
-                ped.Handle, bone, 0.0f, 0.0f, 0.0f);
+                ped.Handle, HeadBone, 0.0f, 0.0f, 0.0f);
 
             if (!inVehicle)
             {
-                if (_cachedAimPedHandle == ped.Handle)
-                {
-                    _cachedAimPedHandle = 0;
-                    _cachedAimVehicleHandle = 0;
-                    _cachedAimVehicleClass = -1;
-                }
+                _cachedAimPedHandle = 0;
+                _cachedAimVehicleHandle = 0;
+                _cachedAimVehicleClass = -1;
                 return position + new Vector3(0.0f, 0.0f, -0.05f);
             }
 
@@ -349,7 +403,7 @@ namespace AvernesTreiner.Modules
                 _cachedAimPedHandle = ped.Handle;
                 _cachedAimVehicleHandle = 0;
                 _cachedAimVehicleClass = -1;
-                return position + new Vector3(0.0f, 0.0f, 0.08f);
+                return position + new Vector3(0.0f, 0.0f, 0.05f);
             }
 
             if (_cachedAimPedHandle != ped.Handle || _cachedAimVehicleHandle != vehicleHandle)
@@ -359,9 +413,10 @@ namespace AvernesTreiner.Modules
                 _cachedAimVehicleClass = Function.Call<int>((Hash)0x29439776AAA00A62, vehicleHandle);
             }
 
-            // GET_VEHICLE_CLASS: 10 = Industrial, 20 = Commercial (heavy trucks).
+            // Heavy trucks get a slightly larger correction because the head bone can
+            // sit lower relative to the cab/window opening.
             float verticalOffset = (_cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20)
-                ? 0.18f : 0.08f;
+                ? 0.12f : 0.05f;
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
         }
 
@@ -382,7 +437,7 @@ namespace AvernesTreiner.Modules
             Function.Call((Hash)0xB4EC2312F4E5B1F1, nextHeading);
 
             float targetPitch = (float)(Math.Atan2(dz, horizontalDistance) * 180.0 / Math.PI);
-            targetPitch = Clamp(targetPitch, -75.0f, 35.0f);
+            targetPitch = Clamp(targetPitch, -89.0f, 89.0f);
             float currentPitch = Function.Call<float>((Hash)0x3A6867B4845BEDA2);
             float nextPitch = MoveToward(currentPitch, targetPitch, MaximumPitchStep);
             Function.Call((Hash)0x6D0858B8EDFD2B7D, nextPitch, 1.0f);

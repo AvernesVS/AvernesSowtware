@@ -20,6 +20,10 @@ namespace AvernesTreiner.Modules
         private MenuPool _pool;
         private bool _vehicleGodMode = ConfigManager.GetBool("Vehicle", "VehicleGodMode", false);
         private bool _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
+        private const float NitroMaximumSpeedMetersPerSecond = 416.67f; // 1500 km/h
+        private const float NitroForceMagnitude = 6.93f;
+        private Vehicle _nitroVehicle;
+        private int _nitroVehicleModelHash;
         private bool _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
         private bool _vehicleJump = ConfigManager.GetBool("Vehicle", "VehicleJump", false);
         private bool _speedometer = ConfigManager.GetBool("Vehicle", "Speedometer", false);
@@ -1587,6 +1591,37 @@ namespace AvernesTreiner.Modules
             _superTorqueOriginalMultiplier = 1.0f;
         }
 
+        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
+        {
+            if (!active || vehicle == null || !vehicle.Exists())
+            {
+                RestoreNitroSpeedLimit();
+                return;
+            }
+
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (_nitroVehicle != null && (!_nitroVehicle.Exists() ||
+                _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash))
+                RestoreNitroSpeedLimit();
+
+            if (_nitroVehicle == null)
+            {
+                _nitroVehicle = vehicle;
+                _nitroVehicleModelHash = modelHash;
+            }
+
+            Function.Call((Hash)0xBAA045B4E42F3C06, vehicle.Handle, NitroMaximumSpeedMetersPerSecond);
+        }
+
+        private void RestoreNitroSpeedLimit()
+        {
+            if (_nitroVehicle != null && _nitroVehicle.Exists())
+                Function.Call((Hash)0xBAA045B4E42F3C06, _nitroVehicle.Handle, 0.0f);
+
+            _nitroVehicle = null;
+            _nitroVehicleModelHash = 0;
+        }
+
         private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool active)
         {
             if (vehicle == null || !vehicle.Exists())
@@ -1617,6 +1652,9 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
+            try { RestoreNitroSpeedLimit(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
+
             try { CancelAutopilot(true); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
 
@@ -1719,6 +1757,7 @@ namespace AvernesTreiner.Modules
             {
                 if (_autopilotActive) CancelAutopilot(true);
                 RestoreSuperTorqueMultiplier();
+                RestoreNitroSpeedLimit();
                 ClearPendingVehicleDeletion();
                 return;
             }
@@ -1785,6 +1824,7 @@ namespace AvernesTreiner.Modules
             {
                 _lastRadioControlVehicleHandle = 0;
                 RestoreSuperTorqueMultiplier();
+                RestoreNitroSpeedLimit();
             }
 
             if (player != null && player.Exists() && player.IsInVehicle())
@@ -1840,20 +1880,28 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro applies extra force only while NumPad0 is held. No maximum-speed
-                    // native is written, so releasing the key cannot clamp the current speed.
+                    // Nitro temporarily raises the vehicle speed ceiling while NumPad0 is held.
+                    // The native is reset on release, vehicle exit/switch, settings reload and abort.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
+                    MaintainNitroSpeedLimit(v, nitroActive);
                     if (nitroActive)
                     {
+                        float currentSpeed = v.Speed;
                         Vector3 forward = v.ForwardVector;
-                        float horizontalLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y);
-                        if (horizontalLength > 0.001f)
+                        if (!float.IsNaN(currentSpeed) && !float.IsInfinity(currentSpeed) &&
+                            currentSpeed < NitroMaximumSpeedMetersPerSecond &&
+                            !float.IsNaN(forward.X) && !float.IsInfinity(forward.X) &&
+                            !float.IsNaN(forward.Y) && !float.IsInfinity(forward.Y))
                         {
-                            Vector3 horizontalForce = new Vector3(
-                                forward.X / horizontalLength * 2.31f,
-                                forward.Y / horizontalLength * 2.31f,
-                                0.0f);
-                            v.ApplyForce(horizontalForce);
+                            float horizontalLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y);
+                            if (horizontalLength > 0.001f && !float.IsNaN(horizontalLength) && !float.IsInfinity(horizontalLength))
+                            {
+                                Vector3 horizontalForce = new Vector3(
+                                    forward.X / horizontalLength * NitroForceMagnitude,
+                                    forward.Y / horizontalLength * NitroForceMagnitude,
+                                    0.0f);
+                                v.ApplyForce(horizontalForce);
+                            }
                         }
                     }
 
