@@ -187,6 +187,7 @@ namespace AvernesTreiner.Modules
 
             if (_targetHandle == 0) return;
 
+            // Revalidate the locked target every frame; the slower candidate scan is not a validity lease.
             Ped target = new Ped(_targetHandle);
             int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
             if (!target.Exists() || target.IsDead ||
