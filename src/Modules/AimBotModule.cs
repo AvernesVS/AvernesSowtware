@@ -21,7 +21,7 @@ namespace AvernesTreiner.Modules
         private const float MaximumPitchStep = 2.4f;
 
         private bool _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
+        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
         private bool _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
         private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
         private bool _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
@@ -97,7 +97,7 @@ namespace AvernesTreiner.Modules
         public void ReloadSettings()
         {
             _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
+            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
             _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
             _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
             _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
@@ -293,8 +293,7 @@ namespace AvernesTreiner.Modules
             bool policePed = pedType == 6 || pedType == 27;
 
             bool hostileTarget = !policePed && (hostileRelationship || fightingPlayer);
-            bool civilianTarget = !policePed && !hostileRelationship && !fightingPlayer &&
-                !markedAsMissionEnemy;
+            bool civilianTarget = !policePed && relationship == 3 && !markedAsMissionEnemy;
 
             return (_targetHostileNpcs && hostileTarget) ||
                 (_targetPolice && policePed) ||
