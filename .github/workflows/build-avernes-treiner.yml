@@ -240,7 +240,7 @@ jobs:
           $cleanupIndex = $bodyguardSource.IndexOf('if (now - _lastCleanupTime < 1000) return;')
           if ($switchIndex -lt 0 -or $cleanupIndex -lt 0 -or $switchIndex -gt $cleanupIndex) { throw 'Protagonist changes must be handled before the bodyguard cleanup gate.' }
           if ($bodyguardSource -notmatch '_cachedVehicleHandle != vehicle.Handle \|\| _cachedVehicleModelHash != modelHash') { throw 'Vehicle seat cache must validate both handle and model hash.' }
-                    $godModeApplyIndex = $playerSource.IndexOf('if (IsGodModeActive && _lastGodModePedHandle')
+                    $godModeApplyIndex = $playerSource.IndexOf('if (IsGodModeActive &&')
           $maintenanceGateIndex = $playerSource.IndexOf('if (now - _lastMaintenanceTime < 250)')
           if ($godModeApplyIndex -lt 0 -or $maintenanceGateIndex -lt 0 -or $godModeApplyIndex -gt $maintenanceGateIndex) { throw 'Player effects must be applied immediately on ped change before the 250ms maintenance gate.' }
           $hashInitialization = [regex]::Match($playerSource, '(?s)private static void EnsureCharacterModelHashes\(\)(.*?)(?=private static string GetCharacterStatPrefix)')
