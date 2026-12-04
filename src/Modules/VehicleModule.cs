@@ -21,11 +21,10 @@ namespace AvernesTreiner.Modules
         private bool _vehicleGodMode = ConfigManager.GetBool("Vehicle", "VehicleGodMode", false);
         private bool _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
         private const float NitroMaximumSpeedMetersPerSecond = 360.0f; // 1296 km/h hard ceiling
-        private const float NitroTargetSpeedMetersPerSecond = 320.0f; // 1152 km/h controlled target
-        private const float NitroSpeedRampMetersPerSecondSquared = 10.0f;
+        private const float NitroEnginePowerMultiplier = 12.0f;
+        private const float SuperTorquePowerMultiplier = 3.0f;
         private Vehicle _nitroVehicle;
         private int _nitroVehicleModelHash;
-        private int _lastNitroUpdateTime;
         private bool _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
         private bool _vehicleJump = ConfigManager.GetBool("Vehicle", "VehicleJump", false);
         private bool _speedometer = ConfigManager.GetBool("Vehicle", "Speedometer", false);
@@ -1641,10 +1640,9 @@ namespace AvernesTreiner.Modules
 
             _nitroVehicle = null;
             _nitroVehicleModelHash = 0;
-            _lastNitroUpdateTime = 0;
         }
 
-        private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool active)
+        private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool torqueActive, bool nitroActive)
         {
             if (vehicle == null || !vehicle.Exists())
             {
@@ -1653,7 +1651,7 @@ namespace AvernesTreiner.Modules
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
+            if (!torqueActive && !nitroActive)
             {
                 RestoreSuperTorqueMultiplier();
                 return;
@@ -1669,7 +1667,9 @@ namespace AvernesTreiner.Modules
                 _superTorqueOriginalMultiplier = 1.0f;
             }
 
-            vehicle.EnginePowerMultiplier = 3.0f;
+            vehicle.EnginePowerMultiplier = nitroActive
+                ? NitroEnginePowerMultiplier
+                : SuperTorquePowerMultiplier;
         }
 
         public void OnAborted()
@@ -1902,41 +1902,20 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro raises the speed ceiling and smoothly ramps forward speed.
-                    // It does not apply a frame-by-frame force, which previously caused a sharp
-                    // acceleration spike and made the practical top speed depend on handling drag.
+                    // Nitro boosts engine power while the player accelerates; it never writes
+                    // vehicle velocity or applies a vertical/forward force.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
                     MaintainNitroSpeedLimit(v, nitroActive);
-                    if (nitroActive)
-                    {
-                        int nitroNow = Game.GameTime;
-                        int elapsedMs = (_lastNitroUpdateTime == 0 || nitroNow < _lastNitroUpdateTime)
-                            ? 0 : nitroNow - _lastNitroUpdateTime;
-                        _lastNitroUpdateTime = nitroNow;
+                    bool braking = Game.IsControlPressed(0, GTA.Control.VehicleBrake) ||
+                        Game.IsKeyPressed(Keys.S);
+                    bool accelerating = Game.IsControlPressed(0, GTA.Control.VehicleAccelerate);
+                    bool nitroPowerActive = nitroActive && !braking &&
+                        v.CurrentGear > 0 && accelerating;
 
-                        // Respect braking/reverse input; clamp elapsed time to prevent a speed jump
-                        // after a game hitch or a long frame.
-                        bool braking = Game.IsControlPressed(0, GTA.Control.VehicleBrake) ||
-                            Game.IsKeyPressed(Keys.S);
-                        if (!braking && v.CurrentGear > 0 && elapsedMs > 0)
-                        {
-                            float currentSpeed = v.Speed;
-                            if (!float.IsNaN(currentSpeed) && !float.IsInfinity(currentSpeed) &&
-                                currentSpeed >= 0.0f && currentSpeed < NitroTargetSpeedMetersPerSecond)
-                            {
-                                float deltaSeconds = Math.Min(elapsedMs, 50) / 1000.0f;
-                                float nextSpeed = Math.Min(NitroTargetSpeedMetersPerSecond,
-                                    currentSpeed + NitroSpeedRampMetersPerSecondSquared * deltaSeconds);
-                                if (nextSpeed > currentSpeed)
-                                    Function.Call((Hash)0xAB54A438726D25D5, v.Handle, nextSpeed);
-                            }
-                        }
-                    }
-
-                    // Restore the original multiplier whenever acceleration or the feature stops.
-                    bool torqueActive = _superTorque &&
-                        Game.IsControlPressed(0, GTA.Control.VehicleAccelerate);
-                    MaintainSuperTorqueMultiplier(v, torqueActive);
+                    // A single owner arbitrates both features: Nitro takes priority at 12x;
+                    // Super Torque remains 3x when Nitro is not active. No multiplier stomping.
+                    bool torqueActive = _superTorque && accelerating;
+                    MaintainSuperTorqueMultiplier(v, torqueActive, nitroPowerActive);
 
                     if (_driftMode && maintenanceTick)
                         ApplyDriftMode(v);
