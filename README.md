@@ -1,18 +1,20 @@
-# AvernesTreiner v0.9.34
+# AvernesTreiner v0.9.35
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
-## v0.9.34 — combat response and high-speed Nitro
+## v0.9.35 — Aim Bot reliability
 
-Manual regression checklist: [docs/QA-0.9.34.md](docs/QA-0.9.34.md).
+Manual regression checklist: [docs/QA-0.9.35.md](docs/QA-0.9.35.md).
 
-- **Aim Bot:** uses GTA's exact free-aim target as the priority target, with a faster 100 ms fallback scan. It never fires automatically.
-- **NPC reactions:** civilians flee when directly aimed at with a firearm; armed NPCs and police engage the player. The module ignores the player's own group and already-combatant peds.
-- **Nitro:** acceleration increased by 10%; the trainer no longer writes a maximum-speed cap or restores one on key release.
-- **Speedometer:** speed/unit and gear are displayed on separate lines with a smaller, repositioned HUD to prevent text overlap.
-- **Preserved functionality:** Nitro key behavior, God Mode, bodyguards, vehicle features, saved vehicles, weapons, teleport and the rest of the trainer remain in place.
+- **Aim Bot recovery:** clears the rolling error window after manual re-enabling, so previous errors do not immediately disable the module again.
+- **Target tracking:** validates target existence, hostility/category, maximum range and camera cone every tick, not only during the 100 ms scan.
+- **Target classification:** civilians are identified by civilian ped types rather than relationship value 3; player peds are excluded. Civilians and police are off by default to match the main Aim Bot description; existing saved user choices are preserved.
+- **Camera and state safety:** validates camera vectors, uses wrap-safe elapsed-time checks, clears stale vehicle-class cache and avoids duplicate initialization in the same menu pool.
+- **Aim movement:** expands the supported pitch clamp to ±89 degrees. Automatic firing remains disabled.
+- **Preserved functionality:** NPC reactions, Nitro, speedometer, God Mode, bodyguards, vehicle features, saved vehicles, weapons, teleport and all other existing modules remain in the release.
 
-**Verification:** GitHub Actions passed .NET Framework 4.8 compilation, resource/version checks, installer ZIP validation and source archive validation. GTA V Legacy in-game behavior remains unverified.
+**Verification:** CI compilation, static regression assertions, localization checks and installer/source archive validation are required. GTA V Legacy in-game behavior is not claimed until the manual checklist is completed.
+
 
 ## v0.9.33 — integrated reliability, performance and favorites
 
