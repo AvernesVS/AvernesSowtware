@@ -16,7 +16,7 @@ namespace AvernesTreiner.Modules
         private const float MinimumAimDot = 0.76f;
         private const int AimControl = 25;
         private const int HeadBone = 31086;
-        private const int ScanInterval = 500;
+        private const int ScanInterval = 100;
         private const float MaximumYawStep = 3.2f;
         private const float MaximumPitchStep = 2.4f;
 
@@ -160,7 +160,10 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            bool aiming = Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, AimControl) ||
+            // The native free-aim state is authoritative; control polling remains as a
+            // fallback for input modes where GTA reports the aim control as disabled.
+            bool aiming = Function.Call<bool>((Hash)0x2E397FD2ECD37C87, Game.Player.Handle) ||
+                Function.Call<bool>(Hash.IS_CONTROL_PRESSED, 0, AimControl) ||
                 Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, AimControl);
             if (!aiming)
             {
@@ -240,13 +243,20 @@ namespace AvernesTreiner.Modules
                 float dot = cameraDirection.X * dx / distance +
                     cameraDirection.Y * dy / distance +
                     cameraDirection.Z * dz / distance;
-                if (dot < MinimumAimDot) continue;
+                // Prefer the exact entity GTA reports under the free-aim reticle.
+                // This avoids rejecting a valid target because camera projection or
+                // player-origin LOS checks disagree with the actual aiming state.
+                bool exactAimTarget = Function.Call<bool>(
+                    (Hash)0x3C06B5C839B38F7B, Game.Player.Handle, candidate.Handle);
+                if (!exactAimTarget)
+                {
+                    if (dot < MinimumAimDot) continue;
+                    if (!Function.Call<bool>(Hash.IS_ENTITY_ON_SCREEN, candidate.Handle)) continue;
+                    if (!Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY,
+                        player.Handle, candidate.Handle, 17)) continue;
+                }
 
-                if (!Function.Call<bool>(Hash.IS_ENTITY_ON_SCREEN, candidate.Handle)) continue;
-                if (!Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY,
-                    player.Handle, candidate.Handle, 17)) continue;
-
-                float score = dot * 3.0f - distance / MaximumRange;
+                float score = exactAimTarget ? 1000.0f : dot * 3.0f - distance / MaximumRange;
                 if (score > bestScore)
                 {
                     bestScore = score;

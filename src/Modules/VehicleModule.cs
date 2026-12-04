@@ -34,9 +34,6 @@ namespace AvernesTreiner.Modules
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
-        private Vehicle _nitroVehicle;
-        private int _nitroVehicleModelHash;
-        private float _nitroOriginalMaxSpeed;
         private Vehicle _superTorqueVehicle;
         private int _superTorqueVehicleModelHash;
         private float _superTorqueOriginalMultiplier;
@@ -1573,51 +1570,6 @@ namespace AvernesTreiner.Modules
             _driftVehicleModelHash = 0;
         }
 
-        private void RestoreNitroSpeedLimit()
-        {
-            if (_nitroVehicle != null)
-            {
-                try
-                {
-                    if (_nitroVehicle.Exists() &&
-                        Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
-                        _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
-                }
-                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
-            }
-            _nitroVehicle = null;
-            _nitroVehicleModelHash = 0;
-            _nitroOriginalMaxSpeed = 0.0f;
-        }
-
-        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool enabled)
-        {
-            if (vehicle == null || !vehicle.Exists())
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
-            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!enabled)
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
-            if (_nitroVehicle == null || !_nitroVehicle.Exists() ||
-                _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
-            {
-                RestoreNitroSpeedLimit();
-                _nitroVehicle = vehicle;
-                _nitroVehicleModelHash = modelHash;
-                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
-                // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
-                // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
-                vehicle.MaxSpeed = 400.0f;
-            }
-        }
-
         private void RestoreSuperTorqueMultiplier()
         {
             if (_superTorqueVehicle != null)
@@ -1702,9 +1654,6 @@ namespace AvernesTreiner.Modules
                 }
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
-
-            try { RestoreNitroSpeedLimit(); }
-            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
             try { RestoreSuperTorqueMultiplier(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
 
@@ -1769,7 +1718,6 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
-                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
                 ClearPendingVehicleDeletion();
                 return;
@@ -1836,7 +1784,6 @@ namespace AvernesTreiner.Modules
             if (!player.IsInVehicle())
             {
                 _lastRadioControlVehicleHandle = 0;
-                RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
             }
 
@@ -1893,10 +1840,9 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro uses NumPad0 for thrust; keep the higher speed cap while
-                    // the feature is enabled so releasing the key does not clamp speed.
+                    // Nitro applies extra force only while NumPad0 is held. No maximum-speed
+                    // native is written, so releasing the key cannot clamp the current speed.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    MaintainNitroSpeedLimit(v, _speedBoost);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
@@ -1904,8 +1850,8 @@ namespace AvernesTreiner.Modules
                         if (horizontalLength > 0.001f)
                         {
                             Vector3 horizontalForce = new Vector3(
-                                forward.X / horizontalLength * 2.1f,
-                                forward.Y / horizontalLength * 2.1f,
+                                forward.X / horizontalLength * 2.31f,
+                                forward.Y / horizontalLength * 2.31f,
                                 0.0f);
                             v.ApplyForce(horizontalForce);
                         }
@@ -1957,10 +1903,10 @@ namespace AvernesTreiner.Modules
                         int gear = v.CurrentGear;
                         string gearText = (gear == 0) ? "R" : gear.ToString();
                         string gearLabel = Localization.Get("Vehicle", "GearLabel", "Gear");
-                        string caption = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
+                        string caption = string.Format("{0:0} {1}\n{2}: {3}", speedVal, unitStr, gearLabel, gearText);
                         if (_speedometerText == null)
                         {
-                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
+                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 110, UI.HEIGHT - 92), 0.5f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
                             _lastSpeedometerCaption = caption;
                         }
                         else if (!string.Equals(_lastSpeedometerCaption, caption, StringComparison.Ordinal))

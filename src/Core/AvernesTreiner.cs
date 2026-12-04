@@ -107,6 +107,7 @@ namespace AvernesTreiner
                     new AnimationModule(),
                     new WeaponModule(),
                     new AimBotModule(),
+                    new NpcReactionModule(),
                     new TeleportModule(),
                     new WorldModule(),
                     new DiagnosticsModule(),
