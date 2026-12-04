@@ -202,8 +202,9 @@ jobs:
           if ($worldSource -notmatch 'blackNwhite' -or $worldSource -notmatch 'CAMERA_BW' -or $worldSource -notmatch 'Cinematic Film Look') { throw 'Visual filter names must match their displayed effects.' }
           $customizationSource = Get-Content (Join-Path $root 'src\Modules\VehicleCustomizationModule.cs') -Raw
           if ($customizationSource -notmatch 'VehicleColor.MetallicPurple' -or $customizationSource -notmatch 'PlateBlueWhite3' -or $customizationSource -notmatch 'RefreshIndex\(\)' -or $customizationSource -notmatch 'TryGetPlayerVehicle') { throw 'Vehicle customization palette, plate indices or menu synchronization checks failed.' }
-          $skinSource = Get-Content (Join-Path $root 'src\Modules\SkinChangerModule.cs') -Raw
-          if ($skinSource -match 'SET_PLAYER_MODEL|ChangeSkin\(' -or $skinSource -notmatch 'Story Mode-safe appearance mode' -or $skinSource -notmatch 'safeModeItem.Enabled = false') { throw 'Unsafe whole-ped model replacement must remain disabled until an appearance-only implementation exists.' }
+          $skinModulePath = Join-Path $root 'src\Modules\SkinChangerModule.cs'
+          if (Test-Path $skinModulePath) { throw 'Character appearance / clothing change module must be completely removed.' }
+          if ($core -match 'SkinChangerModule' -or $english -match '(?m)^\[Skins\]' -or $russian -match '(?m)^\[Skins\]') { throw 'Character appearance menu registration or localization remains.' }
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           if ($configSource -notmatch 'public static void Notify\(string message\)' -or $configSource -notmatch 'GetBool\("General", "ActionNotifications", true\)' -or $configSource -notmatch 'ActionNotifications=true') { throw 'Configurable action notification routing is missing.' }
           if ($settingsSource -notmatch 'ActionNotifications' -or $settingsSource -notmatch 'ConfigManager.SetBool\("General", "ActionNotifications", state\)') { throw 'Action notification toggle is missing from Settings.' }
@@ -322,8 +323,9 @@ jobs:
           foreach ($model in @('calico','dominator7','dominator8','euros','remus','zr350','jester4','rt3000','vectre','futo2','previon','sultan3','tailgater2','comet6','growler','cypher','warrener2','astron','buffalo4','champion','cinquemila','deity','ignus','jubilee','zeno','baller7','patriot3','comet7','shinobi','iwagen','granger2','reever','mule5')) {
             if ($vehicleDatabase -match ('"' + $model + '"')) { throw "Post-1.0.2245.0 vehicle model found: $model" }
           }
-          $skinSource = Get-Content (Join-Path $root 'src\Modules\SkinChangerModule.cs') -Raw
-          if ($skinSource -match 'SET_PLAYER_MODEL|ChangeSkin\(' -or $skinSource -notmatch 'Story Mode-safe appearance mode' -or $skinSource -notmatch 'safeModeItem.Enabled = false') { throw 'Unsafe whole-ped model replacement must remain disabled until an appearance-only implementation exists.' }
+          $skinModulePath = Join-Path $root 'src\Modules\SkinChangerModule.cs'
+          if (Test-Path $skinModulePath) { throw 'Character appearance / clothing change module must be completely removed.' }
+          if ($core -match 'SkinChangerModule' -or $english -match '(?m)^\[Skins\]' -or $russian -match '(?m)^\[Skins\]') { throw 'Character appearance menu registration or localization remains.' }
           $animationSource = Get-Content (Join-Path $root 'src\Modules\AnimationModule.cs') -Raw
           if ($animationSource -notmatch 'ScenarioStarted' -or $animationSource -match 'Executando') { throw 'Animation notifications must use localization, not stray Portuguese text.' }
           if ($animationSource -notmatch 'IAvernesAbortableModule' -or $animationSource -notmatch '_scenarioActive' -or -not $animationSource.Contains('public void OnAborted()')) { throw 'Trainer-owned animation scenarios must be stopped on unload.' }
