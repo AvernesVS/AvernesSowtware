@@ -196,6 +196,10 @@ jobs:
           if ($vehicleSource -notmatch 'ApplyMaximumVehicleTuning' -or $vehicleSource -notmatch 'if \(\(int\)mod == 14\) continue;' -or $vehicleSource -notmatch 'KnownDriftVehicleModels' -or $vehicleSource -notmatch 'GET_VEHICLE_CLASS') { throw 'Maximum tuning must classify vehicle wheels and must never alter the horn slot.' }
           if ($vehicleSource -notmatch '0x59BF8C3D52C92F66' -or $vehicleSource -notmatch '_lastRadioControlVehicleHandle') { throw 'Vehicle part protection or radio control re-arming is missing.' }
           if ($vehicleSource -notmatch 'RepairVehicleWindows' -or $vehicleSource -notmatch '0x772282EBEB95E682') { throw 'Vehicle God Mode must restore broken glass on its throttled maintenance cadence.' }
+          $npcReactionSource = Get-Content (Join-Path $root 'src\Modules\NpcReactionModule.cs') -Raw
+          foreach ($npcToken in @('0x2E397FD2ECD37C87','0x3C06B5C839B38F7B','0x22B0D0E37CCB840D','FightAgainst','ScanIntervalMilliseconds = 150','ReactionCooldownMilliseconds')) {
+            if ($npcReactionSource -notmatch [regex]::Escape($npcToken)) { throw "NPC aim-reaction check missing: $npcToken" }
+          }
           $aimBotSource = Get-Content (Join-Path $root 'src\Modules\AimBotModule.cs') -Raw
           if ($aimBotSource -notmatch 'relationship >= 4 && relationship <= 5') { throw 'Aim Bot must reject invalid relationship sentinel values.' }
           $worldSource = Get-Content (Join-Path $root 'src\Modules\WorldModule.cs') -Raw
@@ -356,7 +360,7 @@ jobs:
           git archive --format=zip --output=$sourceZip HEAD
           if (!(Test-Path $sourceZip) -or (Get-Item $sourceZip).Length -lt 10000) { throw 'Source archive is missing or unexpectedly small.' }
           $sourceListing = tar -tf $sourceZip
-          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Modules/FavoritesModule.cs','src/Modules/SavedVehiclesModule.cs','src/Core/AvernesTreiner.cs','src/Core/PlayerStateService.cs','src/Core/ModelStreamingService.cs','src/Core/ModuleExecutionGuard.cs','src/Core/RadioControlService.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.33.md','VERSION','dependencies.sha256')) {
+          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Modules/NpcReactionModule.cs','src/Modules/FavoritesModule.cs','src/Modules/SavedVehiclesModule.cs','src/Core/AvernesTreiner.cs','src/Core/PlayerStateService.cs','src/Core/ModelStreamingService.cs','src/Core/ModuleExecutionGuard.cs','src/Core/RadioControlService.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.33.md','VERSION','dependencies.sha256')) {
             if ($sourceListing -notcontains $requiredPath) { throw "Source archive is missing required project file: $requiredPath" }
           }
           "Source archive commit: $(git rev-parse HEAD)" | Out-File -FilePath (Join-Path $PWD 'SOURCE-COMMIT.txt') -Encoding utf8
