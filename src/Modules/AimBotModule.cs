@@ -413,10 +413,12 @@ namespace AvernesTreiner.Modules
                 _cachedAimVehicleClass = Function.Call<int>((Hash)0x29439776AAA00A62, vehicleHandle);
             }
 
-            // Heavy trucks get a slightly larger correction because the head bone can
-            // sit lower relative to the cab/window opening.
-            float verticalOffset = (_cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20)
-                ? 0.45f : 0.50f;
+            // Keep the tested truck correction. In passenger cars the previous +0.50 m
+            // offset placed the aim point too high near/above the roofline; aim into the cabin.
+            bool heavyTruck = _cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20;
+            bool passengerCarClass = (_cachedAimVehicleClass >= 0 && _cachedAimVehicleClass <= 7) ||
+                _cachedAimVehicleClass == 9;
+            float verticalOffset = heavyTruck ? 0.45f : (passengerCarClass ? 0.25f : 0.50f);
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
         }
 
