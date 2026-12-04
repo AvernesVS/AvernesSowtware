@@ -1612,12 +1612,10 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
-            }
-
-            // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
-            // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
-            if (vehicle.MaxSpeed < 399.0f)
+                // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
+                // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
                 vehicle.MaxSpeed = 400.0f;
+            }
         }
 
         private void RestoreSuperTorqueMultiplier()
