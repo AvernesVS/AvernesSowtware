@@ -2109,8 +2109,8 @@ namespace AvernesTreiner.Modules
                         if (Game.GameTime - _autopilotStartTime > 1500)
                         {
                             // 1. Horn key
-                            if ((!_hornJump && Game.IsControlJustPressed(0, GTA.Control.VehicleHorn)) ||
-                                Game.IsKeyPressed(Keys.E))
+                            if (!_hornJump &&
+                                (Game.IsControlJustPressed(0, GTA.Control.VehicleHorn) || Game.IsKeyPressed(Keys.E)))
                             {
                                 CancelAutopilot(true, "~g~Autopilot cancelled by horn.");
                                 return;
