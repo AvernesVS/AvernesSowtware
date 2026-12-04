@@ -12,7 +12,7 @@ Manual regression checklist: [docs/QA-0.9.34.md](docs/QA-0.9.34.md).
 - **Speedometer:** speed/unit and gear are displayed on separate lines with a smaller, repositioned HUD to prevent text overlap.
 - **Preserved functionality:** Nitro key behavior, God Mode, bodyguards, vehicle features, saved vehicles, weapons, teleport and the rest of the trainer remain in place.
 
-**Verification:** source changes and static CI checks are in progress. GTA V in-game behavior is not yet verified.
+**Verification:** GitHub Actions passed .NET Framework 4.8 compilation, resource/version checks, installer ZIP validation and source archive validation. GTA V Legacy in-game behavior remains unverified.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 
