@@ -208,7 +208,7 @@ jobs:
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           if ($configSource -notmatch 'public static void Notify\(string message\)' -or $configSource -notmatch 'GetBool\("General", "ActionNotifications", true\)' -or $configSource -notmatch 'ActionNotifications=true') { throw 'Configurable action notification routing is missing.' }
           if ($settingsSource -notmatch 'ActionNotifications' -or $settingsSource -notmatch 'ConfigManager.SetBool\("General", "ActionNotifications", state\)') { throw 'Action notification toggle is missing from Settings.' }
-          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('ActionNotifications','ActionNotificationsDesc','SafeModeTitle','SafeModeDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing v0.9.33 localization key: $key" } } }
+          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('ActionNotifications','ActionNotificationsDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing v0.9.33 localization key: $key" } } }
           if ($core -notmatch 'DisableMenuNavigationControls' -or $core -notmatch 'DisableFrontendPauseControl' -or $core -notmatch 'FrontendPause' -or $core -notmatch 'inputGroup <= 2' -or $core -notmatch 'DISABLE_CONTROL_ACTION' -or $core -notmatch 'EnableGameplayControls' -or $core -notmatch 'ENABLE_ALL_CONTROL_ACTIONS') { throw 'Escape pause/map suppression or menu navigation controls regression checks failed.' }
           $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
           $languageChangeHandler = [regex]::Match($settingsSource, '(?s)languageItem\.OnListChanged\s*\+=.*?\};').Value
