@@ -188,7 +188,10 @@ namespace AvernesTreiner.Modules
             if (_targetHandle == 0) return;
 
             Ped target = new Ped(_targetHandle);
-            if (!target.Exists() || target.IsDead)
+            int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
+            if (!target.Exists() || target.IsDead ||
+                !IsEnemy(target, player, playerGroup) ||
+                !IsTargetWithinAimConstraints(target))
             {
                 SetTarget(0);
                 return;
@@ -218,10 +221,60 @@ namespace AvernesTreiner.Modules
             }
         }
 
+        private bool TryGetCamera(out Vector3 cameraPosition, out Vector3 cameraDirection)
+        {
+            cameraPosition = Vector3.Zero;
+            cameraDirection = Vector3.Zero;
+            try
+            {
+                cameraPosition = GameplayCamera.Position;
+                cameraDirection = GameplayCamera.Direction;
+                return IsFinite(cameraPosition.X) && IsFinite(cameraPosition.Y) &&
+                    IsFinite(cameraPosition.Z) && IsFinite(cameraDirection.X) &&
+                    IsFinite(cameraDirection.Y) && IsFinite(cameraDirection.Z) &&
+                    cameraDirection.LengthSquared() > 0.0001f;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool IsTargetWithinAimConstraints(Ped target)
+        {
+            Vector3 cameraPosition;
+            Vector3 cameraDirection;
+            if (!TryGetCamera(out cameraPosition, out cameraDirection)) return false;
+
+            Vector3 aimPosition = GetAimPosition(target);
+            float dx = aimPosition.X - cameraPosition.X;
+            float dy = aimPosition.Y - cameraPosition.Y;
+            float dz = aimPosition.Z - cameraPosition.Z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared <= 0.01f || distanceSquared > MaximumRange * MaximumRange)
+                return false;
+
+            float distance = (float)Math.Sqrt(distanceSquared);
+            float dot = (cameraDirection.X * dx + cameraDirection.Y * dy +
+                cameraDirection.Z * dz) / distance;
+            return dot >= MinimumAimDot;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static uint ElapsedMilliseconds(int now, int then)
+        {
+            return unchecked((uint)(now - then));
+        }
+
         private int FindBestTarget(Ped player)
         {
-            Vector3 cameraPosition = GameplayCamera.Position;
-            Vector3 cameraDirection = GameplayCamera.Direction;
+            Vector3 cameraPosition;
+            Vector3 cameraDirection;
+            if (!TryGetCamera(out cameraPosition, out cameraDirection)) return 0;
             float bestScore = float.MinValue;
             int bestHandle = 0;
             float maxDistanceSquared = MaximumRange * MaximumRange;
@@ -248,14 +301,13 @@ namespace AvernesTreiner.Modules
                 float dot = cameraDirection.X * dx / distance +
                     cameraDirection.Y * dy / distance +
                     cameraDirection.Z * dz / distance;
-                // Prefer the exact entity GTA reports under the free-aim reticle.
-                // This avoids rejecting a valid target because camera projection or
-                // player-origin LOS checks disagree with the actual aiming state.
+                // The exact free-aim target has priority, but never bypasses
+                // the configured range or camera-cone checks.
+                if (dot < MinimumAimDot) continue;
                 bool exactAimTarget = Function.Call<bool>(
                     (Hash)0x3C06B5C839B38F7B, Game.Player.Handle, candidate.Handle);
                 if (!exactAimTarget)
                 {
-                    if (dot < MinimumAimDot) continue;
                     if (!Function.Call<bool>(Hash.IS_ENTITY_ON_SCREEN, candidate.Handle)) continue;
                     if (!Function.Call<bool>(Hash.HAS_ENTITY_CLEAR_LOS_TO_ENTITY,
                         player.Handle, candidate.Handle, 17)) continue;
