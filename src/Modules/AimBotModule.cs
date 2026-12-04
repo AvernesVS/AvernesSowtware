@@ -21,7 +21,15 @@ namespace AvernesTreiner.Modules
         private const float MaximumPitchStep = 2.4f;
 
         private bool _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
+        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
+        private bool _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
+        private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+        private bool _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
         private UIMenuCheckboxItem _aimBotItem;
+        private UIMenuCheckboxItem _targetCiviliansItem;
+        private UIMenuCheckboxItem _targetHostileNpcsItem;
+        private UIMenuCheckboxItem _targetPoliceItem;
+        private UIMenuCheckboxItem _targetMissionEnemiesItem;
         private int _lastScanTime;
         private bool _hasScanned;
         private readonly Queue<int> _errorTimes = new Queue<int>();
@@ -52,11 +60,51 @@ namespace AvernesTreiner.Modules
             };
             _aimBotItem = aimBotItem;
             combatMenu.AddItem(aimBotItem);
+
+            _targetCiviliansItem = AddTargetOption(combatMenu, "AimBotTargetCivilians",
+                "AimBotCivilians", "AimBotCiviliansDesc", _targetCivilians,
+                delegate(bool value) { _targetCivilians = value; });
+            _targetHostileNpcsItem = AddTargetOption(combatMenu, "AimBotTargetHostileNpcs",
+                "AimBotHostileNpcs", "AimBotHostileNpcsDesc", _targetHostileNpcs,
+                delegate(bool value) { _targetHostileNpcs = value; });
+            _targetPoliceItem = AddTargetOption(combatMenu, "AimBotTargetPolice",
+                "AimBotPolice", "AimBotPoliceDesc", _targetPolice,
+                delegate(bool value) { _targetPolice = value; });
+            _targetMissionEnemiesItem = AddTargetOption(combatMenu, "AimBotTargetMissionEnemies",
+                "AimBotMissionEnemies", "AimBotMissionEnemiesDesc", _targetMissionEnemies,
+                delegate(bool value) { _targetMissionEnemies = value; });
+        }
+
+        private UIMenuCheckboxItem AddTargetOption(UIMenu menu, string configKey,
+            string labelKey, string descriptionKey, bool initialValue,
+            Action<bool> updateValue)
+        {
+            var item = new UIMenuCheckboxItem(
+                Localization.Get("Combat", labelKey, labelKey),
+                initialValue,
+                Localization.Get("Combat", descriptionKey, ""));
+            item.CheckboxEvent += (sender, state) =>
+            {
+                updateValue(state);
+                ConfigManager.SetBool("Combat", configKey, state);
+                _targetHandle = 0;
+                _hasScanned = false;
+            };
+            menu.AddItem(item);
+            return item;
         }
 
         public void ReloadSettings()
         {
             _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
+            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
+            _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
+            _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+            _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
+            if (_targetCiviliansItem != null) _targetCiviliansItem.Checked = _targetCivilians;
+            if (_targetHostileNpcsItem != null) _targetHostileNpcsItem.Checked = _targetHostileNpcs;
+            if (_targetPoliceItem != null) _targetPoliceItem.Checked = _targetPolice;
+            if (_targetMissionEnemiesItem != null) _targetMissionEnemiesItem.Checked = _targetMissionEnemies;
             _targetHandle = 0;
             _lastScanTime = 0;
             _hasScanned = false;
@@ -240,13 +288,18 @@ namespace AvernesTreiner.Modules
             // Story mission objectives commonly receive a red entity blip before combat starts.
             bool markedAsMissionEnemy = HasRedEntityBlip(candidate);
 
-            // GET_PED_TYPE: 6 = Cop, 27 = SWAT. Both are valid targets while wanted.
+            // GET_PED_TYPE: 6 = Cop, 27 = SWAT. Police can be selected independently of wanted level.
             int pedType = Function.Call<int>((Hash)0xFF059E1E4C01E63C, candidate.Handle);
-            bool wantedPolice = Game.Player.WantedLevel > 0 &&
-                (pedType == 6 || pedType == 27);
+            bool policePed = pedType == 6 || pedType == 27;
 
-            return hostileRelationship || fightingPlayer ||
-                markedAsMissionEnemy || wantedPolice;
+            bool hostileTarget = !policePed && (hostileRelationship || fightingPlayer);
+            bool civilianTarget = !policePed && !hostileRelationship && !fightingPlayer &&
+                !markedAsMissionEnemy;
+
+            return (_targetHostileNpcs && hostileTarget) ||
+                (_targetPolice && policePed) ||
+                (_targetMissionEnemies && markedAsMissionEnemy) ||
+                (_targetCivilians && civilianTarget);
         }
 
         private bool HasRedEntityBlip(Ped ped)

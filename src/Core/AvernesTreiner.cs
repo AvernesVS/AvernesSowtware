@@ -103,7 +103,6 @@ namespace AvernesTreiner
                     new VehicleModule(),
                     new SavedVehiclesModule(),
                     new VehicleCustomizationModule(),
-                    new SkinChangerModule(),
                     new BodyguardModule(),
                     new AnimationModule(),
                     new WeaponModule(),

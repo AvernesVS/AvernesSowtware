@@ -1590,7 +1590,7 @@ namespace AvernesTreiner.Modules
             _nitroOriginalMaxSpeed = 0.0f;
         }
 
-        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
+        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists())
             {
@@ -1599,7 +1599,7 @@ namespace AvernesTreiner.Modules
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
+            if (!enabled)
             {
                 RestoreNitroSpeedLimit();
                 return;
@@ -1612,9 +1612,12 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
-                // The speed cap is only changed when Nitro becomes active or its target changes.
-                vehicle.MaxSpeed = 400.0f;
             }
+
+            // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
+            // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
+            if (vehicle.MaxSpeed < 399.0f)
+                vehicle.MaxSpeed = 400.0f;
         }
 
         private void RestoreSuperTorqueMultiplier()
@@ -1892,10 +1895,10 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro is bound to the dedicated numeric keypad 0 key.
-                    // Restore the vehicle's original speed cap as soon as the key is released.
+                    // Nitro uses NumPad0 for thrust; keep the higher speed cap while
+                    // the feature is enabled so releasing the key does not clamp speed.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    MaintainNitroSpeedLimit(v, nitroActive);
+                    MaintainNitroSpeedLimit(v, _speedBoost);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
@@ -1903,8 +1906,8 @@ namespace AvernesTreiner.Modules
                         if (horizontalLength > 0.001f)
                         {
                             Vector3 horizontalForce = new Vector3(
-                                forward.X / horizontalLength * 1.8f,
-                                forward.Y / horizontalLength * 1.8f,
+                                forward.X / horizontalLength * 2.1f,
+                                forward.Y / horizontalLength * 2.1f,
                                 0.0f);
                             v.ApplyForce(horizontalForce);
                         }

@@ -55,6 +55,7 @@ namespace AvernesTreiner.Modules
         private int _lastMaintenanceTime = 0;
         private int _lastWantedMaintenanceTime = 0;
         private int _lastGodModePedHandle = 0;
+        private int _lastGodModeMaintenanceTime;
         private int _lastInvisiblePedHandle = 0;
         private int _lastOxygenPedHandle = 0;
         private Ped _lastPlayerEffectsPed;
@@ -290,12 +291,8 @@ namespace AvernesTreiner.Modules
                 Ped character = Game.Player.Character;
                 if (character != null && character.Exists())
                 {
-                    if (_isGodModeActive)
-                    {
-                        _isGodModeActive = false;
-                        ConfigManager.SetBool("Player", "GodMode", false);
-                        godItem.Checked = false;
-                    }
+                    // Temporarily remove protection from this ped so the Suicide action
+                    // still works; keep the saved option enabled for the next respawned ped.
                     ApplyGodModeProtection(character, false);
                     character.Kill();
                 }
@@ -665,6 +662,7 @@ namespace AvernesTreiner.Modules
                 _lastStatsModelHash = 0;
                 _lastActiveStatsRefreshTime = 0;
                 _lastUnlockedSpecialAbilityModelHash = 0;
+                _lastGodModeMaintenanceTime = 0;
             }
             _lastObservedGameTime = now;
 
@@ -801,8 +799,14 @@ namespace AvernesTreiner.Modules
 
             // Persistent effects are applied once per active ped (or on toggle/reload),
             // not reissued on every maintenance tick.
-            if (IsGodModeActive && _lastGodModePedHandle != player.Handle)
+            if (IsGodModeActive &&
+                (_lastGodModePedHandle != player.Handle ||
+                 now < _lastGodModeMaintenanceTime ||
+                 now - _lastGodModeMaintenanceTime >= 250))
+            {
                 ApplyGodModeProtection(player, true);
+                _lastGodModeMaintenanceTime = now;
+            }
             if (_isInvisible && _lastInvisiblePedHandle != player.Handle)
             {
                 player.IsVisible = false;
