@@ -1,9 +1,9 @@
-name: Build AvernesTreiner v0.9.33 (.NET Framework 4.8)
+name: Build AvernesTreiner v0.9.34 (.NET Framework 4.8)
 on:
   pull_request:
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   push:
-    branches: [main, 'avernes-treiner-v0.9.33-development']
+    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33']
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   workflow_dispatch:
 permissions:
