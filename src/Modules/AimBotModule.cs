@@ -381,12 +381,11 @@ namespace AvernesTreiner.Modules
 
         private Vector3 GetAimPosition(Ped ped)
         {
-            // Keep the head bone for pedestrians on foot, with a small downward
-            // correction to avoid aiming above the head. Vehicle occupants use Spine3.
+            // Use the actual head bone for vehicle occupants instead of Spine3.
+            // This moves the aim point from the torso to the visible upper body/head.
             bool inVehicle = ped.IsInVehicle();
-            int bone = inVehicle ? 24818 : HeadBone;
             Vector3 position = Function.Call<Vector3>((Hash)0x17C07FC640E86B4E,
-                ped.Handle, bone, 0.0f, 0.0f, 0.0f);
+                ped.Handle, HeadBone, 0.0f, 0.0f, 0.0f);
 
             if (!inVehicle)
             {
@@ -404,7 +403,7 @@ namespace AvernesTreiner.Modules
                 _cachedAimPedHandle = ped.Handle;
                 _cachedAimVehicleHandle = 0;
                 _cachedAimVehicleClass = -1;
-                return position + new Vector3(0.0f, 0.0f, 0.08f);
+                return position + new Vector3(0.0f, 0.0f, 0.05f);
             }
 
             if (_cachedAimPedHandle != ped.Handle || _cachedAimVehicleHandle != vehicleHandle)
@@ -414,9 +413,10 @@ namespace AvernesTreiner.Modules
                 _cachedAimVehicleClass = Function.Call<int>((Hash)0x29439776AAA00A62, vehicleHandle);
             }
 
-            // GET_VEHICLE_CLASS: 10 = Industrial, 20 = Commercial (heavy trucks).
+            // Heavy trucks get a slightly larger correction because the head bone can
+            // sit lower relative to the cab/window opening.
             float verticalOffset = (_cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20)
-                ? 0.18f : 0.08f;
+                ? 0.12f : 0.05f;
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
         }
 
