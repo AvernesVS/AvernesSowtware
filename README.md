@@ -1,6 +1,18 @@
-# AvernesTreiner v0.9.33
+# AvernesTreiner v0.9.34
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.34 — combat response and high-speed Nitro
+
+Manual regression checklist: [docs/QA-0.9.34.md](docs/QA-0.9.34.md).
+
+- **Aim Bot:** uses GTA's exact free-aim target as the priority target, with a faster 100 ms fallback scan. It never fires automatically.
+- **NPC reactions:** civilians flee when directly aimed at with a firearm; armed NPCs and police engage the player. The module ignores the player's own group and already-combatant peds.
+- **Nitro:** acceleration increased by 10%; the trainer no longer writes a maximum-speed cap or restores one on key release.
+- **Speedometer:** speed/unit and gear are displayed on separate lines with a smaller, repositioned HUD to prevent text overlap.
+- **Preserved functionality:** Nitro key behavior, God Mode, bodyguards, vehicle features, saved vehicles, weapons, teleport and the rest of the trainer remain in place.
+
+**Verification:** source changes and static CI checks are in progress. GTA V in-game behavior is not yet verified.
 
 ## v0.9.33 — integrated reliability, performance and favorites
 
