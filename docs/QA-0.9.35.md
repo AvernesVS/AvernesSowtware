@@ -10,7 +10,7 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeU
 - [ ] Enable Civilians; only ordinary civilian male/female peds may be selected by this category. Neutral relationship value 3 alone must not qualify.
 - [ ] Confirm police are not selected by default; enabling Police allows police/SWAT targets.
 - [ ] Confirm player peds and members of the player's group are never selected.
-- [ ] Switch targets between on-foot peds and vehicle occupants; aiming offsets must not reuse stale vehicle-class cache.
+- [ ] Switch targets between on-foot peds and vehicle occupants; vehicle occupants must be tracked at the head bone (above the former Spine3 torso point), and vehicle-class cache must not become stale.
 - [ ] Rebuild the trainer menu repeatedly through Settings → Load Settings; Aim Bot menu appears once and checkbox events do not multiply.
 - [ ] Test targets at high and low elevations; vertical tracking must reach targets without the old +35°/-75° clamp.
 - [ ] Confirm Aim Bot never fires automatically.
@@ -35,9 +35,13 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeU
 - [ ] Bodyguards in the player's group do not become hostile targets.
 
 ## Nitro and speedometer
-- [ ] Nitro acceleration is 10% higher than v0.9.33.
-- [ ] Nitro can exceed 1440 km/h where vehicle physics allow; no trainer-set maximum-speed cap is applied.
-- [ ] Releasing NumPad0 does not abruptly clamp speed.
+- [ ] Hold NumPad0 with Nitro enabled; verify the temporary speed ceiling is set to 416.67 m/s (1500 km/h).
+- [ ] Verify Nitro accelerates beyond the former ~540 km/h ceiling on a suitable road and vehicle; do not test near dense traffic or buildings.
+- [ ] Release NumPad0; verify the temporary speed ceiling resets to the vehicle's handling default and the vehicle is not forcibly slowed.
+- [ ] Disable Nitro while the key is held; verify the temporary speed ceiling is restored on the next tick.
+- [ ] Switch vehicles while Nitro is active; verify the previous vehicle's speed ceiling is restored and only the current vehicle receives the temporary limit.
+- [ ] Exit the vehicle and unload/reload the script while Nitro is active; verify the temporary speed ceiling is restored.
+- [ ] Repeat tests at low and high frame rates; verify no NaN/Infinity values, script errors, freezes or crashes occur.
 - [ ] Speedometer speed/unit and gear labels remain separate and legible at 720p, 1080p and ultrawide resolutions.
 
 ## Favorites
