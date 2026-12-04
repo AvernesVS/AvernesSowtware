@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   push:
-    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.35-from-v0.9.33']
+    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33', 'avernes-treiner-v0.9.35-from-v0.9.34']
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   workflow_dispatch:
 permissions:
