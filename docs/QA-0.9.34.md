@@ -12,7 +12,19 @@ Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeU
 - [ ] Installer ZIP and full source archive are generated, validated and uploaded.
 - [ ] The installer/uninstaller preserve Documents/AvernesTreiner data, including Favorites.json and SavedVehicles.json.
 
-## Aim Bot and NPC reactions\n- [ ] Aim Bot acquires the exact free-aim target and smoothly tracks it without firing automatically.\n- [ ] Aim Bot fallback scanning acquires eligible NPCs in the configured target categories.\n- [ ] Civilians flee when directly aimed at with a firearm; armed NPCs and police engage the player.\n- [ ] Bodyguards in the player's group do not become hostile targets.\n\n## Nitro and speedometer\n- [ ] Nitro acceleration is 10% higher than v0.9.33.\n- [ ] Nitro can exceed 1440 km/h where vehicle physics allow; no trainer-set maximum-speed cap is applied.\n- [ ] Releasing NumPad0 does not abruptly clamp speed.\n- [ ] Speedometer speed/unit and gear labels remain separate and legible at 720p, 1080p and ultrawide resolutions.\n\n## Favorites
+## Aim Bot and NPC reactions
+- [ ] Aim Bot acquires the exact free-aim target and smoothly tracks it without firing automatically.
+- [ ] Aim Bot fallback scanning acquires eligible NPCs in the configured target categories.
+- [ ] Civilians flee when directly aimed at with a firearm; armed NPCs and police engage the player.
+- [ ] Bodyguards in the player's group do not become hostile targets.
+
+## Nitro and speedometer
+- [ ] Nitro acceleration is 10% higher than v0.9.33.
+- [ ] Nitro can exceed 1440 km/h where vehicle physics allow; no trainer-set maximum-speed cap is applied.
+- [ ] Releasing NumPad0 does not abruptly clamp speed.
+- [ ] Speedometer speed/unit and gear labels remain separate and legible at 720p, 1080p and ultrawide resolutions.
+
+## Favorites
 - [ ] Select an ordinary action in a submenu and press F9; it appears once in Favorite Functions.
 - [ ] Press F9 on the same action again; it is removed.
 - [ ] Open a favorite; the trainer navigates to the original menu and selects the original action rather than duplicating the action handler.
