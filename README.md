@@ -1,10 +1,10 @@
-# AvernesTreiner v0.9.35
+# AvernesTreiner v0.9.36
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
 ## v0.9.35 — Aim Bot reliability
 
-Manual regression checklist: [docs/QA-0.9.35.md](docs/QA-0.9.35.md).
+Manual regression checklist: [docs/QA-0.9.36.md](docs/QA-0.9.35.md).
 
 - **Aim Bot recovery:** clears the rolling error window after manual re-enabling, so previous errors do not immediately disable the module again.
 - **Target tracking:** validates target existence, hostility/category, maximum range and camera cone every tick, not only during the 100 ms scan.
