@@ -21,11 +21,12 @@ namespace AvernesTreiner.Modules
         private const float MaximumPitchStep = 2.4f;
 
         private bool _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
+        private bool _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
         private bool _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
-        private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+        private bool _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", false);
         private bool _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
         private UIMenuCheckboxItem _aimBotItem;
+        private MenuPool _initializedMenuPool;
         private UIMenuCheckboxItem _targetCiviliansItem;
         private UIMenuCheckboxItem _targetHostileNpcsItem;
         private UIMenuCheckboxItem _targetPoliceItem;
@@ -42,6 +43,8 @@ namespace AvernesTreiner.Modules
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
+            if (mainMenu == null || menuPool == null || ReferenceEquals(_initializedMenuPool, menuPool)) return;
+            _initializedMenuPool = menuPool;
             UIMenu combatMenu = menuPool.AddSubMenu(mainMenu,
                 Localization.Get("Combat", "AimBotTitle", "Aim Bot"));
 
@@ -52,9 +55,11 @@ namespace AvernesTreiner.Modules
                     "Smoothly assists aim against hostile NPCs and mission enemies. Does not fire automatically."));
             aimBotItem.CheckboxEvent += (sender, state) =>
             {
+                bool wasEnabled = _enabled;
                 _enabled = state;
                 _targetHandle = 0;
                 _hasScanned = false;
+                if (_enabled && !wasEnabled) _errorTimes.Clear();
                 ConfigManager.SetBool("Combat", "AimBotEnabled", _enabled);
                 DiagnosticsManager.LogInfo("AimBot", _enabled ? "Aim Bot enabled." : "Aim Bot disabled.");
             };
@@ -97,9 +102,9 @@ namespace AvernesTreiner.Modules
         public void ReloadSettings()
         {
             _enabled = ConfigManager.GetBool("Combat", "AimBotEnabled", false);
-            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", true);
+            _targetCivilians = ConfigManager.GetBool("Combat", "AimBotTargetCivilians", false);
             _targetHostileNpcs = ConfigManager.GetBool("Combat", "AimBotTargetHostileNpcs", true);
-            _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", true);
+            _targetPolice = ConfigManager.GetBool("Combat", "AimBotTargetPolice", false);
             _targetMissionEnemies = ConfigManager.GetBool("Combat", "AimBotTargetMissionEnemies", true);
             if (_targetCiviliansItem != null) _targetCiviliansItem.Checked = _targetCivilians;
             if (_targetHostileNpcsItem != null) _targetHostileNpcsItem.Checked = _targetHostileNpcs;
@@ -123,7 +128,7 @@ namespace AvernesTreiner.Modules
             catch (Exception ex)
             {
                 int now = Game.GameTime;
-                while (_errorTimes.Count > 0 && now - _errorTimes.Peek() > 10000)
+                while (_errorTimes.Count > 0 && ElapsedMilliseconds(now, _errorTimes.Peek()) > 10000u)
                     _errorTimes.Dequeue();
                 _errorTimes.Enqueue(now);
 
@@ -200,7 +205,7 @@ namespace AvernesTreiner.Modules
             int now = Game.GameTime;
             if (handle != 0)
             {
-                if (_lastLoggedTargetHandle == handle && now - _lastTargetLogTime < 10000) return;
+                if (_lastLoggedTargetHandle == handle && ElapsedMilliseconds(now, _lastTargetLogTime) < 10000u) return;
                 _lastLoggedTargetHandle = handle;
                 _lastTargetLogTime = now;
                 DiagnosticsManager.LogDetail("AimBot", "Hostile NPC target selected. Entity handle: " + handle + ".");
@@ -270,7 +275,7 @@ namespace AvernesTreiner.Modules
         private bool IsEnemy(Ped candidate, Ped player, int playerGroup)
         {
             if (candidate == null || !candidate.Exists() || candidate.Handle == player.Handle ||
-                candidate.IsDead)
+                candidate.IsDead || Function.Call<bool>(Hash.IS_PED_A_PLAYER, candidate.Handle))
                 return false;
 
             // Aim Bot is for human opponents only: explicitly reject wildlife and pets.
@@ -303,7 +308,7 @@ namespace AvernesTreiner.Modules
             bool policePed = pedType == 6 || pedType == 27;
 
             bool hostileTarget = !policePed && (hostileRelationship || fightingPlayer);
-            bool civilianTarget = !policePed && relationship == 3 && !markedAsMissionEnemy;
+            bool civilianTarget = !policePed && (pedType == 4 || pedType == 5) && !markedAsMissionEnemy;
 
             return (_targetHostileNpcs && hostileTarget) ||
                 (_targetPolice && policePed) ||
@@ -332,12 +337,9 @@ namespace AvernesTreiner.Modules
 
             if (!inVehicle)
             {
-                if (_cachedAimPedHandle == ped.Handle)
-                {
-                    _cachedAimPedHandle = 0;
-                    _cachedAimVehicleHandle = 0;
-                    _cachedAimVehicleClass = -1;
-                }
+                _cachedAimPedHandle = 0;
+                _cachedAimVehicleHandle = 0;
+                _cachedAimVehicleClass = -1;
                 return position + new Vector3(0.0f, 0.0f, -0.05f);
             }
 
@@ -382,7 +384,7 @@ namespace AvernesTreiner.Modules
             Function.Call((Hash)0xB4EC2312F4E5B1F1, nextHeading);
 
             float targetPitch = (float)(Math.Atan2(dz, horizontalDistance) * 180.0 / Math.PI);
-            targetPitch = Clamp(targetPitch, -75.0f, 35.0f);
+            targetPitch = Clamp(targetPitch, -89.0f, 89.0f);
             float currentPitch = Function.Call<float>((Hash)0x3A6867B4845BEDA2);
             float nextPitch = MoveToward(currentPitch, targetPitch, MaximumPitchStep);
             Function.Call((Hash)0x6D0858B8EDFD2B7D, nextPitch, 1.0f);
