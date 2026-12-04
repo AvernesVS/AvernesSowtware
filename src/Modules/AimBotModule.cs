@@ -177,7 +177,7 @@ namespace AvernesTreiner.Modules
             }
 
             int now = Game.GameTime;
-            if (!_hasScanned || now - _lastScanTime >= ScanInterval)
+            if (!_hasScanned || ElapsedMilliseconds(now, _lastScanTime) >= (uint)ScanInterval)
             {
                 _hasScanned = true;
                 _lastScanTime = now;
