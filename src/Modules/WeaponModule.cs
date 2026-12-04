@@ -34,6 +34,7 @@ namespace AvernesTreiner.Modules
         private int _lastClipRefreshTime = 0;
         private int _lastWeaponPedHandle = 0;
         private readonly HashSet<int> _affectedWeaponPedHandles = new HashSet<int>();
+        private readonly Dictionary<int, int> _affectedWeaponPedModelHashes = new Dictionary<int, int>();
         private int _lastForcedReloadTime = 0;
         private readonly Dictionary<string, WeaponInventoryData> _savedInventories =
             new Dictionary<string, WeaponInventoryData>(StringComparer.OrdinalIgnoreCase);
@@ -266,7 +267,13 @@ namespace AvernesTreiner.Modules
             var removeAll = new UIMenuItem(Localization.Get("Weapons", "RemoveAllWeapons", "Remove All Weapons"), Localization.Get("Weapons", "RemoveAllWeaponsDesc", "Removes your inventory"));
             removeAll.Activated += (sender, selected) =>
             {
-                Game.Player.Character.Weapons.RemoveAll();
+                Ped player;
+                if (!PlayerStateService.TryGetCharacter(out player))
+                {
+                    ConfigManager.Notify("~y~Remove All Weapons unavailable: player not found.");
+                    return;
+                }
+                player.Weapons.RemoveAll();
                 ConfigManager.Notify("~y~All weapons removed.");
             };
             weapMenu.AddItem(removeAll);
@@ -292,7 +299,7 @@ namespace AvernesTreiner.Modules
                 Ped player = Game.Player.Character;
                 if (player != null && player.Exists())
                 {
-                    _affectedWeaponPedHandles.Add(player.Handle);
+                    TrackAffectedWeaponPed(player);
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, player.Handle, _infiniteClip);
                 }
             };
@@ -793,30 +800,35 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
-            try
-            {
-                Ped player = Game.Player.Character;
-                if (player != null && player.Exists())
-                    _affectedWeaponPedHandles.Add(player.Handle);
+            Ped currentPlayer;
+            if (PlayerStateService.TryGetCharacter(out currentPlayer))
+                TrackAffectedWeaponPed(currentPlayer);
 
-                foreach (int pedHandle in _affectedWeaponPedHandles)
+            foreach (int pedHandle in _affectedWeaponPedHandles)
+            {
+                try
                 {
                     if (!Function.Call<bool>(Hash.DOES_ENTITY_EXIST, pedHandle)) continue;
-                    // Player-ped scoped controls can survive a protagonist switch and script unload.
+                    int expectedModelHash;
+                    if (!_affectedWeaponPedModelHashes.TryGetValue(pedHandle, out expectedModelHash) ||
+                        expectedModelHash == 0 ||
+                        Function.Call<int>(Hash.GET_ENTITY_MODEL, pedHandle) != expectedModelHash)
+                        continue;
+                    // A recycled handle must never receive cleanup intended for a previous protagonist.
                     Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, pedHandle, false);
                     Function.Call((Hash)0x614DA022990752DC, pedHandle, 100);
                 }
-                Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, 1.0f);
-            }
-            catch (Exception ex)
-            {
-                DiagnosticsManager.LogException("Weapons.AbortCleanup", ex);
-            }
-            finally
-            {
-                _affectedWeaponPedHandles.Clear();
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Weapons.AbortPed." + pedHandle, ex);
+                }
             }
 
+            try { Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, 1.0f); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Weapons.AbortDamageModifier", ex); }
+
+            _affectedWeaponPedHandles.Clear();
+            _affectedWeaponPedModelHashes.Clear();
             _lastWeaponPedHandle = 0;
             _lastClipRefreshTime = 0;
             _lastAmmoRefreshTime = 0;
@@ -830,7 +842,8 @@ namespace AvernesTreiner.Modules
             _explosiveAmmo = ConfigManager.GetBool("Weapons", "ExplosiveAmmo", false);
             _fireAmmo = ConfigManager.GetBool("Weapons", "FireAmmo", false);
             _superDamage = ConfigManager.GetBool("Weapons", "SuperDamage", false);
-            Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, _superDamage ? 100.0f : 1.0f);
+            try { Function.Call(Hash.SET_PLAYER_WEAPON_DAMAGE_MODIFIER, Game.Player.Handle, _superDamage ? 100.0f : 1.0f); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Weapons.ReloadDamageModifier", ex); }
             _teleportGun = ConfigManager.GetBool("Weapons", "TeleportGun", false);
             _forceGun = ConfigManager.GetBool("Weapons", "ForceGun", false);
             _rpgAmmo = ConfigManager.GetBool("Weapons", "RpgAmmo", false);
@@ -838,11 +851,11 @@ namespace AvernesTreiner.Modules
             _antiRecoil = ConfigManager.GetBool("Weapons", "AntiRecoil", false);
             _increasedFireRate = ConfigManager.GetBool("Weapons", "IncreasedFireRate", false);
             _recommendedAttachments = ConfigManager.GetBool("Weapons", "RecommendedAttachments", true);
-            Ped current = Game.Player.Character;
-            if (current != null && current.Exists())
+            Ped current;
+            if (PlayerStateService.TryGetCharacter(out current))
             {
                 // ReloadSettings must apply both enabled and disabled ped-scoped states immediately.
-                _affectedWeaponPedHandles.Add(current.Handle);
+                TrackAffectedWeaponPed(current);
                 Function.Call(Hash.SET_PED_INFINITE_AMMO_CLIP, current.Handle, _infiniteClip);
                 ApplyFireRateBoost(current);
                 _lastWeaponPedHandle = current.Handle;
@@ -852,10 +865,19 @@ namespace AvernesTreiner.Modules
             _lastForcedReloadTime = 0;
         }
 
+        private void TrackAffectedWeaponPed(Ped ped)
+        {
+            if (ped == null || !ped.Exists()) return;
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle);
+            if (modelHash == 0) return;
+            _affectedWeaponPedHandles.Add(ped.Handle);
+            _affectedWeaponPedModelHashes[ped.Handle] = modelHash;
+        }
+
         private void ApplyFireRateBoost(Ped player)
         {
             if (player == null || !player.Exists()) return;
-            _affectedWeaponPedHandles.Add(player.Handle);
+            TrackAffectedWeaponPed(player);
             Function.Call((Hash)0x614DA022990752DC, player.Handle, _increasedFireRate ? 1000 : 100);
         }
 
@@ -911,12 +933,9 @@ namespace AvernesTreiner.Modules
 
         public void OnTick()
         {
-            Ped inventoryPlayer = Game.Player.Character;
-            if (inventoryPlayer != null && inventoryPlayer.Exists())
-                MaintainStoryModeWeaponInventory(inventoryPlayer, Game.GameTime);
-
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player)) return;
+            MaintainStoryModeWeaponInventory(player, Game.GameTime);
 
             uint selectedWeaponHash = Function.Call<uint>(Hash.GET_SELECTED_PED_WEAPON, player.Handle);
             if (_recommendedAttachments &&
@@ -954,11 +973,8 @@ namespace AvernesTreiner.Modules
                 _lastClipRefreshTime = now;
             }
 
-            if (_increasedFireRate)
-            {
-                // Refresh both ped-scoped controls every script tick, including between shots.
-                ApplyFireRateBoost(player);
-            }
+            // Fire-rate state is applied on toggle, settings reload and protagonist change.
+            // Reissuing the same ped native every frame adds cost without changing the state.
 
             if (_infiniteAmmo && (characterChanged || now - _lastAmmoRefreshTime >= 150))
             {

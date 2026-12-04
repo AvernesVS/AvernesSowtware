@@ -42,6 +42,7 @@ namespace AvernesTreiner.Modules
         private int _attackTargetModelHash;
         private int _defenseTargetModelHash;
         private int _lastOnTickErrorLogTime;
+        private int _lastObservedGameTime;
         private int _suppressedOnTickErrors;
         private readonly Dictionary<int, int> _deadBodyguardSince = new Dictionary<int, int>();
 
@@ -1362,7 +1363,7 @@ namespace AvernesTreiner.Modules
             {
                 _suppressedOnTickErrors++;
                 int now = Game.GameTime;
-                if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                if (_lastOnTickErrorLogTime == 0 || now < _lastOnTickErrorLogTime || now - _lastOnTickErrorLogTime >= 5000)
                 {
                     _lastOnTickErrorLogTime = now == 0 ? 1 : now;
                     if (_suppressedOnTickErrors > 1)
@@ -1386,6 +1387,20 @@ namespace AvernesTreiner.Modules
 
             ProcessPendingBodyguardSpawn();
             int now = Game.GameTime;
+            if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
+            {
+                _lastCleanupTime = 0;
+                _lastFollowMaintenanceTime = 0;
+                _lastRegroupTeleportTime = 0;
+                _lastDefenseScanTime = 0;
+                _lastOnTickErrorLogTime = 0;
+                _suppressedOnTickErrors = 0;
+                ClearTrackingState();
+                _deadBodyguardSince.Clear();
+                foreach (PendingBodyguardSpawn pending in _pendingBodyguardSpawns)
+                    pending.RequestedAt = now;
+            }
+            _lastObservedGameTime = now;
             Ped player = Game.Player.Character;
             if (player != null && player.Exists() && player.Handle != _lastObservedPlayerHandle)
             {

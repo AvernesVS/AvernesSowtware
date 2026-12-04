@@ -1,0 +1,59 @@
+# QA checklist — AvernesTreiner 0.9.33
+
+Target: GTA V Legacy Story Mode, build 1.0.2245.0, ScriptHookVDotNet v2, NativeUI 1.9.0, .NET Framework 4.8.
+
+## Static / CI verification
+- [ ] Pinned dependency hashes and NuGet restore pass.
+- [ ] .NET Framework 4.8 compilation succeeds.
+- [ ] Localization keys in English and Russian are identical and release markers match VERSION.
+- [ ] Core, PlayerStateService, ModelStreamingService, ModuleExecutionGuard and FavoritesModule regression assertions pass.
+- [ ] Vehicle spawner and ramp paths use asynchronous model streaming; no blocking Request(timeout) remains.
+- [ ] Safe vehicle deletion, saved-vehicle protections and module teardown assertions pass.
+- [ ] Installer ZIP and full source archive are generated, validated and uploaded.
+- [ ] The installer/uninstaller preserve Documents/AvernesTreiner data, including Favorites.json and SavedVehicles.json.
+
+## Favorites
+- [ ] Select an ordinary action in a submenu and press F9; it appears once in Favorite Functions.
+- [ ] Press F9 on the same action again; it is removed.
+- [ ] Open a favorite; the trainer navigates to the original menu and selects the original action rather than duplicating the action handler.
+- [ ] Close and reopen the trainer; Favorites.json persists.
+- [ ] Rebuild menus with Settings → Load Settings; favorites still navigate correctly.
+- [ ] Switch language; verify the favorite resolves by its saved menu/item identity or reports that it is unavailable without opening an unrelated action.
+- [ ] Corrupt Favorites.json while retaining a valid .bak; verify the backup loads and the corrupt primary is preserved as a timestamped file.
+- [ ] Clear the favorites list; the empty-state row and F9 hint remain usable.
+
+## Core, module lifecycle and player state
+- [ ] Open/close/rebuild the trainer menu repeatedly; no duplicated menu actions, orphaned event handlers or stuck input controls.
+- [ ] Trigger a settings reload; every module rebuilds or reloads without losing existing settings or saved data.
+- [ ] Switch protagonists while God Mode, Invisibility, Unlimited Oxygen, Fast Swim and weapon modifiers are active; verify effects do not remain on the previous protagonist.
+- [ ] Reload settings immediately after a protagonist switch; verify prior-ped effects are restored and the new active ped receives only the configured states.
+- [ ] Enable God Mode and use Suicide; confirm death occurs and God Mode remains disabled after respawn/reload.
+- [ ] Enable Never Wanted, then disable it; verify the original maximum wanted level is restored, including when that original value is zero.
+- [ ] Start the trainer with Max Stats already enabled in Config.ini; verify all three protagonists receive all eight skills at 100%. Switch among Michael, Franklin and Trevor; verify the active hero remains maxed and only its eight stats are refreshed on the 15-second maintenance interval.
+- [ ] Reload settings with Player checkboxes enabled and disabled; reopen Player menu and verify labels match active state.
+- [ ] Toggle Mobile Radio on/off while on foot, enter/exit several vehicles, and verify vehicle radio controls remain enabled in vehicles while the on-foot toggle is honored.
+- [ ] Unload/reload the script while in a vehicle and on foot; verify the radio input is left in the normal usable state.
+- [ ] Unload/reload the script while effects are active; verify radio input, proofs, visibility, oxygen, weapon modifiers and global world state are restored.
+
+## Vehicle spawning, ramps and deletion
+- [ ] Spawn common vehicles, large vehicles and several models in quick succession; the menu remains responsive while models stream.
+- [ ] Try an invalid/non-vehicle model, a train model and a model that fails to stream; verify no entity is created and the request queue returns to its prior size.
+- [ ] Change protagonist or unload the script while a model is pending; verify the pending request is cancelled and no late spawn occurs.
+- [ ] Create and clear stunt ramps while in a valid vehicle; clear ramps during a pending load and verify no late ramp appears.
+- [ ] Create more than ten ramps; the tracked set remains capped and old ramp props are removed.
+- [ ] Attempt ramp creation during a mission; verify it is refused.
+- [ ] Delete a current vehicle; verify GTA first performs a normal player exit, then deletion occurs only after the player and all NPC occupants have left.
+- [ ] Try deletion during a mission, with a saved vehicle, and with an occupied vehicle; verify protected vehicles are retained.
+- [ ] Cancel/interrupt the exit sequence or switch protagonist; verify the pending deletion times out or is cancelled and never deletes a different entity that reused the handle.
+- [ ] Verify spawned-vehicle cleanup, radio, Nitro, Super Torque, Drift Mode, Vehicle God Mode, seatbelt and autopilot after vehicle switches and script unload.
+
+## Saved Vehicles and existing functions
+- [ ] Save a vehicle with tuning, wheels, colors, windows, plates, extras, livery, neon and tire settings; reload it and verify all supported customization remains intact.
+- [ ] Spawn saved vehicles while model streaming is slow; verify menu responsiveness, player/vehicle revalidation and cancellation on protagonist switch or script unload.
+- [ ] Confirm SavedVehicles.json and its backup are preserved across installer update and uninstall backup.
+- [ ] Verify Bodyguard spawn, squad capacity, Hold/Follow/Attack/Regroup, vehicle entry and protagonist switching.
+- [ ] Verify weapon inventory persistence, attachments, infinite ammo/clip and fire-rate state after protagonist switch and unload.
+- [ ] Verify direct and waypoint teleport collision streaming, cancellation and safe placement.
+
+## Not verified by CI
+A successful compile and static regression suite do not establish GTA native behavior, animation/task behavior, physics, vehicle occupancy edge cases, radio behavior, or frame-time impact. No GTA V in-game testing is claimed until this checklist is run in the target game build.

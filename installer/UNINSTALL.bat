@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VERSION=0.9.32"
+set "VERSION=0.9.33"
 if exist "%~dp0VERSION" for /f "usebackq delims=" %%V in ("%~dp0VERSION") do set "VERSION=%%V"
 if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
 title AvernesTreiner v%VERSION% Uninstaller
@@ -19,7 +19,7 @@ if not errorlevel 1 (
   if errorlevel 1 goto admin_required
 )
 echo This removes only AvernesTreiner.dll and its shipped language files.
-echo User settings, saved vehicles, weapon inventory and diagnostics will be kept.
+echo User settings, saved vehicles, weapon inventory, Favorites and diagnostics will be kept.
 set /p CONFIRM=Continue? (Y/N):
 if /I not "%CONFIRM%"=="Y" exit /b 0
 set "DATA=%TARGET%\scripts\AvernesTreiner"
@@ -32,7 +32,7 @@ if not exist "%BACKUP%" mkdir "%BACKUP%"
 if errorlevel 1 goto backup_failed
 
 rem Back up the full Documents data directory, including Config.ini, SavedVehicles.json,
-rem WeaponInventory.json, backups and any future persistent trainer files.
+rem WeaponInventory.json, Favorites.json, backups and any future persistent trainer files.
 if exist "%USERDATA%\*" (
   if not exist "%BACKUP%\DocumentsData" mkdir "%BACKUP%\DocumentsData"
   xcopy "%USERDATA%\*" "%BACKUP%\DocumentsData\AvernesTreiner\" /E /I /H /Y >nul

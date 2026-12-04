@@ -60,8 +60,8 @@ namespace AvernesTreiner.Modules
                     _waypointLastProbeTime = 0;
                     _waypointX = wp.X;
                     _waypointY = wp.Y;
-                    Ped player = Game.Player.Character;
-                    if (player == null || !player.Exists()) return;
+                    Ped player;
+                    if (!PlayerStateService.TryGetCharacter(out player)) return;
                     _waypointTargetHandle = player.IsInVehicle() ? player.CurrentVehicle.Handle : player.Handle;
                     _waypointStartTime = Game.GameTime;
                     _waypointAttempts = 0;
@@ -85,8 +85,8 @@ namespace AvernesTreiner.Modules
             var fwdItem = new UIMenuItem(Localization.Get("Teleport", "ForwardTeleport", "Teleport 3m Forward"), Localization.Get("Teleport", "ForwardTeleportDesc", "Moves forward through doors"));
             fwdItem.Activated += (sender, selected) =>
             {
-                Ped player = Game.Player.Character;
-                if (player != null && player.Exists())
+                Ped player;
+                if (PlayerStateService.TryGetCharacter(out player))
                     Teleport(player.Position + player.ForwardVector * 3.0f, "3m Forward");
             };
             teleMenu.AddItem(fwdItem);
@@ -116,8 +116,8 @@ namespace AvernesTreiner.Modules
 
         private void Teleport(Vector3 pos, string label = null)
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists()) return;
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player)) return;
             Vehicle currentVehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
             int targetHandle = currentVehicle != null && currentVehicle.Exists()
                 ? currentVehicle.Handle
@@ -195,8 +195,8 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 CancelDirectTeleport();
                 return;
@@ -295,13 +295,62 @@ namespace AvernesTreiner.Modules
 
         public void OnAborted()
         {
-            if (_directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive)
-                CancelDirectTeleport();
-            if (_waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive)
-                CancelWaypointTeleport();
+            bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
+            bool waypointActive = _waypointTeleportPending || _waypointLoadSceneStarted || _waypointFocusActive;
+            try
+            {
+                if (directActive) CancelDirectTeleport();
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Teleport.Abort.Direct", ex);
+                if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_directTeleportFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+            }
+            try
+            {
+                if (waypointActive) CancelWaypointTeleport();
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Teleport.Abort.Waypoint", ex);
+                if (_waypointLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+            }
+            _directTeleportPending = false;
+            _directTeleportLoadSceneStarted = false;
+            _directTeleportFocusActive = false;
+            _directTeleportTargetHandle = 0;
+            _directTeleportLabel = null;
+            _waypointTeleportPending = false;
+            _waypointLoadSceneStarted = false;
+            _waypointFocusActive = false;
+            _waypointTargetHandle = 0;
         }
 
         public void OnTick()
+        {
+            try { OnTickCore(); }
+            catch (Exception ex)
+            {
+                ModuleExecutionGuard.Report("Teleport.OnTick", ex);
+                bool directActive = _directTeleportPending || _directTeleportLoadSceneStarted || _directTeleportFocusActive;
+                if (_directTeleportLoadSceneStarted) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_waypointLoadSceneStarted && !directActive) { try { Function.Call(Hash.NEW_LOAD_SCENE_STOP); } catch { } }
+                if (_directTeleportFocusActive || _waypointFocusActive) { try { Function.Call(Hash.CLEAR_FOCUS); } catch { } }
+                _directTeleportPending = false;
+                _directTeleportLoadSceneStarted = false;
+                _directTeleportFocusActive = false;
+                _directTeleportTargetHandle = 0;
+                _directTeleportLabel = null;
+                _waypointTeleportPending = false;
+                _waypointLoadSceneStarted = false;
+                _waypointFocusActive = false;
+                _waypointTargetHandle = 0;
+            }
+        }
+
+        private void OnTickCore()
         {
             if (_directTeleportPending)
             {
@@ -310,8 +359,15 @@ namespace AvernesTreiner.Modules
             }
             if (!_waypointTeleportPending) return;
 
-            _waypointAttempts++;
             int now = Game.GameTime;
+            if (now < _waypointStartTime)
+            {
+                _waypointStartTime = now;
+                _waypointLastCollisionRequestTime = 0;
+                _waypointLastProbeTime = 0;
+                _waypointAttempts = 0;
+            }
+            _waypointAttempts++;
             if (now - _waypointLastCollisionRequestTime >= 250)
             {
                 _waypointLastCollisionRequestTime = now;

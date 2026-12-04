@@ -23,6 +23,10 @@ namespace AvernesTreiner
         private int _suppressPauseUntil = 0;
         private bool _rebuildMenuRequested = false;
         private bool _reloadModuleSettingsRequested = false;
+        private bool _isAborted;
+        private int _lastObservedGameTime;
+        private FavoritesModule _favoritesModule;
+        private readonly HashSet<IAvernesModule> _disabledModules = new HashSet<IAvernesModule>();
 
         // Menu navigation inputs are read first, then suppressed from gameplay.
         private static readonly GTA.Control[] MenuNavigationControls = new GTA.Control[]
@@ -69,12 +73,18 @@ namespace AvernesTreiner
             }
             catch (Exception ex)
             {
+                ModuleExecutionGuard.Report("Core.Initialize", ex);
+                OnAborted(this, EventArgs.Empty);
                 ConfigManager.Notify("~r~Error starting AvernesTreiner: " + ex.Message);
             }
         }
 
         private void BuildMenus()
         {
+            if (_menuPool != null)
+            {
+                try { _menuPool.CloseAllMenus(); } catch { }
+            }
             _menuPool = new MenuPool();
             _menuPool.MouseEdgeEnabled = false;
             _menuPool.ResetCursorOnOpen = false;
@@ -93,7 +103,6 @@ namespace AvernesTreiner
                     new VehicleModule(),
                     new SavedVehiclesModule(),
                     new VehicleCustomizationModule(),
-                    new SkinChangerModule(),
                     new BodyguardModule(),
                     new AnimationModule(),
                     new WeaponModule(),
@@ -105,14 +114,19 @@ namespace AvernesTreiner
                     {
                         _reloadModuleSettingsRequested = reloadSettings;
                         _rebuildMenuRequested = true;
-                    })
+                    }),
+                    new FavoritesModule()
                 };
             }
 
+            _favoritesModule = null;
+            _disabledModules.Clear();
             foreach (var module in _modules)
             {
-                try { module.Initialize(_mainMenu, _menuPool); }
-                catch (Exception ex) { DiagnosticsManager.LogException(module.Name, ex); }
+                if (module is FavoritesModule) _favoritesModule = (FavoritesModule)module;
+                if (!ModuleExecutionGuard.TryRun(module.Name + ".Initialize",
+                    delegate { module.Initialize(_mainMenu, _menuPool); }))
+                    _disabledModules.Add(module);
             }
 
             foreach (UIMenu menu in _menuPool.ToList())
@@ -126,7 +140,22 @@ namespace AvernesTreiner
 
         private void OnTick(object sender, EventArgs e)
         {
+            try { OnTickCore(); }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.OnTick", ex); }
+        }
+
+        private void OnTickCore()
+        {
+            if (_isAborted) return;
             int now = Game.GameTime;
+            if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
+            {
+                _lastToggleTime = 0;
+                _suppressPauseUntil = 0;
+                ModuleExecutionGuard.Reset();
+            }
+            _lastObservedGameTime = now;
+            ModelStreamingService.Update(now);
             DiagnosticsManager.OnTick(now);
             bool menuOpen = _menuPool != null && _menuPool.IsAnyMenuOpen();
 
@@ -161,8 +190,9 @@ namespace AvernesTreiner
                     _reloadModuleSettingsRequested = false;
                     for (int i = 0; i < _modules.Count; i++)
                     {
-                        try { _modules[i].ReloadSettings(); }
-                        catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name, ex); }
+                        if (!_disabledModules.Contains(_modules[i]))
+                            ModuleExecutionGuard.TryRun(_modules[i].Name + ".ReloadSettings",
+                                delegate { _modules[i].ReloadSettings(); });
                     }
                 }
                 BuildMenus();
@@ -182,25 +212,39 @@ namespace AvernesTreiner
             {
                 for (int i = 0; i < _modules.Count; i++)
                 {
-                    try { _modules[i].OnTick(); }
-                    catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name, ex); }
+                    if (!_disabledModules.Contains(_modules[i]))
+                        ModuleExecutionGuard.TryRun(_modules[i].Name + ".OnTick",
+                            delegate { _modules[i].OnTick(); });
                 }
             }
         }
 
         private void OnAborted(object sender, EventArgs e)
         {
+            if (_isAborted) return;
+            _isAborted = true;
+            Tick -= OnTick;
+            KeyDown -= OnKeyDown;
+            Aborted -= OnAborted;
+            if (_menuPool != null)
+            {
+                try { _menuPool.CloseAllMenus(); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Core.Abort.Menu", ex); }
+            }
             if (_modules != null)
             {
                 for (int i = _modules.Count - 1; i >= 0; i--)
                 {
                     IAvernesAbortableModule abortable = _modules[i] as IAvernesAbortableModule;
                     if (abortable == null) continue;
-                    try { abortable.OnAborted(); }
-                    catch (Exception ex) { DiagnosticsManager.LogException(_modules[i].Name + ".Abort", ex); }
+                    ModuleExecutionGuard.TryRun(_modules[i].Name + ".Abort",
+                        delegate { abortable.OnAborted(); });
                 }
             }
-            DiagnosticsManager.OnScriptAborted();
+            ModelStreamingService.CancelAll();
+            try { DiagnosticsManager.OnScriptAborted(); }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.DiagnosticsAbort", ex); }
+            ModuleExecutionGuard.Reset();
         }
 
         private void DisableFrontendPauseControl()
@@ -247,6 +291,21 @@ namespace AvernesTreiner
 
         private void OnKeyDown(object sender, KeyEventArgs e)
         {
+            try { OnKeyDownCore(e); }
+            catch (Exception ex) { ModuleExecutionGuard.Report("Core.OnKeyDown", ex); }
+        }
+
+        private void OnKeyDownCore(KeyEventArgs e)
+        {
+            if (_isAborted) return;
+            if (e.KeyCode == Keys.F9 && _menuPool != null && _menuPool.IsAnyMenuOpen() &&
+                _favoritesModule != null && _favoritesModule.HandleFavoriteHotkey())
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                return;
+            }
+
             if (e.KeyCode == Keys.Escape && _menuPool != null && _menuPool.IsAnyMenuOpen())
             {
                 _menuPool.CloseAllMenus();

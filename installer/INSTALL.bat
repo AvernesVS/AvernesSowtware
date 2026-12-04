@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VERSION=0.9.32"
+set "VERSION=0.9.33"
 if exist "%~dp0VERSION" for /f "usebackq delims=" %%V in ("%~dp0VERSION") do set "VERSION=%%V"
 if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
 title AvernesTreiner v%VERSION% Installer
@@ -63,7 +63,7 @@ if exist "%DATA%\*" xcopy "%DATA%\*" "%BACKUP%\legacy-game-data\" /E /I /Y >nul
 if errorlevel 1 goto backup_failed
 
 rem Migrate from the previous game-local folder without overwriting newer Documents data.
-for %%F in (Config.ini SavedVehicles.json WeaponInventory.json addons.json) do (
+for %%F in (Config.ini Config.ini.bak SavedVehicles.json SavedVehicles.json.bak WeaponInventory.json WeaponInventory.json.bak Favorites.json Favorites.json.bak addons.json) do (
   if not exist "%USERDATA%\%%F" if exist "%DATA%\%%F" copy "%DATA%\%%F" "%USERDATA%\%%F" >nul
   if errorlevel 1 goto migration_failed
 )
@@ -73,7 +73,7 @@ set "LEGACYBACKUP="
 for /f "delims=" %%D in ('dir /b /ad /o-d "%DOCUMENTS%\AvernesTrainer_Backup" 2^>nul') do if not defined LEGACYBACKUP set "LEGACYBACKUP=%DOCUMENTS%\AvernesTrainer_Backup\%%D"
 if not defined LEGACYBACKUP for /f "delims=" %%D in ('dir /b /ad /o-d "%DOCUMENTS%\AvernesTreiner_Backup" 2^>nul') do if not defined LEGACYBACKUP set "LEGACYBACKUP=%DOCUMENTS%\AvernesTreiner_Backup\%%D"
 if defined LEGACYBACKUP (
-  for %%F in (Config.ini SavedVehicles.json WeaponInventory.json addons.json) do (
+  for %%F in (Config.ini Config.ini.bak SavedVehicles.json SavedVehicles.json.bak WeaponInventory.json WeaponInventory.json.bak Favorites.json Favorites.json.bak addons.json) do (
     if not exist "%USERDATA%\%%F" if exist "%LEGACYBACKUP%\%%F" copy "%LEGACYBACKUP%\%%F" "%USERDATA%\%%F" >nul
     if errorlevel 1 goto migration_failed
   )

@@ -16,7 +16,7 @@ namespace AvernesTreiner.Modules
     /// Manual personal vehicle catalog. Saves vehicle model and customization to
     /// Documents/AvernesTreiner/SavedVehicles.json; no per-frame or automatic disk writes.
     /// </summary>
-    public class SavedVehiclesModule : IAvernesModule
+    public class SavedVehiclesModule : IAvernesModule, IAvernesAbortableModule
     {
         private static string StoragePath { get { return Path.Combine(ConfigManager.UserDataDirectoryPath, "SavedVehicles.json"); } }
         private readonly List<SavedVehicleData> _saved = new List<SavedVehicleData>();
@@ -30,12 +30,37 @@ namespace AvernesTreiner.Modules
         private readonly List<UIMenuItem> _vehicleSubMenuItems = new List<UIMenuItem>();
         private bool _menuRefreshPending;
         private long _nextVehicleId;
+        private int _pendingSpawnRequestId;
+        private int _pendingSpawnPlayerHandle;
 
         public string Name { get { return "Saved Vehicles"; } }
 
         public void Initialize(UIMenu mainMenu, MenuPool menuPool)
         {
+            // Core rebuilds NativeUI menus when settings are reloaded. Detach child
+            // submenu bindings from the previous pool before replacing its references.
+            if (_savedMenu != null && _menuPool != null)
+            {
+                for (int i = 0; i < _vehicleSubMenus.Count; i++)
+                {
+                    try
+                    {
+                        UIMenu oldSubMenu = _vehicleSubMenus[i];
+                        if (oldSubMenu != null) oldSubMenu.Visible = false;
+                        if (i < _vehicleSubMenuItems.Count)
+                            _savedMenu.ReleaseMenuFromItem(_vehicleSubMenuItems[i]);
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsManager.LogException("SavedVehicles.RebuildCleanup", ex);
+                    }
+                }
+            }
+            _vehicleSubMenus.Clear();
+            _vehicleSubMenuItems.Clear();
+            _savedMenu = null;
             _menuPool = menuPool;
+
             if (_serializer == null)
             {
                 _serializer = new JavaScriptSerializer();
@@ -602,8 +627,8 @@ namespace AvernesTreiner.Modules
 
         private void SpawnSavedVehicle(SavedVehicleData data)
         {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 ConfigManager.Notify("~r~Player not found.");
                 return;
@@ -613,25 +638,78 @@ namespace AvernesTreiner.Modules
                 ConfigManager.Notify("~r~Saved vehicle data is invalid.");
                 return;
             }
+            if (_pendingSpawnRequestId != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
+                return;
+            }
 
             Model model = new Model(data.ModelHash);
-            Vehicle vehicle = null;
-            DiagnosticsManager.LogInfo("SavedVehicles", "Spawn requested: name=" + data.Name + ", modelHash=" + data.ModelHash + ".");
-            DiagnosticsManager.Flush();
-            try
+            if (!model.IsInCdImage || !model.IsValid ||
+                !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, data.ModelHash))
             {
-                // Reject non-vehicle hashes before requesting or creating an entity.
-                if (!model.IsInCdImage || !model.IsValid ||
-                    !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, data.ModelHash) ||
-                    !model.Request(5000) || !model.IsLoaded)
+                ConfigManager.Notify("~r~Saved vehicle model is unavailable or invalid.");
+                return;
+            }
+
+            int playerHandle = player.Handle;
+            DiagnosticsManager.LogInfo("SavedVehicles", "Spawn requested: name=" + data.Name + ", modelHash=" + data.ModelHash + ".");
+            // Preserve the request record before asynchronous streaming begins.
+            DiagnosticsManager.Flush();
+            int requestId = 0;
+            requestId = ModelStreamingService.Enqueue(model, 10000, delegate(bool loaded)
+            {
+                if (_pendingSpawnRequestId != requestId) return;
+                _pendingSpawnRequestId = 0;
+                _pendingSpawnPlayerHandle = 0;
+
+                if (!loaded)
                 {
-                    ConfigManager.Notify("~r~Saved vehicle model is unavailable or invalid.");
+                    ConfigManager.Notify("~r~Saved vehicle model could not be streamed.");
+                    DiagnosticsManager.LogWarning("SavedVehicles", "Model streaming timed out or failed for " + data.Name + ".");
                     return;
                 }
 
-                DiagnosticsManager.LogInfo("SavedVehicles", "Model validated and loaded for " + data.Name + ".");
-                DiagnosticsManager.Flush();
-                Vector3 position = player.Position + player.ForwardVector * 5.0f;
+                Ped activePlayer;
+                if (!PlayerStateService.TryGetCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Saved vehicle spawn cancelled because the active character changed."));
+                    return;
+                }
+
+                if (!_saved.Contains(data))
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Saved vehicle spawn cancelled because this entry is no longer available."));
+                    return;
+                }
+
+                CreateSavedVehicleFromLoadedModel(model, data, activePlayer);
+            });
+
+            if (requestId == 0) return;
+
+            _pendingSpawnRequestId = requestId;
+            _pendingSpawnPlayerHandle = playerHandle;
+            ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading saved vehicle model..."));
+        }
+
+        private void CreateSavedVehicleFromLoadedModel(Model model, SavedVehicleData data, Ped player)
+        {
+            Vehicle vehicle = null;
+            bool playerEnteredVehicle = false;
+            DiagnosticsManager.LogInfo("SavedVehicles", "Model loaded for " + data.Name + ".");
+            try
+            {
+                if (player == null || !player.Exists() || !model.IsLoaded)
+                    throw new InvalidOperationException("Player or streamed vehicle model is no longer available.");
+
+                Vector3 position;
+                if (!TryFindSavedVehicleSpawnPosition(player, out position))
+                {
+                    ConfigManager.Notify("~y~No clear space nearby. Move to an open area and try again.");
+                    return;
+                }
+
                 vehicle = World.CreateVehicle(model, position, player.Heading);
                 if (vehicle == null || !vehicle.Exists())
                 {
@@ -644,26 +722,28 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.Flush();
                 Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, vehicle.Handle, true, true);
                 vehicle.IsPersistent = true;
-
-                // Finish placement and customization before moving the player into the vehicle.
                 vehicle.PlaceOnGround();
+
                 DiagnosticsManager.LogInfo("SavedVehicles", "Customization started: " + data.Name + ".");
-                DiagnosticsManager.Flush();
                 ApplyCustomization(vehicle, data);
                 DiagnosticsManager.LogInfo("SavedVehicles", "Customization completed: " + data.Name + ".");
-                DiagnosticsManager.Flush();
+
                 VehicleModule.TrackSpawnedVehicle(vehicle, true);
                 player.SetIntoVehicle(vehicle, VehicleSeat.Driver);
+                playerEnteredVehicle = player.IsInVehicle() && player.CurrentVehicle.Handle == vehicle.Handle;
                 VehicleModule.ActivateVehicleRadio(vehicle);
                 ConfigManager.Notify("~g~Saved vehicle loaded: ~w~" + data.Name);
+                DiagnosticsManager.LogInfo("SavedVehicles", "Spawn completed: " + data.Name + ", handle=" + vehicle.Handle + ".");
             }
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("SavedVehicles.Spawn", ex);
-                // A partially configured vehicle must not be left behind after a managed failure.
                 try
                 {
-                    if (vehicle != null && vehicle.Exists())
+                    bool playerIsInside = player != null && player.Exists() &&
+                        player.IsInVehicle() && vehicle != null && vehicle.Exists() &&
+                        player.CurrentVehicle.Handle == vehicle.Handle;
+                    if (vehicle != null && vehicle.Exists() && !playerEnteredVehicle && !playerIsInside)
                     {
                         int handle = vehicle.Handle;
                         Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
@@ -671,13 +751,52 @@ namespace AvernesTreiner.Modules
                             Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
                     }
                 }
-                catch { }
+                catch (Exception cleanupException)
+                {
+                    DiagnosticsManager.LogException("SavedVehicles.SpawnCleanup", cleanupException);
+                }
                 ConfigManager.Notify("~r~Could not load saved vehicle: " + ex.Message);
             }
-            finally
+        }
+
+        private bool TryFindSavedVehicleSpawnPosition(Ped player, out Vector3 position)
+        {
+            position = Vector3.Zero;
+            if (player == null || !player.Exists()) return false;
+            float[] offsets = new float[] { 8.0f, 14.0f, 20.0f, 28.0f };
+            for (int i = 0; i < offsets.Length; i++)
             {
-                try { model.MarkAsNoLongerNeeded(); } catch { }
+                Vector3 candidate = player.Position + player.ForwardVector * offsets[i];
+                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 8.0f);
+                bool blocked = false;
+                if (nearby != null)
+                {
+                    for (int j = 0; j < nearby.Length; j++)
+                    {
+                        Vehicle other = nearby[j];
+                        if (other == null || !other.Exists()) continue;
+                        if (World.GetDistance(candidate, other.Position) < 8.0f)
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                }
+                if (!blocked)
+                {
+                    position = candidate;
+                    return true;
+                }
             }
+            return false;
+        }
+
+        public void OnAborted()
+        {
+            if (_pendingSpawnRequestId != 0)
+                ModelStreamingService.Cancel(_pendingSpawnRequestId);
+            _pendingSpawnRequestId = 0;
+            _pendingSpawnPlayerHandle = 0;
         }
 
         private void ApplyCustomization(Vehicle vehicle, SavedVehicleData data)

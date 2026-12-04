@@ -27,7 +27,9 @@ namespace AvernesTreiner.Modules
         private bool _seatbelt = ConfigManager.GetBool("Vehicle", "Seatbelt", true);
         private bool _autoRepair = ConfigManager.GetBool("Vehicle", "AutoRepair", false);
         private Vehicle _driftVehicle;
+        private int _driftVehicleModelHash;
         private Vehicle _godModeVehicle;
+        private int _godModeVehicleModelHash;
         private int _lastEnteredVehicleHandle;
         private int _lastRadioControlVehicleHandle;
         private int _lastRadioControlTime;
@@ -43,12 +45,32 @@ namespace AvernesTreiner.Modules
         private int _lastCategorySelection;
         private string _lastSpawnedVehicleModel;
         private UIMenuItem _quickSpawnItem;
+        private int _pendingVehicleSpawnRequestId;
+        private int _pendingVehicleSpawnPlayerHandle;
+        private string _pendingVehicleSpawnModelName;
+        private int _pendingRampSpawnRequestId;
+        private int _pendingRampSpawnPlayerHandle;
+        private int _pendingRampSpawnVehicleHandle;
+        private int _lastVehicleGodModeMaintenanceTime;
+        private int _lastRampCleanupTime;
+        private const int MaximumSpawnedRamps = 10;
+        private int _pendingDeleteVehicleHandle;
+        private int _pendingDeleteVehicleModelHash;
+        private int _pendingDeletePlayerHandle;
+        private int _pendingDeleteStartedTime;
+        private Vehicle _pendingDeleteVehicle;
+        private UIText _speedometerText;
+        private UIText _autopilotHudText;
+        private string _lastSpeedometerCaption;
+        private string _lastAutopilotHudCaption;
+        private static HashSet<int> _knownDriftVehicleModelHashes;
 
         // Autopilot State
         private bool _autopilotActive = false;
         private Ped _autopilotDriver;
         private int _autopilotDriverHandle;
         private int _lastOnTickErrorLogTime;
+        private int _lastObservedGameTime;
         private int _suppressedOnTickErrors;
         private int _autopilotStartTime = 0;
         private int _autopilotStyle = 786603; // Safe / Legal by default
@@ -209,43 +231,31 @@ namespace AvernesTreiner.Modules
                 _driftMode = state;
                 ConfigManager.SetBool("Vehicle", "DriftMode", _driftMode);
                 if (!_driftMode) RestoreDriftMode();
-                else if (Game.Player.Character != null && Game.Player.Character.Exists() && Game.Player.Character.IsInVehicle())
-                    ApplyDriftMode(Game.Player.Character.CurrentVehicle);
+                else
+                {
+                    Ped currentPlayer;
+                    Vehicle currentVehicle;
+                    if (PlayerStateService.TryGetCurrentVehicle(out currentPlayer, out currentVehicle))
+                        ApplyDriftMode(currentVehicle);
+                }
             };
             vehMenu.AddItem(driftItem);
 
             // Spawn Instant Stunt Ramp
             var rampItem = new UIMenuItem(Localization.Get("Vehicle", "CreateRamp", "Create Stunt Ramp Ahead"), Localization.Get("Vehicle", "CreateRampDesc", "Spawns a jump ramp ahead"));
-            rampItem.Activated += (sender, selected) =>
-            {
-                Ped player = Game.Player.Character;
-                if (player == null || !player.Exists() || !player.IsInVehicle())
-                {
-                    ConfigManager.Notify("~r~You must be in a vehicle!");
-                    return;
-                }
-                Vehicle v = player.CurrentVehicle;
-                Vector3 rampPos = v.Position + v.ForwardVector * 16.0f;
-                Model rampModel = new Model("prop_mp_ramp_01");
-                rampModel.Request(1500);
-                if (rampModel.IsInCdImage && rampModel.IsValid)
-                {
-                    Prop ramp = World.CreateProp(rampModel, rampPos, new Vector3(0, 0, v.Heading), false, false);
-                    if (ramp != null && ramp.Exists())
-                    {
-                        Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
-                        ramp.HasCollision = true;
-                        _spawnedRamps.Add(ramp);
-                        ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
-                    }
-                }
-                rampModel.MarkAsNoLongerNeeded();
-            };
+            rampItem.Activated += (sender, selected) => { BeginRampSpawn(); };
             vehMenu.AddItem(rampItem);
 
             var clearRamps = new UIMenuItem(Localization.Get("Vehicle", "RemoveRamps", "Remove Created Ramps"), Localization.Get("Vehicle", "RemoveRampsDesc", "Removes all created ramps"));
             clearRamps.Activated += (sender, selected) =>
             {
+                if (_pendingRampSpawnRequestId != 0)
+                {
+                    ModelStreamingService.Cancel(_pendingRampSpawnRequestId);
+                    _pendingRampSpawnRequestId = 0;
+                    _pendingRampSpawnPlayerHandle = 0;
+                    _pendingRampSpawnVehicleHandle = 0;
+                }
                 int count = 0;
                 foreach (var r in _spawnedRamps)
                 {
@@ -275,7 +285,7 @@ namespace AvernesTreiner.Modules
             };
             autoMenu.AddItem(autoCancel);
 
-            var styleList = new List<dynamic> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
+            var styleList = new List<object> { Localization.Get("Vehicle", "StyleSafe", "Safe"), Localization.Get("Vehicle", "StyleFast", "Fast"), Localization.Get("Vehicle", "StyleAggressive", "Aggressive") };
             var styleItem = new UIMenuListItem(Localization.Get("Vehicle", "DrivingStyle", "Style"), styleList, 0, Localization.Get("Vehicle", "DrivingStyleDesc", "Changes AI traffic behavior"));
             styleItem.OnListChanged += (sender, index) =>
             {
@@ -310,7 +320,7 @@ namespace AvernesTreiner.Modules
  ConfigManager.SetBool("Vehicle", "TrafficRammer", _trafficRammer); };
             autoMenu.AddItem(rammerItem);
 
-            var speedList = new List<dynamic> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
+            var speedList = new List<object> { Localization.Get("Vehicle", "Cruise60", "60 KM/H (Cruise)"), Localization.Get("Vehicle", "Cruise90", "90 KM/H (Default)"), Localization.Get("Vehicle", "Cruise130", "130 KM/H (Fast)"), Localization.Get("Vehicle", "Cruise180", "180 KM/H (Maximum)") };
             var speedVals = new[] { 17.0f, 25.0f, 36.0f, 50.0f };
             var speedItem = new UIMenuListItem(Localization.Get("Vehicle", "CruiseSpeed", "Cruise"), speedList, 1, Localization.Get("Vehicle", "CruiseSpeedDesc", "Sets the AI target speed"));
             speedItem.OnListChanged += (sender, index) =>
@@ -327,7 +337,7 @@ namespace AvernesTreiner.Modules
             vehMenu.AddItem(speedoItem);
 
             // Speedometer Unit Selector (KM/H vs MPH)
-            var unitList = new List<dynamic> { "KM/H", "MPH" };
+            var unitList = new List<object> { "KM/H", "MPH" };
             int initialUnitIdx = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var speedUnitItem = new UIMenuListItem(Localization.Get("Vehicle", "SpeedUnit", "Speedometer Unit"), unitList, initialUnitIdx, Localization.Get("Vehicle", "SpeedUnitDesc", "Switch between KM/H and MPH"));
             speedUnitItem.OnListChanged += (sender, index) =>
@@ -339,7 +349,21 @@ namespace AvernesTreiner.Modules
             vehMenu.AddItem(speedUnitItem);
             vehMenu.OnMenuOpen += (sender) =>
             {
+                autoRepItem.Checked = _autoRepair;
+                godItem.Checked = _vehicleGodMode;
+                seatItem.Checked = _seatbelt;
+                boostItem.Checked = _speedBoost;
+                torqueItem.Checked = _superTorque;
+                jumpItem.Checked = _vehicleJump;
+                hornItem.Checked = _hornJump;
+                autoFlipItem.Checked = _autoFlip;
+                driftItem.Checked = _driftMode;
+                speedoItem.Checked = _speedometer;
                 speedUnitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            };
+            autoMenu.OnMenuOpen += (sender) =>
+            {
+                rammerItem.Checked = _trafficRammer;
             };
 
             // Flip Vehicle
@@ -384,17 +408,7 @@ namespace AvernesTreiner.Modules
 
             // Delete Vehicle
             var delItem = new UIMenuItem(Localization.Get("Vehicle", "DeleteVehicle", "Delete Current Vehicle"), Localization.Get("Vehicle", "DeleteVehicleDesc", "Deletes the vehicle"));
-            delItem.Activated += (sender, selected) =>
-            {
-                Ped player = Game.Player.Character;
-                if (player != null && player.Exists() && player.IsInVehicle())
-                {
-                    CancelAutopilot(true);
-                    Vehicle v = player.CurrentVehicle;
-                    v.Delete();
-                    ConfigManager.Notify("~y~Vehicle deleted.");
-                }
-            };
+            delItem.Activated += (sender, selected) => { BeginDeleteCurrentVehicle(); };
             vehMenu.AddItem(delItem);
 
             // -------------------------------------------------------------
@@ -644,12 +658,17 @@ namespace AvernesTreiner.Modules
 
         private static bool IsKnownDriftVehicle(int modelHash)
         {
-            for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+            if (_knownDriftVehicleModelHashes == null)
             {
-                if (Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]) == modelHash)
-                    return true;
+                HashSet<int> hashes = new HashSet<int>();
+                for (int i = 0; i < KnownDriftVehicleModels.Length; i++)
+                {
+                    int hash = Function.Call<int>(Hash.GET_HASH_KEY, KnownDriftVehicleModels[i]);
+                    if (hash != 0) hashes.Add(hash);
+                }
+                _knownDriftVehicleModelHashes = hashes;
             }
-            return false;
+            return modelHash != 0 && _knownDriftVehicleModelHashes.Contains(modelHash);
         }
 
         private void ApplyMaximumVehicleTuning(Vehicle vehicle)
@@ -755,63 +774,98 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 ConfigManager.Notify("~r~Vehicle spawn unavailable: player not found.");
+                return;
+            }
+
+            if (_pendingVehicleSpawnRequestId != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
                 return;
             }
 
             string cleanModelName = modelName.Trim();
             int modelHash = Function.Call<int>(Hash.GET_HASH_KEY, cleanModelName);
             Model model = new Model(modelHash);
-            Vehicle createdVehicle = null;
-            DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn requested: model=" + cleanModelName + ", hash=" + modelHash + ".");
-            DiagnosticsManager.Flush();
-            try
+
+            // Validate before requesting a streamed asset.
+            if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
+                !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
             {
-                // Reject invalid hashes and non-vehicle models before requesting assets.
-                if (modelHash == 0 || !model.IsInCdImage || !model.IsValid ||
-                    !Function.Call<bool>(Hash.IS_MODEL_A_VEHICLE, modelHash))
-                {
-                    ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
-                    return;
-                }
+                ConfigManager.Notify("~r~This model is not a valid vehicle: " + cleanModelName);
+                DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected invalid or non-vehicle model " + cleanModelName + ".");
+                return;
+            }
 
-                if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
-                {
-                    ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
-                    return;
-                }
+            if (Function.Call<bool>((Hash)0xAB935175B22E822B, modelHash))
+            {
+                ConfigManager.Notify("~y~Train locomotives and carriages require a dedicated train spawner; this menu supports road vehicles.");
+                DiagnosticsManager.LogWarning("VehicleSpawner", "Rejected train model from standard CreateVehicle path: " + cleanModelName + ".");
+                return;
+            }
 
-                // Do not call CreateVehicle until the validated model is fully streamed.
-                if (!model.Request(5000) || !model.IsLoaded)
+            int playerHandle = player.Handle;
+            DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn requested: model=" + cleanModelName + ", hash=" + modelHash + ".");
+            int requestId = 0;
+            requestId = ModelStreamingService.Enqueue(model, 5000, delegate(bool loaded)
+            {
+                if (_pendingVehicleSpawnRequestId != requestId) return;
+                _pendingVehicleSpawnRequestId = 0;
+                _pendingVehicleSpawnPlayerHandle = 0;
+                _pendingVehicleSpawnModelName = null;
+
+                if (!loaded)
                 {
                     ConfigManager.Notify("~r~Vehicle model could not be loaded: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out: " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "Model streaming timed out or failed: " + cleanModelName + ".");
                     return;
                 }
 
-                Vector3 spawnPos;
-                if (!TryFindVehicleSpawnPosition(player, out spawnPos))
+                Ped activePlayer;
+                if (!PlayerStateService.TryGetCharacter(out activePlayer) || activePlayer.Handle != playerHandle)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "SpawnCancelled", "~y~Vehicle spawn cancelled because the active character changed."));
+                    return;
+                }
+
+                CreateVehicleFromLoadedModel(model, cleanModelName, activePlayer);
+            });
+
+            if (requestId == 0) return;
+            _pendingVehicleSpawnRequestId = requestId;
+            _pendingVehicleSpawnPlayerHandle = playerHandle;
+            _pendingVehicleSpawnModelName = cleanModelName;
+            ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading model..."));
+        }
+
+        private void CreateVehicleFromLoadedModel(Model model, string modelName, Ped player)
+        {
+            Vehicle createdVehicle = null;
+            try
+            {
+                if (player == null || !player.Exists() || !model.IsLoaded)
+                {
+                    ConfigManager.Notify("~r~Vehicle spawn cancelled: player or model is no longer available.");
+                    return;
+                }
+
+                Vector3 spawnPosition;
+                if (!TryFindVehicleSpawnPosition(player, out spawnPosition))
                 {
                     ConfigManager.Notify("~y~No clear space nearby. Move to an open area and try again.");
                     DiagnosticsManager.LogWarning("VehicleSpawner", "No collision-free spawn position was found.");
                     return;
                 }
-                DiagnosticsManager.LogInfo("VehicleSpawner", "Model loaded; creating entity for " + cleanModelName + ".");
-                DiagnosticsManager.Flush();
-                createdVehicle = World.CreateVehicle(model, spawnPos, player.Heading);
+
+                createdVehicle = World.CreateVehicle(model, spawnPosition, player.Heading);
                 if (createdVehicle == null || !createdVehicle.Exists())
                 {
                     createdVehicle = null;
-                    ConfigManager.Notify("~r~Vehicle could not be created: " + cleanModelName);
-                    DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + cleanModelName + ".");
-                    DiagnosticsManager.Flush();
+                    ConfigManager.Notify("~r~Vehicle could not be created: " + modelName);
+                    DiagnosticsManager.LogWarning("VehicleSpawner", "CreateVehicle returned no valid entity for " + modelName + ".");
                     return;
                 }
 
@@ -830,17 +884,14 @@ namespace AvernesTreiner.Modules
                 ActivateVehicleRadio(createdVehicle);
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
-                _lastSpawnedVehicleModel = cleanModelName;
+                _lastSpawnedVehicleModel = modelName;
                 if (_quickSpawnItem != null) _quickSpawnItem.Enabled = true;
-                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + cleanModelName + ", handle=" + createdVehicle.Handle + ".");
-                DiagnosticsManager.Flush();
-                ConfigManager.Notify("~g~Vehicle " + cleanModelName.ToUpper() + " created!");
+                DiagnosticsManager.LogInfo("VehicleSpawner", "Spawn completed: model=" + modelName + ", handle=" + createdVehicle.Handle + ".");
+                ConfigManager.Notify("~g~Vehicle " + modelName.ToUpper() + " created!");
             }
             catch (Exception ex)
             {
                 DiagnosticsManager.LogException("VehicleSpawner", ex);
-                DiagnosticsManager.Flush();
-                // Remove a partially configured entity only if the player has not entered it.
                 try
                 {
                     if (createdVehicle != null && createdVehicle.Exists() &&
@@ -856,12 +907,247 @@ namespace AvernesTreiner.Modules
                 {
                     DiagnosticsManager.LogException("VehicleSpawner.Cleanup", cleanupException);
                 }
-                ConfigManager.Notify("~r~Vehicle spawn failed: " + cleanModelName + " (" + ex.Message + ")");
+                ConfigManager.Notify("~r~Vehicle spawn failed: " + modelName + " (" + ex.Message + ")");
             }
-            finally
+        }
+
+        private void CleanupTrackedRamps(int now)
+        {
+            if (now < _lastRampCleanupTime) _lastRampCleanupTime = 0;
+            if (now - _lastRampCleanupTime < 1000) return;
+            _lastRampCleanupTime = now;
+
+            for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
             {
-                try { model.MarkAsNoLongerNeeded(); } catch { }
+                Prop ramp = _spawnedRamps[i];
+                if (ramp == null || !ramp.Exists())
+                    _spawnedRamps.RemoveAt(i);
             }
+        }
+
+        private void BeginRampSpawn()
+        {
+            Ped player;
+            Vehicle vehicle;
+            if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
+            {
+                ConfigManager.Notify("~r~You must be in a valid vehicle!");
+                return;
+            }
+
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG))
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "RampMissionBlocked", "~y~Stunt ramps are disabled during missions."));
+                return;
+            }
+
+            if (_pendingRampSpawnRequestId != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~y~A model is already loading."));
+                return;
+            }
+
+            Model rampModel = new Model("prop_mp_ramp_01");
+            if (!rampModel.IsInCdImage || !rampModel.IsValid)
+            {
+                ConfigManager.Notify("~r~The ramp model is unavailable.");
+                return;
+            }
+
+            int playerHandle = player.Handle;
+            int vehicleHandle = vehicle.Handle;
+            int vehicleModelHash = vehicle.Model.Hash;
+            int requestId = 0;
+
+            requestId = ModelStreamingService.Enqueue(rampModel, 4000, delegate(bool loaded)
+            {
+                if (_pendingRampSpawnRequestId != requestId) return;
+                _pendingRampSpawnRequestId = 0;
+                _pendingRampSpawnPlayerHandle = 0;
+                _pendingRampSpawnVehicleHandle = 0;
+
+                if (!loaded)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "RampLoadFailed", "~r~Ramp model could not be loaded."));
+                    return;
+                }
+
+                Ped activePlayer;
+                Vehicle activeVehicle;
+                if (!PlayerStateService.TryGetCurrentVehicle(out activePlayer, out activeVehicle) ||
+                    activePlayer.Handle != playerHandle ||
+                    activeVehicle.Handle != vehicleHandle ||
+                    activeVehicle.Model.Hash != vehicleModelHash)
+                {
+                    ConfigManager.Notify(Localization.Get("Vehicle", "RampCancelled", "~y~Ramp creation cancelled because the current vehicle changed."));
+                    return;
+                }
+
+                try
+                {
+                    Vector3 rampPosition = activeVehicle.Position + activeVehicle.ForwardVector * 16.0f;
+                    Prop ramp = World.CreateProp(rampModel, rampPosition,
+                        new Vector3(0, 0, activeVehicle.Heading), false, false);
+                    if (ramp == null || !ramp.Exists())
+                    {
+                        ConfigManager.Notify("~r~Ramp could not be created.");
+                        return;
+                    }
+
+                    Function.Call(Hash.PLACE_OBJECT_ON_GROUND_PROPERLY, ramp.Handle);
+                    ramp.HasCollision = true;
+
+                    while (_spawnedRamps.Count >= MaximumSpawnedRamps)
+                    {
+                        Prop oldest = _spawnedRamps[0];
+                        _spawnedRamps.RemoveAt(0);
+                        try { if (oldest != null && oldest.Exists()) oldest.Delete(); }
+                        catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.RampLimitCleanup", ex); }
+                    }
+
+                    _spawnedRamps.Add(ramp);
+                    ConfigManager.Notify("~g~Jump ramp created! Accelerate!");
+                }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Vehicle.RampSpawn", ex);
+                    ConfigManager.Notify("~r~Ramp creation failed.");
+                }
+            });
+
+            if (requestId == 0) return;
+            _pendingRampSpawnRequestId = requestId;
+            _pendingRampSpawnPlayerHandle = playerHandle;
+            _pendingRampSpawnVehicleHandle = vehicleHandle;
+            ConfigManager.Notify(Localization.Get("Vehicle", "ModelLoading", "~b~Loading model..."));
+        }
+
+        private void BeginDeleteCurrentVehicle()
+        {
+            Ped player;
+            Vehicle vehicle;
+            if (!PlayerStateService.TryGetCurrentVehicle(out player, out vehicle))
+            {
+                ConfigManager.Notify("~y~You must be inside a valid vehicle.");
+                return;
+            }
+
+            if (_pendingDeleteVehicleHandle != 0)
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeletePending", "~y~Vehicle exit/deletion is already pending."));
+                return;
+            }
+
+            int handle = vehicle.Handle;
+            int modelHash = vehicle.Model.Hash;
+            bool trackedVehicle = IsTrackedVehicleInstanceValid(handle, vehicle);
+            bool missionEntity = Function.Call<bool>((Hash)0x0A7B270912999B3C, handle);
+
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG) ||
+                _protectedSavedVehicles.Contains(handle) ||
+                (missionEntity && !trackedVehicle))
+            {
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteMissionBlocked", "~y~This vehicle is protected by a mission or saved-vehicle state."));
+                return;
+            }
+
+            CancelAutopilot(true);
+            _pendingDeleteVehicle = vehicle;
+            _pendingDeleteVehicleHandle = handle;
+            _pendingDeleteVehicleModelHash = modelHash;
+            _pendingDeletePlayerHandle = player.Handle;
+            _pendingDeleteStartedTime = Game.GameTime;
+
+            // Ask GTA to perform a normal exit. Deletion happens only after the
+            // player has actually left and every remaining seat is confirmed empty.
+            Function.Call((Hash)0xD3DBCE61A490BE02, player.Handle, handle, 0);
+            ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteExitFirst", "~b~Exit the vehicle; it will be deleted safely afterward."));
+        }
+
+        private void ProcessPendingCurrentVehicleDeletion(int now)
+        {
+            if (_pendingDeleteVehicleHandle == 0) return;
+
+            if (now < _pendingDeleteStartedTime)
+                _pendingDeleteStartedTime = now;
+
+            if (now - _pendingDeleteStartedTime > 10000)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteTimedOut", "~y~Vehicle was not deleted because the exit did not complete."));
+                return;
+            }
+
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player) || player.Handle != _pendingDeletePlayerHandle)
+            {
+                ClearPendingVehicleDeletion();
+                return;
+            }
+
+            Vehicle vehicle = _pendingDeleteVehicle;
+            int handle = _pendingDeleteVehicleHandle;
+            if (vehicle == null || !vehicle.Exists() || vehicle.Handle != handle ||
+                Function.Call<int>(Hash.GET_ENTITY_MODEL, handle) != _pendingDeleteVehicleModelHash)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle changed or disappeared before deletion."));
+                return;
+            }
+
+            if (player.IsInVehicle() && player.CurrentVehicle.Handle == handle)
+                return;
+
+            int driverHandle = Function.Call<int>(Hash.GET_PED_IN_VEHICLE_SEAT, handle, -1);
+            int passengerCount = Function.Call<int>(Hash.GET_VEHICLE_NUMBER_OF_PASSENGERS, handle);
+            if (driverHandle != 0 || passengerCount > 0)
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteOccupied", "~y~Vehicle was kept because another occupant is still inside."));
+                return;
+            }
+
+            bool trackedVehicle = IsTrackedVehicleInstanceValid(handle, vehicle);
+            bool missionEntity = Function.Call<bool>((Hash)0x0A7B270912999B3C, handle);
+            if (Function.Call<bool>(Hash.GET_MISSION_FLAG) ||
+                _protectedSavedVehicles.Contains(handle) ||
+                (missionEntity && !trackedVehicle))
+            {
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteMissionBlocked", "~y~This vehicle is protected by a mission or saved-vehicle state."));
+                return;
+            }
+
+            try
+            {
+                Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
+                using (OutputArgument vehicleHandle = new OutputArgument(handle))
+                    Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
+
+                bool stillExists = Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle);
+                if (!stillExists && trackedVehicle)
+                    ForgetTrackedVehicle(handle);
+
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(!stillExists
+                    ? Localization.Get("Vehicle", "VehicleDeleted", "~y~Vehicle deleted.")
+                    : Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle could not be deleted safely."));
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Vehicle.SafeDelete", ex);
+                ClearPendingVehicleDeletion();
+                ConfigManager.Notify(Localization.Get("Vehicle", "VehicleDeleteFailed", "~r~Vehicle could not be deleted safely."));
+            }
+        }
+
+        private void ClearPendingVehicleDeletion()
+        {
+            _pendingDeleteVehicleHandle = 0;
+            _pendingDeleteVehicleModelHash = 0;
+            _pendingDeletePlayerHandle = 0;
+            _pendingDeleteStartedTime = 0;
+            _pendingDeleteVehicle = null;
         }
 
         private static string GetCurrentRadioStation()
@@ -880,7 +1166,7 @@ namespace AvernesTreiner.Modules
             Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, handle, true);
             Function.Call(Hash.SET_VEH_RADIO_STATION, handle, station);
             Function.Call(Hash.SET_VEHICLE_RADIO_LOUD, handle, true);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            RadioControlService.SetPlayerVehicleState(true);
 
             // Retry briefly after the player enters; some streamed vehicles initialize audio late.
             _pendingRadioVehicleHandle = handle;
@@ -903,7 +1189,7 @@ namespace AvernesTreiner.Modules
             // Do not retune on every retry: repeatedly changing stations can create audio pops.
             Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, _pendingRadioVehicleHandle, true);
             Function.Call(Hash.SET_VEHICLE_RADIO_LOUD, _pendingRadioVehicleHandle, true);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            
         }
 
         public static void TrackSpawnedVehicle(Vehicle vehicle, bool protectFromCleanup = false)
@@ -943,7 +1229,8 @@ namespace AvernesTreiner.Modules
 
         private void CleanupExplodedSpawnedVehicles(int now)
         {
-            if (now - _lastExplodedVehicleCheckTime < 250) return;
+            if (now < _lastExplodedVehicleCheckTime) _lastExplodedVehicleCheckTime = 0;
+            if (now - _lastExplodedVehicleCheckTime < 1000) return;
             _lastExplodedVehicleCheckTime = now;
             _explodedVehicleRemovalBuffer.Clear();
 
@@ -1218,11 +1505,13 @@ namespace AvernesTreiner.Modules
         private void ApplyVehicleGodMode(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists()) return;
-            if (_godModeVehicle != null && _godModeVehicle.Exists() && _godModeVehicle.Handle != vehicle.Handle)
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (_godModeVehicle != null && _godModeVehicle.Exists() &&
+                (_godModeVehicle.Handle != vehicle.Handle || _godModeVehicleModelHash != modelHash))
                 RestoreVehicleGodMode();
 
             bool newTarget = _godModeVehicle == null || !_godModeVehicle.Exists() ||
-                _godModeVehicle.Handle != vehicle.Handle;
+                _godModeVehicle.Handle != vehicle.Handle || _godModeVehicleModelHash != modelHash;
             if (enabled && newTarget)
                 Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, vehicle.Handle);
 
@@ -1240,11 +1529,14 @@ namespace AvernesTreiner.Modules
             Function.Call((Hash)0x4E20D2A627011E8E, vehicle.Handle, enabled ? 0.0f : 1.0f);
             Function.Call(Hash.SET_VEHICLE_STRONG, vehicle.Handle, enabled);
             _godModeVehicle = enabled ? vehicle : null;
+            _godModeVehicleModelHash = enabled ? modelHash : 0;
         }
 
         private void RestoreVehicleGodMode()
         {
-            if (_godModeVehicle != null && _godModeVehicle.Exists())
+            if (_godModeVehicle != null && _godModeVehicle.Exists() &&
+                (_godModeVehicleModelHash == 0 ||
+                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _godModeVehicle.Handle) == _godModeVehicleModelHash))
             {
                 Function.Call((Hash)0x59BF8C3D52C92F66, _godModeVehicle.Handle, true);
                 _godModeVehicle.IsInvincible = false;
@@ -1256,22 +1548,29 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.SET_VEHICLE_STRONG, _godModeVehicle.Handle, false);
             }
             _godModeVehicle = null;
+            _godModeVehicleModelHash = 0;
         }
 
         private void ApplyDriftMode(Vehicle vehicle)
         {
             if (vehicle == null || !vehicle.Exists()) return;
-            if (_driftVehicle != null && _driftVehicle.Exists() && _driftVehicle.Handle != vehicle.Handle)
+            int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
+            if (_driftVehicle != null && _driftVehicle.Exists() &&
+                (_driftVehicle.Handle != vehicle.Handle || _driftVehicleModelHash != modelHash))
                 RestoreDriftMode();
             Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, vehicle.Handle, true);
             _driftVehicle = vehicle;
+            _driftVehicleModelHash = modelHash;
         }
 
         private void RestoreDriftMode()
         {
-            if (_driftVehicle != null && _driftVehicle.Exists())
+            if (_driftVehicle != null && _driftVehicle.Exists() &&
+                (_driftVehicleModelHash == 0 ||
+                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _driftVehicle.Handle) == _driftVehicleModelHash))
                 Function.Call(Hash.SET_VEHICLE_REDUCE_GRIP, _driftVehicle.Handle, false);
             _driftVehicle = null;
+            _driftVehicleModelHash = 0;
         }
 
         private void RestoreNitroSpeedLimit()
@@ -1291,7 +1590,7 @@ namespace AvernesTreiner.Modules
             _nitroOriginalMaxSpeed = 0.0f;
         }
 
-        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
+        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists())
             {
@@ -1300,7 +1599,7 @@ namespace AvernesTreiner.Modules
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!active)
+            if (!enabled)
             {
                 RestoreNitroSpeedLimit();
                 return;
@@ -1313,9 +1612,10 @@ namespace AvernesTreiner.Modules
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
                 _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
+                // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
+                // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
+                vehicle.MaxSpeed = 400.0f;
             }
-
-            vehicle.MaxSpeed = 400.0f;
         }
 
         private void RestoreSuperTorqueMultiplier()
@@ -1368,6 +1668,24 @@ namespace AvernesTreiner.Modules
             try { CancelAutopilot(true); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Autopilot", ex); }
 
+            if (_pendingVehicleSpawnRequestId != 0)
+            {
+                try { ModelStreamingService.Cancel(_pendingVehicleSpawnRequestId); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.VehicleSpawn", ex); }
+            }
+            if (_pendingRampSpawnRequestId != 0)
+            {
+                try { ModelStreamingService.Cancel(_pendingRampSpawnRequestId); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.RampSpawn", ex); }
+            }
+            _pendingVehicleSpawnRequestId = 0;
+            _pendingVehicleSpawnPlayerHandle = 0;
+            _pendingVehicleSpawnModelName = null;
+            _pendingRampSpawnRequestId = 0;
+            _pendingRampSpawnPlayerHandle = 0;
+            _pendingRampSpawnVehicleHandle = 0;
+            ClearPendingVehicleDeletion();
+
             try { RestoreVehicleGodMode(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.GodMode", ex); }
 
@@ -1385,8 +1703,10 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
 
-            RestoreNitroSpeedLimit();
-            RestoreSuperTorqueMultiplier();
+            try { RestoreNitroSpeedLimit(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
+            try { RestoreSuperTorqueMultiplier(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
 
             for (int i = _spawnedRamps.Count - 1; i >= 0; i--)
             {
@@ -1445,12 +1765,13 @@ namespace AvernesTreiner.Modules
         {
             try
             {
-            Ped player = Game.Player.Character;
-            if (player == null || !player.Exists())
+            Ped player;
+            if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
                 RestoreNitroSpeedLimit();
                 RestoreSuperTorqueMultiplier();
+                ClearPendingVehicleDeletion();
                 return;
             }
 
@@ -1458,6 +1779,38 @@ namespace AvernesTreiner.Modules
                 CancelAutopilot(true);
 
             int currentTime = Game.GameTime;
+            RadioControlService.SetPlayerVehicleState(player.IsInVehicle());
+            if (_lastObservedGameTime != 0 && currentTime < _lastObservedGameTime)
+            {
+                _lastMaintenanceTime = 0;
+                _lastAutoFlipTime = 0;
+                _lastTrafficRammerCheckTime = 0;
+                _stuckSinceTime = 0;
+                _lastStuckTrafficCheckTime = 0;
+                _lastAutopilotReissueTime = 0;
+                _lastSpawnCleanupTime = 0;
+                _lastVehicleDeletionTime = 0;
+                _lastExplodedVehicleCheckTime = 0;
+                _lastRampCleanupTime = 0;
+                _lastVehicleGodModeMaintenanceTime = currentTime - 1000;
+                _lastRadioControlTime = 0;
+                _lastRadioRetryTime = 0;
+                _lastOnTickErrorLogTime = 0;
+                _suppressedOnTickErrors = 0;
+                _abandonedSince.Clear();
+                if (_autopilotActive)
+                {
+                    _autopilotStartTime = currentTime;
+                    _stuckSinceTime = 0;
+                }
+                if (_pendingRadioVehicleHandle != 0)
+                    _pendingRadioUntil = currentTime + 3000;
+                if (_pendingDeleteVehicleHandle != 0)
+                    _pendingDeleteStartedTime = currentTime;
+            }
+            _lastObservedGameTime = currentTime;
+            CleanupTrackedRamps(currentTime);
+            ProcessPendingCurrentVehicleDeletion(currentTime);
             MaintainSpawnedVehicleRadio(player, currentTime);
             CleanupExplodedSpawnedVehicles(currentTime);
             if (currentTime - _lastSpawnCleanupTime >= 1000)
@@ -1497,23 +1850,30 @@ namespace AvernesTreiner.Modules
                     {
                         // Re-enable user radio controls without selecting a new station.
                         Function.Call(Hash.SET_VEHICLE_RADIO_ENABLED, v.Handle, true);
-                        Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+                        
                         _lastRadioControlVehicleHandle = v.Handle;
                         _lastRadioControlTime = currentTime;
                     }
 
                     if (_vehicleGodMode)
                     {
-                        if (maintenanceTick)
+                        int currentVehicleModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, v.Handle);
+                        bool newGodModeTarget = _godModeVehicle == null || !_godModeVehicle.Exists() ||
+                            _godModeVehicle.Handle != v.Handle || _godModeVehicleModelHash != currentVehicleModelHash;
+                        if (newGodModeTarget)
                         {
                             ApplyVehicleGodMode(v, true);
                             RepairVehicleWindows(v);
+                            _lastVehicleGodModeMaintenanceTime = currentTime;
                         }
-                        // Collision deformation can be applied between maintenance ticks.
-                        // Reapply the deformation fix each script tick without using
-                        // SET_VEHICLE_FIXED, which can reset vehicle customization.
-                        Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
-                        Function.Call((Hash)0x4E20D2A627011E8E, v.Handle, 0.0f);
+                        else if (maintenanceTick && currentTime - _lastVehicleGodModeMaintenanceTime >= 1000)
+                        {
+                            // Protection flags persist until restored. Only deformation and
+                            // glass need a throttled maintenance pass while God Mode is active.
+                            _lastVehicleGodModeMaintenanceTime = currentTime;
+                            Function.Call(Hash.SET_VEHICLE_DEFORMATION_FIXED, v.Handle);
+                            RepairVehicleWindows(v);
+                        }
                     }
                     else if (_godModeVehicle != null)
                         RestoreVehicleGodMode();
@@ -1533,10 +1893,10 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro is bound to the dedicated numeric keypad 0 key.
-                    // Restore the vehicle's original speed cap as soon as the key is released.
+                    // Nitro uses NumPad0 for thrust; keep the higher speed cap while
+                    // the feature is enabled so releasing the key does not clamp speed.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    MaintainNitroSpeedLimit(v, nitroActive);
+                    MaintainNitroSpeedLimit(v, _speedBoost);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
@@ -1544,8 +1904,8 @@ namespace AvernesTreiner.Modules
                         if (horizontalLength > 0.001f)
                         {
                             Vector3 horizontalForce = new Vector3(
-                                forward.X / horizontalLength * 1.8f,
-                                forward.Y / horizontalLength * 1.8f,
+                                forward.X / horizontalLength * 2.1f,
+                                forward.Y / horizontalLength * 2.1f,
                                 0.0f);
                             v.ApplyForce(horizontalForce);
                         }
@@ -1596,9 +1956,19 @@ namespace AvernesTreiner.Modules
                         string unitStr = isMph ? "MPH" : "KM/H";
                         int gear = v.CurrentGear;
                         string gearText = (gear == 0) ? "R" : gear.ToString();
-                        string gearLabel = Localization.Get("Vehicle", "GearLabel", isMph ? "G" : "M");
-                        string text = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
-                        new UIText(text, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true).Draw();
+                        string gearLabel = Localization.Get("Vehicle", "GearLabel", "Gear");
+                        string caption = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
+                        if (_speedometerText == null)
+                        {
+                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
+                            _lastSpeedometerCaption = caption;
+                        }
+                        else if (!string.Equals(_lastSpeedometerCaption, caption, StringComparison.Ordinal))
+                        {
+                            _speedometerText.Caption = caption;
+                            _lastSpeedometerCaption = caption;
+                        }
+                        _speedometerText.Draw();
                     }
 
                     // ---------------------------------------------------------
@@ -1699,8 +2069,18 @@ namespace AvernesTreiner.Modules
                         bool hudMph = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase);
                         float hudSpeed = hudMph ? v.Speed * 2.236936f : currentKmh;
                         string hudUnit = hudMph ? "mph" : "km/h";
-                        string hudText = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} {2} ~w~| Hold ~r~[S] ~w~or honk", dist, hudSpeed, hudUnit);
-                        new UIText(hudText, new System.Drawing.Point(UI.WIDTH / 2, UI.HEIGHT - 35), 0.45f, System.Drawing.Color.White, GTA.Font.ChaletComprimeCologne, true, false, true).Draw();
+                        string hudCaption = string.Format("~b~AUTOPILOT ~w~| Distance: ~y~{0:0}m ~w~| Speed: ~g~{1:0} {2} ~w~| Hold ~r~[S] ~w~or honk", dist, hudSpeed, hudUnit);
+                        if (_autopilotHudText == null)
+                        {
+                            _autopilotHudText = new UIText(hudCaption, new System.Drawing.Point(UI.WIDTH / 2, UI.HEIGHT - 35), 0.45f, System.Drawing.Color.White, GTA.Font.ChaletComprimeCologne, true, false, true);
+                            _lastAutopilotHudCaption = hudCaption;
+                        }
+                        else if (!string.Equals(_lastAutopilotHudCaption, hudCaption, StringComparison.Ordinal))
+                        {
+                            _autopilotHudText.Caption = hudCaption;
+                            _lastAutopilotHudCaption = hudCaption;
+                        }
+                        _autopilotHudText.Draw();
 
                         // Cancellation check (only after 1.5s grace period)
                         if (Game.GameTime - _autopilotStartTime > 1500)
@@ -1753,7 +2133,7 @@ namespace AvernesTreiner.Modules
                 try
                 {
                     int now = Game.GameTime;
-                    if (_lastOnTickErrorLogTime == 0 || now - _lastOnTickErrorLogTime >= 5000)
+                    if (_lastOnTickErrorLogTime == 0 || now < _lastOnTickErrorLogTime || now - _lastOnTickErrorLogTime >= 5000)
                     {
                         DiagnosticsManager.LogException("Vehicle.OnTick", ex);
                         if (_suppressedOnTickErrors > 0)

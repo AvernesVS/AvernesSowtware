@@ -21,7 +21,7 @@ namespace AvernesTreiner.Modules
         {
             var settingsMenu = menuPool.AddSubMenu(mainMenu, Localization.Get("General", "SubmenuSettings", "Settings"));
 
-            var languageList = new List<dynamic> { Localization.Get("Settings", "English", "English"), Localization.Get("Settings", "Russian", "Русский") };
+            var languageList = new List<object> { Localization.Get("Settings", "English", "English"), Localization.Get("Settings", "Russian", "Русский") };
             int currentLanguageIndex = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var languageItem = new UIMenuListItem(
                 Localization.Get("Settings", "Language", "Language"),
@@ -43,7 +43,7 @@ namespace AvernesTreiner.Modules
             };
             settingsMenu.AddItem(languageItem);
 
-            var unitList = new List<dynamic> { Localization.Get("Settings", "SpeedMetric", "KM/H (Metric)"), Localization.Get("Settings", "SpeedImperial", "MPH (Imperial)") };
+            var unitList = new List<object> { Localization.Get("Settings", "SpeedMetric", "KM/H (Metric)"), Localization.Get("Settings", "SpeedImperial", "MPH (Imperial)") };
             int currentUnitIdx = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             var unitItem = new UIMenuListItem(
                 Localization.Get("Settings", "SpeedUnit", "Speed Unit"),
@@ -57,11 +57,6 @@ namespace AvernesTreiner.Modules
                     ". Press Save Settings to keep this change.");
             };
             settingsMenu.AddItem(unitItem);
-            settingsMenu.OnMenuOpen += (sender) =>
-            {
-                unitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-            };
-
             var notificationsItem = new UIMenuCheckboxItem(
                 Localization.Get("Settings", "ActionNotifications", "Action notifications"),
                 ConfigManager.GetBool("General", "ActionNotifications", true),
@@ -71,6 +66,13 @@ namespace AvernesTreiner.Modules
                 ConfigManager.SetBool("General", "ActionNotifications", state);
             };
             settingsMenu.AddItem(notificationsItem);
+
+            settingsMenu.OnMenuOpen += (sender) =>
+            {
+                languageItem.Index = string.Equals(ConfigManager.Language, "ru-RU", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                unitItem.Index = string.Equals(ConfigManager.SpeedUnit, "MPH", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                notificationsItem.Checked = ConfigManager.GetBool("General", "ActionNotifications", true);
+            };
 
             var saveItem = new UIMenuItem(
                 Localization.Get("Settings", "SaveSettings", "Save Settings"),
@@ -103,7 +105,7 @@ namespace AvernesTreiner.Modules
             settingsMenu.AddItem(loadItem);
 
             var verItem = new UIMenuItem(
-                Localization.Get("Settings", "VersionLabel", "Version: v0.9.0"),
+                Localization.Get("Settings", "VersionLabel", "Version: v0.9.33"),
                 Localization.Get("Settings", "VersionDesc", "Official AvernesTreiner version"));
             settingsMenu.AddItem(verItem);
 

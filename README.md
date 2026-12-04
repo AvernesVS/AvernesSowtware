@@ -1,6 +1,22 @@
-# AvernesTreiner v0.9.32
+# AvernesTreiner v0.9.33
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.33 — integrated reliability, performance and favorites
+
+Manual regression checklist: [docs/QA-0.9.33.md](docs/QA-0.9.33.md).
+
+- **Favorite Functions:** press F9 on an enabled menu item to add or remove a shortcut. Selecting a favorite opens the original menu and highlights the original item; it does not duplicate its action handler. Favorites persist in `Documents/AvernesTreiner/Favorites.json`, with backup recovery and a 100-entry cap.
+- **Core lifecycle:** module initialization, settings reload, tick execution and teardown are isolated. Repeated exceptions are throttled with suppressed-error counts; one failing module does not prevent other modules from running. Core shutdown is idempotent, unsubscribes its events, closes menus and cancels pending model requests.
+- **Shared state services:** added null-safe character/vehicle access, a bounded asynchronous model-streaming queue and a shared radio-control service. PlayerModule and VehicleModule no longer compete over global radio input state.
+- **Player reliability:** restore God Mode, invisibility and oxygen state on protagonist changes and unload. If Max Stats was enabled in the saved configuration, all three protagonists are initialized after a valid player ped becomes available; only the active protagonist's eight skills are refreshed on change and a 15-second recovery cadence.
+- **Vehicle spawning:** standard vehicles, saved vehicles and stunt ramps use non-blocking model streaming. Pending operations are cancelled on teardown, and player/vehicle identity is revalidated before late spawns.
+- **Safe vehicle deletion:** the player is asked to leave first. Deletion waits for an empty vehicle and revalidates the entity handle/model, mission state and saved-vehicle protection; an incomplete exit times out safely.
+- **Vehicle performance:** ramp props are capped and stale references pruned; drift hashes are cached; Nitro speed cap is only changed on target activation/change; speedometer and autopilot HUD reuse UIText instances; Vehicle God Mode maintenance is throttled.
+- **Settings and menus:** Player, Vehicle and Settings controls synchronize with persisted settings when their menus open. Saved Vehicles submenu bindings are detached before menu rebuilds.
+- **Preserved functionality:** the existing Saved Vehicles catalog and its supported tuning/customization data, Vehicle Customization, Bodyguards, Weapons, Teleport, World and other trainer functions remain part of the project.
+
+**Verification:** GitHub Actions run #548 passed dependency restore, .NET Framework 4.8 compilation, static regression/resource checks, installer ZIP creation, source archive creation and artifact uploads. This is static/CI verification only. No GTA V in-game testing has been performed.
 
 ## v0.9.32 — PlayerModule reliability and performance
 
@@ -13,7 +29,7 @@ Manual in-game regression checklist: [docs/QA-0.9.32.md](docs/QA-0.9.32.md).
 - Use `List<object>` for NativeUI's wanted-level list contract, avoiding `dynamic` dispatch; reset PlayerModule diagnostic/ability state during settings reload.
 - Keep the startup notification and menu subtitle tied to the canonical VERSION value.
 
-## v0.9.32 — vehicle reliability and state recovery
+## v0.9.31 — vehicle reliability and state recovery
 
 Manual in-game regression checklist: [docs/QA-0.9.31.md](docs/QA-0.9.31.md).
 

@@ -28,6 +28,8 @@ namespace AvernesTreiner.Modules
         private bool _unlimitedOxygen = ConfigManager.GetBool("Player", "UnlimitedOxygen", false);
         private bool _infiniteSpecialAbility = ConfigManager.GetBool("Player", "InfiniteSpecialAbility", false);
         private bool _maxStatsEnabled = ConfigManager.GetBool("Player", "MaxAllStatsEnabled", false);
+        private bool _maxStatsApplied;
+        private int _lastActiveStatsRefreshTime;
         private int _lastSpecialAbilityRefillTime = 0;
         private int _lastPlayerModelCheckTime = 0;
         private int _lastObservedPedHandle = 0;
@@ -53,8 +55,12 @@ namespace AvernesTreiner.Modules
         private int _lastMaintenanceTime = 0;
         private int _lastWantedMaintenanceTime = 0;
         private int _lastGodModePedHandle = 0;
+        private int _lastGodModeMaintenanceTime;
         private int _lastInvisiblePedHandle = 0;
         private int _lastOxygenPedHandle = 0;
+        private Ped _lastPlayerEffectsPed;
+        private int _lastPlayerEffectsModelHash;
+        private int _lastPlayerEffectsModelCheckTime;
         private int _lastUnlockedSpecialAbilityModelHash = 0;
         private int _originalMaxWantedLevel = 5;
         private bool _neverWantedApplied = false;
@@ -138,8 +144,7 @@ namespace AvernesTreiner.Modules
                 _mobileRadio = state;
 
                 ConfigManager.SetBool("Player", "MobileRadio", _mobileRadio);
-                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+                RadioControlService.SetMobileRadioEnabled(_mobileRadio);
                 ConfigManager.Notify(Localization.Get("Player", _mobileRadio ? "MobileRadioEnabled" : "MobileRadioDisabled", _mobileRadio ? "~g~Mobile radio enabled!" : "~y~Mobile radio disabled."));
             };
             playerMenu.AddItem(radioItem);
@@ -241,6 +246,8 @@ namespace AvernesTreiner.Modules
                 else
                 {
                     _maxStatsEnabled = false;
+                    _maxStatsApplied = false;
+                    _lastActiveStatsRefreshTime = 0;
                     ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
                 }
             };
@@ -284,12 +291,8 @@ namespace AvernesTreiner.Modules
                 Ped character = Game.Player.Character;
                 if (character != null && character.Exists())
                 {
-                    if (_isGodModeActive)
-                    {
-                        _isGodModeActive = false;
-                        ConfigManager.SetBool("Player", "GodMode", false);
-                        godItem.Checked = false;
-                    }
+                    // Temporarily remove protection from this ped so the Suicide action
+                    // still works; keep the saved option enabled for the next respawned ped.
                     ApplyGodModeProtection(character, false);
                     character.Kill();
                 }
@@ -316,8 +319,7 @@ namespace AvernesTreiner.Modules
 
             // Restore persisted player-level controls on initial script load.
             Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, _fastSwim ? 1.49f : 1.0f);
-            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+            RadioControlService.SetMobileRadioEnabled(_mobileRadio);
         }
 
         private static void EnsureCharacterModelHashes()
@@ -401,6 +403,8 @@ namespace AvernesTreiner.Modules
 
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
+            _lastActiveStatsRefreshTime = 0;
+            _maxStatsApplied = true;
             _lastMaxStatsAbilityRefillTime = 0;
 
             // The meter native addresses the currently active player. The eight saved
@@ -485,7 +489,12 @@ namespace AvernesTreiner.Modules
 
         public void ReloadSettings()
         {
-            Ped player = Game.Player.Character;
+            Ped player;
+            bool hasPlayer = PlayerStateService.TryGetCharacter(out player);
+            if (_lastPlayerEffectsPed != null &&
+                (!hasPlayer || _lastPlayerEffectsPed.Handle != player.Handle))
+                RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+
             bool wasNeverWanted = _neverWanted;
             bool wasMaxStatsEnabled = _maxStatsEnabled;
 
@@ -508,14 +517,19 @@ namespace AvernesTreiner.Modules
             _currentPlayerModelHash = 0;
             _lastStatsPedHandle = 0;
             _lastStatsModelHash = 0;
+            _lastActiveStatsRefreshTime = 0;
             _lastMaxStatsAbilityRefillTime = 0;
             _lastMaintenanceTime = 0;
             _lastOnTickErrorLogTime = 0;
             _lastUnlockedSpecialAbilityModelHash = 0;
+            _lastPlayerEffectsModelCheckTime = 0;
+            _lastPlayerEffectsPed = hasPlayer ? player : null;
+            _lastPlayerEffectsModelHash = hasPlayer
+                ? Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle) : 0;
             _isInvisible = ConfigManager.GetBool("Player", "Invisibility", false);
             _mobileRadio = ConfigManager.GetBool("Player", "MobileRadio", false);
 
-            if (player != null && player.Exists())
+            if (hasPlayer)
             {
                 ApplyGodModeProtection(player, _isGodModeActive);
                 player.IsVisible = !_isInvisible;
@@ -525,46 +539,87 @@ namespace AvernesTreiner.Modules
                 player.DrownsInSinkingVehicle = !_unlimitedOxygen;
                 Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, _unlimitedOxygen ? 50.0f : 10.0f);
                 _lastOxygenPedHandle = _unlimitedOxygen ? player.Handle : 0;
-                Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, _mobileRadio);
-                Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, _mobileRadio);
+                RadioControlService.SetMobileRadioEnabled(_mobileRadio);
             }
 
             if (wasNeverWanted && !_neverWanted) DisableNeverWanted();
             else if (_neverWanted) EnableNeverWanted();
 
-            if (!wasMaxStatsEnabled && _maxStatsEnabled)
-            {
-                try { MaxAllCharacterStats(); }
-                catch (Exception ex)
-                {
-                    _maxStatsEnabled = false;
-                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
-                    DiagnosticsManager.LogException("PlayerStats.Reload", ex);
-                }
-            }
+            if (!wasMaxStatsEnabled || !_maxStatsEnabled)
+                _maxStatsApplied = false;
         }
 
         public void OnAborted()
         {
-            Ped player = Game.Player.Character;
-            if (player != null && player.Exists())
+            Ped currentPlayer;
+            if (PlayerStateService.TryGetCharacter(out currentPlayer))
             {
-                ApplyGodModeProtection(player, false);
-                if (_isInvisible) player.IsVisible = true;
-                _lastInvisiblePedHandle = 0;
-                _lastOxygenPedHandle = 0;
-                player.DrownsInWater = true;
-                player.DrownsInSinkingVehicle = true;
-                Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f);
-                Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, player, 10.0f);
+                if (_lastPlayerEffectsPed != null)
+                    RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+
+                if (_lastPlayerEffectsPed == null || _lastPlayerEffectsPed.Handle != currentPlayer.Handle)
+                    RestoreEffectsFromPed(currentPlayer, Function.Call<int>(Hash.GET_ENTITY_MODEL, currentPlayer.Handle));
             }
-            Function.Call(Hash.SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY, false);
-            // Restore normal radio controls; disabling the optional mobile radio must not lock vehicle radio input.
-            Function.Call(Hash.SET_USER_RADIO_CONTROL_ENABLED, true);
+            else if (_lastPlayerEffectsPed != null)
+            {
+                RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+            }
+
+            _lastPlayerEffectsPed = null;
+            _lastPlayerEffectsModelHash = 0;
+            _lastGodModePedHandle = 0;
+            _lastInvisiblePedHandle = 0;
+            _lastOxygenPedHandle = 0;
+            try { Function.Call(Hash.SET_SWIM_MULTIPLIER_FOR_PLAYER, Game.Player, 1.0f); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Swim", ex); }
+            try { RadioControlService.RestoreAfterUnload(); }
+            catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Radio", ex); }
             if (_neverWantedApplied)
             {
-                Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel);
-                _neverWantedApplied = false;
+                try { Function.Call(Hash.SET_MAX_WANTED_LEVEL, _originalMaxWantedLevel); }
+                catch (Exception ex) { DiagnosticsManager.LogException("Player.Abort.Wanted", ex); }
+                finally { _neverWantedApplied = false; }
+            }
+        }
+
+        private void RestoreEffectsFromPed(Ped ped, int expectedModelHash)
+        {
+            if (ped == null || !ped.Exists()) return;
+            try
+            {
+                if (expectedModelHash != 0 &&
+                    Function.Call<int>(Hash.GET_ENTITY_MODEL, ped.Handle) != expectedModelHash)
+                    return;
+
+                int handle = ped.Handle;
+                if (_lastGodModePedHandle == handle)
+                {
+                    try { ApplyGodModeProtection(ped, false); }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreGodMode", ex); }
+                }
+
+                if (_lastInvisiblePedHandle == handle)
+                {
+                    try { ped.IsVisible = true; }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreVisibility", ex); }
+                    _lastInvisiblePedHandle = 0;
+                }
+
+                if (_lastOxygenPedHandle == handle)
+                {
+                    try
+                    {
+                        ped.DrownsInWater = true;
+                        ped.DrownsInSinkingVehicle = true;
+                        Function.Call(Hash.SET_PED_MAX_TIME_UNDERWATER, ped, 10.0f);
+                    }
+                    catch (Exception ex) { DiagnosticsManager.LogException("Player.RestoreOxygen", ex); }
+                    _lastOxygenPedHandle = 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsManager.LogException("Player.RestorePreviousPed", ex);
             }
         }
 
@@ -586,11 +641,30 @@ namespace AvernesTreiner.Modules
         }
 
         private int _lastOnTickErrorLogTime;
+        private int _lastObservedGameTime;
 
         private void OnTickCore()
         {
-            Ped player = Game.Player.Character;
+            Ped player;
+            bool hasPlayer = PlayerStateService.TryGetCharacter(out player);
             int now = Game.GameTime;
+            if (_lastObservedGameTime != 0 && now < _lastObservedGameTime)
+            {
+                _lastSpecialAbilityRefillTime = 0;
+                _lastPlayerModelCheckTime = 0;
+                _lastWantedMaintenanceTime = 0;
+                _lastMaxStatsAbilityRefillTime = 0;
+                _lastMaintenanceTime = 0;
+                _lastPlayerEffectsModelCheckTime = 0;
+                _lastOnTickErrorLogTime = 0;
+                _lastObservedPedHandle = 0;
+                _lastStatsPedHandle = 0;
+                _lastStatsModelHash = 0;
+                _lastActiveStatsRefreshTime = 0;
+                _lastUnlockedSpecialAbilityModelHash = 0;
+                _lastGodModeMaintenanceTime = 0;
+            }
+            _lastObservedGameTime = now;
 
             // Never Wanted is maintained at the same bounded cadence as other persistent
             // player effects, rather than issuing global wanted-level natives every frame.
@@ -606,7 +680,29 @@ namespace AvernesTreiner.Modules
                 }
             }
             if (Game.IsScreenFadedOut || Game.IsScreenFadingIn || Game.IsScreenFadingOut || Function.Call<bool>(Hash.IS_CUTSCENE_ACTIVE) || Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS)) return;
-            if (player == null || !player.Exists() || player.IsDead) return;
+            if (!hasPlayer || player.IsDead) return;
+
+            RadioControlService.SetPlayerVehicleState(player.IsInVehicle());
+
+            // Restore effects on the previous protagonist before applying them to
+            // the new ped. This prevents old protagonists retaining invisibility,
+            // proofs or oxygen overrides after a character switch.
+            if (_lastPlayerEffectsPed == null ||
+                _lastPlayerEffectsPed.Handle != player.Handle ||
+                now < _lastPlayerEffectsModelCheckTime ||
+                now - _lastPlayerEffectsModelCheckTime >= 1000)
+            {
+                int currentModelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, player.Handle);
+                if (_lastPlayerEffectsPed != null &&
+                    (_lastPlayerEffectsPed.Handle != player.Handle ||
+                     (_lastPlayerEffectsModelHash != 0 && _lastPlayerEffectsModelHash != currentModelHash)))
+                {
+                    RestoreEffectsFromPed(_lastPlayerEffectsPed, _lastPlayerEffectsModelHash);
+                }
+                _lastPlayerEffectsPed = player;
+                _lastPlayerEffectsModelHash = currentModelHash;
+                _lastPlayerEffectsModelCheckTime = now;
+            }
 
             // These natives are explicitly frame-scoped and must run every frame.
             if (_superJump) Game.Player.SetSuperJumpThisFrame();
@@ -634,8 +730,9 @@ namespace AvernesTreiner.Modules
                 }
             }
 
-            // Reapply all three protagonist stat slots once per second. Values are written
-            // unconditionally so stale stat reads cannot suppress a required correction.
+            // Keep the active protagonist's special-ability meter full at a bounded cadence.
+            // Skill stats for all three heroes are initialized once; only the active hero's
+            // skill stats are refreshed periodically below.
             if (_maxStatsEnabled && now - _lastMaxStatsAbilityRefillTime >= 500)
             {
                 _lastMaxStatsAbilityRefillTime = now;
@@ -645,11 +742,35 @@ namespace AvernesTreiner.Modules
                     Function.Call(Hash.SPECIAL_ABILITY_FILL_METER, Game.Player, true);
             }
 
-            // All three protagonists are written when Max Stats is enabled. Rewriting
-            // 24 persistent stats every second is unnecessary; the active hero is
-            // refreshed only when the protagonist/ped changes.
+            // Configured Max Stats is applied once at startup (or on a settings
+            // transition) only after a valid active protagonist is available.
+            if (_maxStatsEnabled && !_maxStatsApplied)
+            {
+                try
+                {
+                    MaxAllCharacterStats();
+                    _lastStatsPedHandle = player.Handle;
+                    _lastStatsModelHash = _currentPlayerModelHash;
+                    _lastActiveStatsRefreshTime = now == 0 ? 1 : now;
+                }
+                catch (Exception ex)
+                {
+                    _maxStatsEnabled = false;
+                    _maxStatsApplied = false;
+                    ConfigManager.SetBool("Player", "MaxAllStatsEnabled", false);
+                    DiagnosticsManager.LogException("PlayerStats.Initialize", ex);
+                    ConfigManager.Notify(Localization.Get("Player", "MaxStatsFailed", "~r~Max Stats could not be applied. The setting was not enabled."));
+                }
+            }
+
+            // Refresh only the active protagonist every 15 seconds to preserve the
+            // Max Stats guarantee without rewriting all 24 persistent stats each second.
+            bool activeStatsRefreshDue = _lastActiveStatsRefreshTime == 0 ||
+                now < _lastActiveStatsRefreshTime || now - _lastActiveStatsRefreshTime >= 15000;
             if (_maxStatsEnabled &&
-                (player.Handle != _lastStatsPedHandle || _currentPlayerModelHash != _lastStatsModelHash))
+                (player.Handle != _lastStatsPedHandle ||
+                 _currentPlayerModelHash != _lastStatsModelHash ||
+                 activeStatsRefreshDue))
             {
                 string activePrefix = GetCharacterStatPrefix(_currentPlayerModelHash);
                 if (!string.IsNullOrEmpty(activePrefix))
@@ -659,6 +780,7 @@ namespace AvernesTreiner.Modules
                     ApplyStatsForPrefix(activePrefix, ref activeUpdated, ref activeVerified);
                     _lastStatsPedHandle = player.Handle;
                     _lastStatsModelHash = _currentPlayerModelHash;
+                    _lastActiveStatsRefreshTime = now == 0 ? 1 : now;
                 }
             }
 
@@ -677,8 +799,14 @@ namespace AvernesTreiner.Modules
 
             // Persistent effects are applied once per active ped (or on toggle/reload),
             // not reissued on every maintenance tick.
-            if (IsGodModeActive && _lastGodModePedHandle != player.Handle)
+            if (IsGodModeActive &&
+                (_lastGodModePedHandle != player.Handle ||
+                 now < _lastGodModeMaintenanceTime ||
+                 now - _lastGodModeMaintenanceTime >= 250))
+            {
                 ApplyGodModeProtection(player, true);
+                _lastGodModeMaintenanceTime = now;
+            }
             if (_isInvisible && _lastInvisiblePedHandle != player.Handle)
             {
                 player.IsVisible = false;
