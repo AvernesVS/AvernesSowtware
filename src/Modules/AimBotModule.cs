@@ -416,7 +416,7 @@ namespace AvernesTreiner.Modules
             // Heavy trucks get a slightly larger correction because the head bone can
             // sit lower relative to the cab/window opening.
             float verticalOffset = (_cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20)
-                ? 0.45f : 0.35f;
+                ? 0.45f : 0.50f;
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
         }
 

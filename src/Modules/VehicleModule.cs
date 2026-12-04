@@ -20,10 +20,12 @@ namespace AvernesTreiner.Modules
         private MenuPool _pool;
         private bool _vehicleGodMode = ConfigManager.GetBool("Vehicle", "VehicleGodMode", false);
         private bool _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
-        private const float NitroMaximumSpeedMetersPerSecond = 500.0f; // 1800 km/h
-        private const float NitroForceMagnitude = 28.0f;
+        private const float NitroMaximumSpeedMetersPerSecond = 360.0f; // 1296 km/h hard ceiling
+        private const float NitroTargetSpeedMetersPerSecond = 320.0f; // 1152 km/h controlled target
+        private const float NitroSpeedRampMetersPerSecondSquared = 10.0f;
         private Vehicle _nitroVehicle;
         private int _nitroVehicleModelHash;
+        private int _lastNitroUpdateTime;
         private bool _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
         private bool _vehicleJump = ConfigManager.GetBool("Vehicle", "VehicleJump", false);
         private bool _speedometer = ConfigManager.GetBool("Vehicle", "Speedometer", false);
@@ -690,8 +692,20 @@ namespace AvernesTreiner.Modules
             else if (vehicleClass == 6) wheelType = 0;     // Sport
             else if (vehicleClass == 8 || vehicleClass == 13) wheelType = 6; // Bike
 
-            // Set wheel category before installing the best compatible rim.
-            try { Function.Call((Hash)0x487EB21CC7295BA1, vehicle.Handle, wheelType); }
+            // Set wheel category before installing the best compatible rim. Some add-on
+            // vehicles reject specialized wheel categories; fall back to Sport when no
+            // front-wheel options are exposed after the selection.
+            try
+            {
+                Function.Call((Hash)0x487EB21CC7295BA1, vehicle.Handle, wheelType);
+                if (wheelType != 0 && vehicle.GetModCount(VehicleMod.FrontWheels) <= 0)
+                {
+                    wheelType = 0;
+                    Function.Call((Hash)0x487EB21CC7295BA1, vehicle.Handle, wheelType);
+                    DiagnosticsManager.LogWarning("Vehicle.MaxTuning.Wheels",
+                        "Selected wheel category was unsupported; using Sport wheels.");
+                }
+            }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Wheels", ex); }
 
             foreach (VehicleMod mod in Enum.GetValues(typeof(VehicleMod)))
@@ -704,12 +718,19 @@ namespace AvernesTreiner.Modules
                     int count = vehicle.GetModCount(mod);
                     if (count > 0) vehicle.SetMod(mod, count - 1, false);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Vehicle.MaxTuning.Mod." + mod, ex);
+                }
             }
 
             foreach (VehicleToggleMod toggle in Enum.GetValues(typeof(VehicleToggleMod)))
             {
-                try { vehicle.ToggleMod(toggle, true); } catch { }
+                try { vehicle.ToggleMod(toggle, true); }
+                catch (Exception ex)
+                {
+                    DiagnosticsManager.LogException("Vehicle.MaxTuning.Toggle." + toggle, ex);
+                }
             }
 
             // Visual max-tuning defaults: full blackout tint, yellow plate with black lettering,
@@ -1620,6 +1641,7 @@ namespace AvernesTreiner.Modules
 
             _nitroVehicle = null;
             _nitroVehicleModelHash = 0;
+            _lastNitroUpdateTime = 0;
         }
 
         private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool active)
@@ -1880,27 +1902,33 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro temporarily raises the vehicle speed ceiling while NumPad0 is held.
-                    // The native is reset on release, vehicle exit/switch, settings reload and abort.
+                    // Nitro raises the speed ceiling and smoothly ramps forward speed.
+                    // It does not apply a frame-by-frame force, which previously caused a sharp
+                    // acceleration spike and made the practical top speed depend on handling drag.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
                     MaintainNitroSpeedLimit(v, nitroActive);
                     if (nitroActive)
                     {
-                        float currentSpeed = v.Speed;
-                        Vector3 forward = v.ForwardVector;
-                        if (!float.IsNaN(currentSpeed) && !float.IsInfinity(currentSpeed) &&
-                            currentSpeed < NitroMaximumSpeedMetersPerSecond &&
-                            !float.IsNaN(forward.X) && !float.IsInfinity(forward.X) &&
-                            !float.IsNaN(forward.Y) && !float.IsInfinity(forward.Y))
+                        int nitroNow = Game.GameTime;
+                        int elapsedMs = (_lastNitroUpdateTime == 0 || nitroNow < _lastNitroUpdateTime)
+                            ? 0 : nitroNow - _lastNitroUpdateTime;
+                        _lastNitroUpdateTime = nitroNow;
+
+                        // Respect braking/reverse input; clamp elapsed time to prevent a speed jump
+                        // after a game hitch or a long frame.
+                        bool braking = Game.IsControlPressed(0, GTA.Control.VehicleBrake) ||
+                            Game.IsKeyPressed(Keys.S);
+                        if (!braking && v.CurrentGear > 0 && elapsedMs > 0)
                         {
-                            float horizontalLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y);
-                            if (horizontalLength > 0.001f && !float.IsNaN(horizontalLength) && !float.IsInfinity(horizontalLength))
+                            float currentSpeed = v.Speed;
+                            if (!float.IsNaN(currentSpeed) && !float.IsInfinity(currentSpeed) &&
+                                currentSpeed >= 0.0f && currentSpeed < NitroTargetSpeedMetersPerSecond)
                             {
-                                Vector3 horizontalForce = new Vector3(
-                                    forward.X / horizontalLength * NitroForceMagnitude,
-                                    forward.Y / horizontalLength * NitroForceMagnitude,
-                                    0.0f);
-                                v.ApplyForce(horizontalForce);
+                                float deltaSeconds = Math.Min(elapsedMs, 50) / 1000.0f;
+                                float nextSpeed = Math.Min(NitroTargetSpeedMetersPerSecond,
+                                    currentSpeed + NitroSpeedRampMetersPerSecondSquared * deltaSeconds);
+                                if (nextSpeed > currentSpeed)
+                                    Function.Call((Hash)0xAB54A438726D25D5, v.Handle, nextSpeed);
                             }
                         }
                     }
@@ -1931,7 +1959,8 @@ namespace AvernesTreiner.Modules
                     }
 
                     // Auto-Flip (if upside down)
-                    if (_autoFlip && currentTime - _lastAutoFlipTime >= 100)
+                    if (_autoFlip && !nitroActive && !_autopilotActive && v.Speed < 20.0f &&
+                        currentTime - _lastAutoFlipTime >= 100)
                     {
                         _lastAutoFlipTime = currentTime;
                         if (!Function.Call<bool>(Hash.IS_ENTITY_IN_AIR, v.Handle) &&
@@ -2035,11 +2064,11 @@ namespace AvernesTreiner.Modules
                                 }
 
                                 // Re-issue the driving task at a bounded interval.
-                                if (stuckDuration > 2500 && currentTime - _lastAutopilotReissueTime >= 2500)
+                                if (stuckDuration > 5000 && currentTime - _lastAutopilotReissueTime >= 5000)
                                 {
                                     _lastAutopilotReissueTime = currentTime;
-                                    v.Speed = 8.0f;
-                                    v.ApplyForce(v.ForwardVector * 2.0f);
+                                    // Re-issue navigation without forcibly changing velocity. The
+                                    // previous speed/force kick made the vehicle jerk against walls.
 
                                     Function.Call(Hash.SET_DRIVER_AGGRESSIVENESS, player.Handle, _autopilotAggressiveness);
                                     Function.Call(Hash.SET_DRIVE_TASK_DRIVING_STYLE, player.Handle, _autopilotStyle);
@@ -2080,14 +2109,16 @@ namespace AvernesTreiner.Modules
                         if (Game.GameTime - _autopilotStartTime > 1500)
                         {
                             // 1. Horn key
-                            if (Game.IsControlJustPressed(0, GTA.Control.VehicleHorn) || Game.IsKeyPressed(Keys.E))
+                            if (!_hornJump &&
+                                (Game.IsControlJustPressed(0, GTA.Control.VehicleHorn) || Game.IsKeyPressed(Keys.E)))
                             {
                                 CancelAutopilot(true, "~g~Autopilot cancelled by horn.");
                                 return;
                             }
 
                             // 2. Handbrake
-                            if (Game.IsControlJustPressed(0, GTA.Control.VehicleHandbrake) || Game.IsKeyPressed(Keys.Space))
+                            if ((!_vehicleJump && Game.IsControlJustPressed(0, GTA.Control.VehicleHandbrake)) ||
+                                (!_vehicleJump && Game.IsKeyPressed(Keys.Space)))
                             {
                                 CancelAutopilot(true, "~g~Handbrake engaged: Manual control restored.");
                                 return;

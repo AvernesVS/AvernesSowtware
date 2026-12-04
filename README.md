@@ -1,6 +1,21 @@
-# AvernesTreiner v0.9.36
+# AvernesTreiner v0.9.37
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+
+## v0.9.37 — Nitro speed control and vehicle reliability
+
+Manual regression checklist: [docs/QA-0.9.37.md](docs/QA-0.9.37.md).
+
+- **Nitro speed:** replaces the frame-by-frame force spike with a time-based forward-speed ramp (10 m/s²) toward 320 m/s (1152 km/h), under a 360 m/s safety ceiling. Braking and reverse are respected; releasing Nitro restores the temporary speed cap without snapping the current speed.
+- **Aim Bot:** raises the normal-car occupant aim offset to 0.50 m; the heavy-truck correction remains 0.45 m.
+- **Vehicle controls:** Space and horn no longer cancel autopilot when their respective jump features are enabled.
+- **Autopilot recovery:** removes forced velocity kicks and spaces stuck-route task reissues to five seconds.
+- **Auto-Flip:** no longer resets vehicle rotation during Nitro, autopilot, or high-speed travel.
+- **Max Tuning diagnostics:** reports per-slot failures and falls back to Sport wheels when a selected wheel category is unsupported.
+- Existing menu items, config keys, saved data formats and unrelated modules are retained.
+
+**Verification:** CI compilation, regression assertions, localization checks and installer/source archive validation are required. High-speed GTA physics, crash resistance and aim accuracy still require in-game testing.
 
 ## v0.9.35 — Aim Bot reliability
 
