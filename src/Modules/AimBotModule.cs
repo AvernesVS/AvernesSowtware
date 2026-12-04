@@ -232,7 +232,7 @@ namespace AvernesTreiner.Modules
                 return IsFinite(cameraPosition.X) && IsFinite(cameraPosition.Y) &&
                     IsFinite(cameraPosition.Z) && IsFinite(cameraDirection.X) &&
                     IsFinite(cameraDirection.Y) && IsFinite(cameraDirection.Z) &&
-                    cameraDirection.LengthSquared() > 0.0001f;
+                    (cameraDirection.X * cameraDirection.X + cameraDirection.Y * cameraDirection.Y + cameraDirection.Z * cameraDirection.Z) > 0.0001f;
             }
             catch
             {
