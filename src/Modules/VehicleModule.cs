@@ -1575,16 +1575,8 @@ namespace AvernesTreiner.Modules
 
         private void RestoreNitroSpeedLimit()
         {
-            if (_nitroVehicle != null)
-            {
-                try
-                {
-                    if (_nitroVehicle.Exists() &&
-                        Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
-                        _nitroVehicle.MaxSpeed = _nitroOriginalMaxSpeed;
-                }
-                catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
-            }
+            // Nitro no longer writes Vehicle.MaxSpeed. Leaving the game's handling limit
+            // untouched avoids a hard ceiling and prevents a speed clamp when NumPad0 is released.
             _nitroVehicle = null;
             _nitroVehicleModelHash = 0;
             _nitroOriginalMaxSpeed = 0.0f;
@@ -1592,29 +1584,19 @@ namespace AvernesTreiner.Modules
 
         private void MaintainNitroSpeedLimit(Vehicle vehicle, bool enabled)
         {
-            if (vehicle == null || !vehicle.Exists())
+            if (vehicle == null || !vehicle.Exists() || !enabled)
             {
                 RestoreNitroSpeedLimit();
                 return;
             }
 
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
-            if (!enabled)
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
             if (_nitroVehicle == null || !_nitroVehicle.Exists() ||
                 _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
             {
                 RestoreNitroSpeedLimit();
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
-                _nitroOriginalMaxSpeed = Function.Call<float>((Hash)0x53AF99BAA671CA47, vehicle.Handle);
-                // Keep the higher cap for as long as Nitro is enabled, not just while NumPad0
-                // is held. Restoring the stock cap on key-up abruptly clamps a fast vehicle.
-                vehicle.MaxSpeed = 400.0f;
             }
         }
 
@@ -1904,8 +1886,8 @@ namespace AvernesTreiner.Modules
                         if (horizontalLength > 0.001f)
                         {
                             Vector3 horizontalForce = new Vector3(
-                                forward.X / horizontalLength * 2.1f,
-                                forward.Y / horizontalLength * 2.1f,
+                                forward.X / horizontalLength * 2.31f,
+                                forward.Y / horizontalLength * 2.31f,
                                 0.0f);
                             v.ApplyForce(horizontalForce);
                         }
@@ -1957,10 +1939,10 @@ namespace AvernesTreiner.Modules
                         int gear = v.CurrentGear;
                         string gearText = (gear == 0) ? "R" : gear.ToString();
                         string gearLabel = Localization.Get("Vehicle", "GearLabel", "Gear");
-                        string caption = string.Format("{0:0} {1}  |  {2}: {3}", speedVal, unitStr, gearLabel, gearText);
+                        string caption = string.Format("{0:0} {1}\n{2}: {3}", speedVal, unitStr, gearLabel, gearText);
                         if (_speedometerText == null)
                         {
-                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 200, UI.HEIGHT - 70), 0.6f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
+                            _speedometerText = new UIText(caption, new System.Drawing.Point(UI.WIDTH - 110, UI.HEIGHT - 92), 0.5f, System.Drawing.Color.FromArgb(255, 0, 230, 255), GTA.Font.ChaletComprimeCologne, false, true, true);
                             _lastSpeedometerCaption = caption;
                         }
                         else if (!string.Equals(_lastSpeedometerCaption, caption, StringComparison.Ordinal))
