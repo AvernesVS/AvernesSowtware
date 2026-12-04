@@ -36,7 +36,6 @@ namespace AvernesTreiner.Modules
         private bool _superTorque = ConfigManager.GetBool("Vehicle", "SuperTorque", false);
         private Vehicle _nitroVehicle;
         private int _nitroVehicleModelHash;
-        private float _nitroOriginalMaxSpeed;
         private Vehicle _superTorqueVehicle;
         private int _superTorqueVehicleModelHash;
         private float _superTorqueOriginalMultiplier;
@@ -1573,20 +1572,19 @@ namespace AvernesTreiner.Modules
             _driftVehicleModelHash = 0;
         }
 
-        private void RestoreNitroSpeedLimit()
+        private void ClearNitroTracking()
         {
             // Nitro no longer writes Vehicle.MaxSpeed. Leaving the game's handling limit
             // untouched avoids a hard ceiling and prevents a speed clamp when NumPad0 is released.
             _nitroVehicle = null;
             _nitroVehicleModelHash = 0;
-            _nitroOriginalMaxSpeed = 0.0f;
         }
 
-        private void MaintainNitroSpeedLimit(Vehicle vehicle, bool enabled)
+        private void MaintainNitroVehicleTracking(Vehicle vehicle, bool enabled)
         {
             if (vehicle == null || !vehicle.Exists() || !enabled)
             {
-                RestoreNitroSpeedLimit();
+                ClearNitroTracking();
                 return;
             }
 
@@ -1594,7 +1592,7 @@ namespace AvernesTreiner.Modules
             if (_nitroVehicle == null || !_nitroVehicle.Exists() ||
                 _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash)
             {
-                RestoreNitroSpeedLimit();
+                ClearNitroTracking();
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
             }
@@ -1685,7 +1683,7 @@ namespace AvernesTreiner.Modules
             }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.PlayerState", ex); }
 
-            try { RestoreNitroSpeedLimit(); }
+            try { ClearNitroTracking(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.Nitro", ex); }
             try { RestoreSuperTorqueMultiplier(); }
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.Abort.SuperTorque", ex); }
@@ -1751,7 +1749,7 @@ namespace AvernesTreiner.Modules
             if (!PlayerStateService.TryGetCharacter(out player))
             {
                 if (_autopilotActive) CancelAutopilot(true);
-                RestoreNitroSpeedLimit();
+                ClearNitroTracking();
                 RestoreSuperTorqueMultiplier();
                 ClearPendingVehicleDeletion();
                 return;
@@ -1818,7 +1816,7 @@ namespace AvernesTreiner.Modules
             if (!player.IsInVehicle())
             {
                 _lastRadioControlVehicleHandle = 0;
-                RestoreNitroSpeedLimit();
+                ClearNitroTracking();
                 RestoreSuperTorqueMultiplier();
             }
 
@@ -1878,7 +1876,7 @@ namespace AvernesTreiner.Modules
                     // Nitro uses NumPad0 for thrust; keep the higher speed cap while
                     // the feature is enabled so releasing the key does not clamp speed.
                     bool nitroActive = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    MaintainNitroSpeedLimit(v, _speedBoost);
+                    MaintainNitroVehicleTracking(v, _speedBoost);
                     if (nitroActive)
                     {
                         Vector3 forward = v.ForwardVector;
