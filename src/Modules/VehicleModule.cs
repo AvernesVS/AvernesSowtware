@@ -20,8 +20,8 @@ namespace AvernesTreiner.Modules
         private MenuPool _pool;
         private bool _vehicleGodMode = ConfigManager.GetBool("Vehicle", "VehicleGodMode", false);
         private bool _speedBoost = ConfigManager.GetBool("Vehicle", "SpeedBoost", false);
-        private const float NitroMaximumSpeedMetersPerSecond = 416.67f; // 1500 km/h
-        private const float NitroForceMagnitude = 6.93f;
+        private const float NitroMaximumSpeedMetersPerSecond = 500.0f; // 1800 km/h
+        private const float NitroForceMagnitude = 28.0f;
         private Vehicle _nitroVehicle;
         private int _nitroVehicleModelHash;
         private bool _hornJump = ConfigManager.GetBool("Vehicle", "HornJump", false);
