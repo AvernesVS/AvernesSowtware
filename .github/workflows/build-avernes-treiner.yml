@@ -123,6 +123,8 @@ jobs:
           $uninstallerSource = Get-Content (Join-Path $root 'installer\UNINSTALL.bat') -Raw
           if ($uninstallerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $uninstallerSource -notmatch 'DocumentsData' -or $uninstallerSource -notmatch 'WeaponInventory.json' -or $uninstallerSource -notmatch 'Favorites.json' -or $uninstallerSource -notmatch 'LegacyGameData' -or $uninstallerSource -notmatch 'admin_required') { throw 'Uninstaller must back up Documents user data and legacy game-local data before removing files.' }
           if ($installerSource -notmatch 'set "VERSION=0.9.38"' -or $uninstallerSource -notmatch 'set "VERSION=0.9.38"' -or $installerSource -notmatch 'title AvernesTreiner v%VERSION%' -or $uninstallerSource -notmatch 'title AvernesTreiner v%VERSION%') { throw 'Installer and uninstaller must read the canonical VERSION file with a safe fallback.' }
+          $installerReadme = Get-Content (Join-Path $root 'installer\README.txt') -Raw
+          if ($installerReadme -notmatch '# Установка AvernesTreiner 0.9.38' -or $installerReadme -notmatch '## Изменения версии 0.9.38' -or $installerReadme -notmatch 'QA-0.9.38.md') { throw 'Installer README must identify the current version and its QA checklist.' }
           $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
           if ($version -ne '0.9.38') { throw "Expected canonical release version 0.9.38, found $version." }
           $configManagerSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
