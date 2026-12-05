@@ -760,10 +760,10 @@ namespace AvernesTreiner.Modules
         {
             spawnPosition = Vector3.Zero;
             if (player == null || !player.Exists()) return false;
-            float[] offsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
-            for (int i = 0; i < offsets.Length; i++)
+            float[] forwardOffsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
+            for (int i = 0; i < forwardOffsets.Length; i++)
             {
-                Vector3 candidate = player.Position + player.ForwardVector * offsets[i];
+                Vector3 candidate = player.Position + player.ForwardVector * forwardOffsets[i];
                 float probeZ = player.Position.Z + 50.0f;
                 Function.Call((Hash)0x07503F7948F491A7, candidate.X, candidate.Y, probeZ);
                 using (OutputArgument groundZ = new OutputArgument())
