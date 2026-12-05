@@ -1,7 +1,21 @@
-# AvernesTreiner v0.9.38
+# AvernesTreiner v0.9.39
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
+
+## v0.9.39 — Nitro torque and reverse-drive correction
+
+Manual regression checklist: [docs/QA-0.9.39.md](docs/QA-0.9.39.md).
+
+- **Nitro torque:** uses GTA's frame-driven torque native (1.8x) instead of treating a top-speed percentage as a torque multiplier.
+- **Nitro top speed:** temporarily applies a 700% drivetrain/top-speed change and a 500 m/s safety ceiling while an actual drive input is held. It never writes current velocity or applies a launch force.
+- **Reverse:** Nitro works with S when the transmission reports reverse gear (0). S in a forward gear remains braking and does not receive Nitro power.
+- **Super Torque:** uses a separate 1.5x torque value; Nitro takes priority while active, then Super Torque resumes.
+- **Cleanup:** speed and drivetrain changes are restored on release, vehicle switch/exit and module abort.
+- **Auto-Flip:** only suppressed while Nitro torque is actively being applied; high-speed and autopilot safeguards remain.
+- Existing menu/config keys, aim correction, autopilot fixes, saved data formats and unrelated modules are retained.
+
+**Verification:** CI must pass compilation, regression assertions, localization checks and installer/source archive validation. Actual acceleration, speed and vehicle stability still require GTA V Legacy in-game testing.
 
 ## v0.9.38 — Engine-powered Nitro and vehicle aim correction
 

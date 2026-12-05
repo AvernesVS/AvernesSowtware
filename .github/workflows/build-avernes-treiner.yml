@@ -1,9 +1,9 @@
-name: Build AvernesTreiner v0.9.38 (.NET Framework 4.8)
+name: Build AvernesTreiner v0.9.39 (.NET Framework 4.8)
 on:
   pull_request:
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   push:
-    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33', 'avernes-treiner-v0.9.37-from-v0.9.36', 'avernes-treiner-v0.9.38-from-v0.9.37']
+    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33', 'avernes-treiner-v0.9.37-from-v0.9.36', 'avernes-treiner-v0.9.38-from-v0.9.37', 'avernes-treiner-v0.9.39-from-v0.9.38']
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   workflow_dispatch:
 permissions:
@@ -81,7 +81,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Compilation failed: exit code $LASTEXITCODE." }
           if (-not (Test-Path $dll) -or (Get-Item $dll).Length -lt 10000) { throw 'Compiled DLL is missing or unexpectedly small.' }
           Get-FileHash $dll -Algorithm SHA256 | Format-List | Out-String | Write-Host
-      - name: Validate resources and build v0.9.38 installer ZIP
+      - name: Validate resources and build v0.9.39 installer ZIP
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -90,7 +90,7 @@ jobs:
           $payload = Join-Path $stage 'files'
           $runtime = Join-Path $payload 'scripts\AvernesTreiner'
           $scripts = Join-Path $payload 'scripts'
-          $zip = Join-Path $PWD 'AvernesTreiner-0.9.38-GTA5-Legacy.zip'
+          $zip = Join-Path $PWD 'AvernesTreiner-0.9.39-GTA5-Legacy.zip'
           New-Item -ItemType Directory -Path $runtime -Force | Out-Null
           New-Item -ItemType Directory -Path $scripts -Force | Out-Null
           Copy-Item -Path (Join-Path $root 'resources\*') -Destination $runtime -Recurse
@@ -107,8 +107,8 @@ jobs:
           foreach ($f in $required) { if (-not (Test-Path (Join-Path $stage $f))) { throw "Missing installer file: $f" } }
           $english = Get-Content (Join-Path $runtime 'Languages\en-US.ini') -Raw
           $russian = Get-Content (Join-Path $runtime 'Languages\ru-RU.ini') -Raw
-          if ($english -notmatch 'MenuSubtitle=v0.9.38' -or $russian -notmatch 'MenuSubtitle=v0.9.38') { throw 'Both language files must identify v0.9.38.' }
-          if ($english -notmatch 'VersionLabel=Version: v0.9.38' -or $russian -notmatch 'VersionLabel=Версия: v0.9.38') { throw 'Both language files must show the correct v0.9.38 version label.' }
+          if ($english -notmatch 'MenuSubtitle=v0.9.39' -or $russian -notmatch 'MenuSubtitle=v0.9.39') { throw 'Both language files must identify v0.9.39.' }
+          if ($english -notmatch 'VersionLabel=Version: v0.9.39' -or $russian -notmatch 'VersionLabel=Версия: v0.9.39') { throw 'Both language files must show the correct v0.9.39 version label.' }
           $englishKeys = [regex]::Matches($english, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
           $russianKeys = [regex]::Matches($russian, '(?m)^([^=\r\n]+)=') | ForEach-Object { $_.Groups[1].Value }
           $missingRussian = @($englishKeys | Where-Object { $_ -notin $russianKeys })
@@ -122,20 +122,20 @@ jobs:
           if ($installerSource -notmatch 'AvernesTrainer_Backup' -or $installerSource -notmatch 'AvernesTreiner_Backup' -or $installerSource -notmatch 'USERDATA' -or $installerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $installerSource -notmatch 'WeaponInventory.json' -or $installerSource -notmatch 'Favorites.json' -or $installerSource -notmatch 'AvernesBags' -or $installerSource -notmatch 'ScriptHookV.dll' -or $installerSource -notmatch 'ScriptHookVDotNet2.dll' -or $installerSource -notmatch 'NativeUI.dll' -or $installerSource -notmatch '528040' -or $installerSource -notmatch 'admin_required') { throw 'Installer dependency, elevation, legacy migration or Documents backup checks are missing.' }
           $uninstallerSource = Get-Content (Join-Path $root 'installer\UNINSTALL.bat') -Raw
           if ($uninstallerSource -notmatch "GetFolderPath\('MyDocuments'\)" -or $uninstallerSource -notmatch 'DocumentsData' -or $uninstallerSource -notmatch 'WeaponInventory.json' -or $uninstallerSource -notmatch 'Favorites.json' -or $uninstallerSource -notmatch 'LegacyGameData' -or $uninstallerSource -notmatch 'admin_required') { throw 'Uninstaller must back up Documents user data and legacy game-local data before removing files.' }
-          if ($installerSource -notmatch 'set "VERSION=0.9.38"' -or $uninstallerSource -notmatch 'set "VERSION=0.9.38"' -or $installerSource -notmatch 'title AvernesTreiner v%VERSION%' -or $uninstallerSource -notmatch 'title AvernesTreiner v%VERSION%') { throw 'Installer and uninstaller must read the canonical VERSION file with a safe fallback.' }
+          if ($installerSource -notmatch 'set "VERSION=0.9.39"' -or $uninstallerSource -notmatch 'set "VERSION=0.9.39"' -or $installerSource -notmatch 'title AvernesTreiner v%VERSION%' -or $uninstallerSource -notmatch 'title AvernesTreiner v%VERSION%') { throw 'Installer and uninstaller must read the canonical VERSION file with a safe fallback.' }
           $version = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
-          if ($version -ne '0.9.38') { throw "Expected canonical release version 0.9.38, found $version." }
+          if ($version -ne '0.9.39') { throw "Expected canonical release version 0.9.39, found $version." }
           $configManagerSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           $configIniSource = Get-Content (Join-Path $root 'resources\Config.ini') -Raw
-          if ($configManagerSource -notmatch 'v0.9.38' -or $configIniSource -notmatch 'Version=v0.9.38' -or $english -notmatch 'MenuSubtitle=v0.9.38' -or $russian -notmatch 'MenuSubtitle=v0.9.38') { throw 'Runtime config and localization version markers must match VERSION.' }
+          if ($configManagerSource -notmatch 'v0.9.39' -or $configIniSource -notmatch 'Version=v0.9.39' -or $english -notmatch 'MenuSubtitle=v0.9.39' -or $russian -notmatch 'MenuSubtitle=v0.9.39') { throw 'Runtime config and localization version markers must match VERSION.' }
           $buildScript = Get-Content (Join-Path $root 'src\build.bat') -Raw
-          if ($buildScript -notmatch 'set "VERSION=0.9.38"' -or $buildScript -notmatch '%~dp0..\\VERSION') { throw 'Local build script must read the canonical VERSION file with a safe fallback.' }
+          if ($buildScript -notmatch 'set "VERSION=0.9.39"' -or $buildScript -notmatch '%~dp0..\\VERSION') { throw 'Local build script must read the canonical VERSION file with a safe fallback.' }
           $readmeSource = Get-Content (Join-Path $root 'README.md') -Raw
-          if ($readmeSource -notmatch '# AvernesTreiner v0.9.38' -or $readmeSource -notmatch 'QA-0.9.38.md') { throw 'README release metadata or regression checklist is missing.' }
+          if ($readmeSource -notmatch '# AvernesTreiner v0.9.39' -or $readmeSource -notmatch 'QA-0.9.39.md') { throw 'README release metadata or regression checklist is missing.' }
           # Audit guard: the localization parser must preserve intentional suffix spaces.
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           if ($configSource -notmatch 'rawLine\.TrimStart' -or $configSource -notmatch 'Substring\(separator \+ 1\)\.TrimStart\(\)') { throw 'Localization parser must preserve intentional trailing spaces in values.' }
-          if ($configSource -notmatch 'Version=v0.9.38' -or $configSource -notmatch 'ResolveUserDataDirectory' -or $configSource -notmatch 'UserDataDirectoryPath' -or $configSource -notmatch 'Persist feature toggles immediately' -or $configSource -notmatch '\.bak' -or $configSource -notmatch 'File.Copy\(backupPath, _configPath, true\)' -or $configSource -notmatch 'ScriptSettings.Load\(backupPath\)' -or $configSource -notmatch 'PreserveCorruptConfigFile' -or $configSource -notmatch 'Config.ini.bak' -or $configSource -notmatch 'SavedVehicles.json.bak' -or $configSource -notmatch 'WeaponInventory.json.bak' -or $configSource -notmatch 'Favorites.json.bak') { throw 'Persistent settings, backup validation, corrupt-file preservation or legacy backup migration is missing.' }
+          if ($configSource -notmatch 'Version=v0.9.39' -or $configSource -notmatch 'ResolveUserDataDirectory' -or $configSource -notmatch 'UserDataDirectoryPath' -or $configSource -notmatch 'Persist feature toggles immediately' -or $configSource -notmatch '\.bak' -or $configSource -notmatch 'File.Copy\(backupPath, _configPath, true\)' -or $configSource -notmatch 'ScriptSettings.Load\(backupPath\)' -or $configSource -notmatch 'PreserveCorruptConfigFile' -or $configSource -notmatch 'Config.ini.bak' -or $configSource -notmatch 'SavedVehicles.json.bak' -or $configSource -notmatch 'WeaponInventory.json.bak' -or $configSource -notmatch 'Favorites.json.bak') { throw 'Persistent settings, backup validation, corrupt-file preservation or legacy backup migration is missing.' }
           $weaponSource = Get-Content (Join-Path $root 'src\Modules\WeaponModule.cs') -Raw
           if ($weaponSource -notmatch 'WeaponInventoryPath \+ ".corrupt-"' -or $weaponSource -notmatch 'File.Copy\(candidate, WeaponInventoryPath, true\)' -or $weaponSource -notmatch '_inventoryStorageRecoveryRequired = true') { throw 'Weapon inventory recovery must preserve a corrupt primary and block unsafe writes.' }
           if ($weaponSource -notmatch 'TrackAffectedWeaponPed' -or $weaponSource -notmatch '_affectedWeaponPedModelHashes' -or $weaponSource -notmatch 'expectedModelHash') { throw 'Weapon cleanup must validate model fingerprints before touching recycled ped handles.' }
@@ -177,8 +177,12 @@ jobs:
           if ($vehicleSource -match 'Model\.Request\(\s*\d+|rampModel\.Request\(\s*\d+') { throw 'Vehicle and ramp model streaming must not use blocking Request(timeout).' }
           foreach ($safeDeleteToken in @('BeginDeleteCurrentVehicle','ProcessPendingCurrentVehicleDeletion','VehicleDeleteMissionBlocked','GET_VEHICLE_NUMBER_OF_PASSENGERS','GET_PED_IN_VEHICLE_SEAT','D3DBCE61A490BE02','ClearPendingVehicleDeletion')) { if ($vehicleSource -notmatch [regex]::Escape($safeDeleteToken)) { throw "Exit-first vehicle deletion guard missing: $safeDeleteToken" } }
           foreach ($vehiclePerfToken in @('MaximumSpawnedRamps = 10','CleanupTrackedRamps','_lastVehicleGodModeMaintenanceTime','_knownDriftVehicleModelHashes','_speedometerText','_autopilotHudText','_godModeVehicleModelHash','_driftVehicleModelHash')) { if ($vehicleSource -notmatch [regex]::Escape($vehiclePerfToken)) { throw "Vehicle performance/lifecycle check missing: $vehiclePerfToken" } }
-          foreach ($nitroToken in @('NitroMaximumSpeedMetersPerSecond = 360.0f','NitroEnginePowerMultiplier = 12.0f','SuperTorquePowerMultiplier = 3.0f','MaintainNitroSpeedLimit(v, nitroActive)','MaintainSuperTorqueMultiplier(v, torqueActive, nitroPowerActive)','RestoreNitroSpeedLimit()','0xBAA045B4E42F3C06','vehicle.EnginePowerMultiplier = nitroActive','Vehicle.Abort.Nitro')) { if ($vehicleSource -notmatch [regex]::Escape($nitroToken)) { throw "Engine-powered Nitro, shared multiplier arbitration or speed-ceiling restoration check missing: $nitroToken" } }
-          if ($vehicleSource -match '0xAB54A438726D25D5|NitroTargetSpeedMetersPerSecond|NitroSpeedRampMetersPerSecondSquared|Math\.Min\(elapsedMs, 50\)' -or $vehicleSource -match 'NitroForceMagnitude|v\.ApplyForce\(horizontalForce\)') { throw 'Nitro must not set forward speed or apply a frame-based force.' }
+           foreach ($nitroToken in @('NitroMaximumSpeedMetersPerSecond = 500.0f','NitroTopSpeedPercentChange = 700.0f','NitroTorqueMultiplier = 1.8f','SuperTorqueTorqueMultiplier = 1.5f','MaintainNitroSpeedLimit(v, nitroPowerActive)','MaintainSuperTorqueMultiplier(v, torqueActive, nitroPowerActive)','0xB59E4BD37AE292DB','0x93A3996368C94158','0xBAA045B4E42F3C06','Vehicle.Abort.Nitro')) { if ($vehicleSource -notmatch [regex]::Escape($nitroToken)) { throw "Nitro torque/top-speed, arbitration or restoration check missing: $nitroToken" } }
+           if ($vehicleSource -match '0xAB54A438726D25D5|SET_VEHICLE_FORWARD_SPEED|NitroTargetSpeedMetersPerSecond|NitroSpeedRampMetersPerSecondSquared|EnginePowerMultiplier = nitroActive' -or $vehicleSource -match 'NitroForceMagnitude|v\.ApplyForce\(horizontalForce\)') { throw 'Nitro must not set current vehicle velocity or apply a frame-based force.' }
+           if ($vehicleSource -notmatch 'reverseInput = braking && v\.CurrentGear == 0' -or $vehicleSource -notmatch 'forwardInput = accelerating && !braking && v\.CurrentGear > 0' -or $vehicleSource -notmatch 'nitroActive && driveInput') { throw 'Nitro must distinguish reverse input from braking in a forward gear.' }
+           if ($vehicleSource -notmatch '0x93A3996368C94158, _nitroVehicle.Handle, 0.0f' -or $vehicleSource -notmatch '0xBAA045B4E42F3C06, _nitroVehicle.Handle, 0.0f') { throw 'Nitro drivetrain and speed-cap changes must be restored on release.' }
+           if ($vehicleSource -notmatch 'GET_ENTITY_MODEL, _nitroVehicle.Handle\) == _nitroVehicleModelHash' -or $vehicleSource -notmatch 'Vehicle.NitroRestore') { throw 'Nitro cleanup must verify the model fingerprint before restoring a recycled entity handle.' }
+           if ($vehicleSource -notmatch '_autoFlip && !nitroPowerActive') { throw 'Auto-Flip must be suspended only while Nitro torque is actively applied.' }
           if ($vehicleSource -notmatch '!_hornJump' -or $vehicleSource -notmatch '!_vehicleJump' -or $vehicleSource -notmatch 'stuckDuration > 5000' -or $vehicleSource -match 'v\.Speed = 8\.0f') { throw 'Vehicle jump/horn key conflicts or autopilot forced-speed recovery regressed.' }
           
           if ($vehicleSource -notmatch 'UI\.WIDTH - 110' -or $vehicleSource -notmatch 'UI\.HEIGHT - 92' -or $vehicleSource -notmatch '0\.5f, System\.Drawing\.Color') { throw 'Speedometer layout must use the compact, repositioned HUD.' }
@@ -218,7 +222,7 @@ jobs:
           $configSource = Get-Content (Join-Path $root 'src\Core\ConfigManager.cs') -Raw
           if ($configSource -notmatch 'public static void Notify\(string message\)' -or $configSource -notmatch 'GetBool\("General", "ActionNotifications", true\)' -or $configSource -notmatch 'ActionNotifications=true') { throw 'Configurable action notification routing is missing.' }
           if ($settingsSource -notmatch 'ActionNotifications' -or $settingsSource -notmatch 'ConfigManager.SetBool\("General", "ActionNotifications", state\)') { throw 'Action notification toggle is missing from Settings.' }
-          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('ActionNotifications','ActionNotificationsDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing v0.9.38 localization key: $key" } } }
+          foreach ($languageFile in @($english, $russian)) { foreach ($key in @('ActionNotifications','ActionNotificationsDesc')) { if ($languageFile -notmatch ('(?m)^' + $key + '=')) { throw "Missing v0.9.39 localization key: $key" } } }
           if ($core -notmatch 'DisableMenuNavigationControls' -or $core -notmatch 'DisableFrontendPauseControl' -or $core -notmatch 'FrontendPause' -or $core -notmatch 'inputGroup <= 2' -or $core -notmatch 'DISABLE_CONTROL_ACTION' -or $core -notmatch 'EnableGameplayControls' -or $core -notmatch 'ENABLE_ALL_CONTROL_ACTIONS') { throw 'Escape pause/map suppression or menu navigation controls regression checks failed.' }
           $settingsSource = Get-Content (Join-Path $root 'src\Modules\SettingsModule.cs') -Raw
           $languageChangeHandler = [regex]::Match($settingsSource, '(?s)languageItem\.OnListChanged\s*\+=.*?\};').Value
@@ -273,7 +277,7 @@ jobs:
           $playerSource = Get-Content (Join-Path $root 'src\Modules\PlayerModule.cs') -Raw
           foreach ($token in @('IAvernesAbortableModule','public void OnAborted()','Math.Min(int.MaxValue','initialWantedIndex','new UIMenuCheckboxItem','RadioControlService.SetMobileRadioEnabled','RadioControlService.SetPlayerVehicleState','RadioControlService.RestoreAfterUnload')) { if ($playerSource -notmatch [regex]::Escape($token)) { throw "0.9.33 player safety regression check missing: $token" } }
           $vehicleSource = Get-Content (Join-Path $root 'src\Modules\VehicleModule.cs') -Raw
-          foreach ($vehicleToken in @('Vehicle.OnTick','_suppressedOnTickErrors','_autopilotDriverHandle','SET_PED_KEEP_TASK','IS_ENTITY_IN_AIR','pushLengthSquared > 0.0001f','SuperTorquePowerMultiplier = 3.0f','hudMph')) { if ($vehicleSource -notmatch [regex]::Escape($vehicleToken)) { throw "0.9.33 vehicle reliability regression check missing: $vehicleToken" } }
+          foreach ($vehicleToken in @('Vehicle.OnTick','_suppressedOnTickErrors','_autopilotDriverHandle','SET_PED_KEEP_TASK','IS_ENTITY_IN_AIR','pushLengthSquared > 0.0001f','SuperTorqueTorqueMultiplier = 1.5f','hudMph')) { if ($vehicleSource -notmatch [regex]::Escape($vehicleToken)) { throw "0.9.33 vehicle reliability regression check missing: $vehicleToken" } }
           if ($bodyguardSource -match 'GangWar|StartGangWar|BALLAS_GANG|FAMILIES_GANG') { throw 'Gang War code must be completely removed.' }
           if ($bodyguardSource -match 'SET_PED_CAN_BE_TARGETTED') { throw 'Bodyguards must remain targetable by hostile NPCs.' }
           if ($bodyguardSource -notmatch '_bodyguards.Count \+ _pendingBodyguardSpawns.Count >= 7' -or $bodyguardSource -notmatch 'playerGroup.MemberCount < 7') { throw 'Bodyguard capacity must count trainer-owned guards independently of group membership.' }
@@ -292,7 +296,7 @@ jobs:
           foreach ($aimToken in @('0xB980061DA992779D','0xF162E133B4E7A675','0x12534C348C6CB68B','World.GetNearbyPeds','player.IsInVehicle()','_lastLoggedTargetHandle','_hasScanned','_errorTimes','_aimBotItem.Checked','pedType == 27','0x9A9112A0FE9A4713','0x29439776AAA00A62','ped.Handle, HeadBone','-0.05f','0.45f')) { if ($aimBotSource -notmatch [regex]::Escape($aimToken)) { throw "Aim Bot human/friendly filtering, bounded scanning or recovery check missing: $aimToken" } }
           if ($aimBotSource -match '0x6F972C1AB75A1ED0|0x9BB01E3834671191|World.GetAllProps|World.GetAllPeds|CurrentPedGroup') { throw 'Aim Bot contains an invalid train/group native or an unbounded world-pool scan.' }
           if ($aimBotSource -notmatch 'ScanInterval = 100' -or $aimBotSource -notmatch ([regex]::Escape('ElapsedMilliseconds(now, _lastScanTime) >= (uint)ScanInterval')) -or $aimBotSource -notmatch ([regex]::Escape('ElapsedMilliseconds(now, _errorTimes.Peek()) > 10000u')) -or $aimBotSource -notmatch 'IsEnemy\(Ped candidate, Ped player, int playerGroup\)') { throw 'Aim Bot scan throttling, cached group filtering or rolling error window is missing.' }
-          foreach ($aimFixToken in @('IsTargetWithinAimConstraints','_errorTimes.Clear()','TryGetCamera','IS_PED_A_PLAYER','pedType == 4 || pedType == 5','_initializedMenuPool','ElapsedMilliseconds(now, _lastScanTime)','-89.0f, 89.0f')) { if ($aimBotSource -notmatch [regex]::Escape($aimFixToken)) { throw "Aim Bot v0.9.38 regression fix missing: $aimFixToken" } }
+          foreach ($aimFixToken in @('IsTargetWithinAimConstraints','_errorTimes.Clear()','TryGetCamera','IS_PED_A_PLAYER','pedType == 4 || pedType == 5','_initializedMenuPool','ElapsedMilliseconds(now, _lastScanTime)','-89.0f, 89.0f')) { if ($aimBotSource -notmatch [regex]::Escape($aimFixToken)) { throw "Aim Bot v0.9.39 regression fix missing: $aimFixToken" } }
           if ($aimBotSource -match 'relationship == 3') { throw 'Aim Bot must not classify civilians solely from relationship value 3.' }
           if ($aimBotSource -match '0x32C27A11307B01CC|0x3F428D08BE5AAE31') { throw 'Aim Bot contains an unsupported native or a mismatched bone-coordinate native.' }
           if ($aimBotSource -match 'RangeTarget|IsRangeTarget|IntersectOptions\.Objects|World\.Raycast|prop_range_target_01|Ammu-Nation') { throw 'Aim Bot must not contain shooting-range or prop-target acquisition.' }
@@ -360,29 +364,29 @@ jobs:
           if (Test-Path $zip) { Remove-Item $zip -Force }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
           if ((Get-Item $zip).Length -lt 10000) { throw 'Install ZIP is unexpectedly small.' }
-      - name: Create complete v0.9.38 source archive
+      - name: Create complete v0.9.39 source archive
         shell: pwsh
         run: |
-          $sourceZip = Join-Path $PWD 'AvernesTreiner-0.9.38-Source.zip'
+          $sourceZip = Join-Path $PWD 'AvernesTreiner-0.9.39-Source.zip'
           if (Test-Path $sourceZip) { Remove-Item $sourceZip -Force }
           git archive --format=zip --output=$sourceZip HEAD
           if (!(Test-Path $sourceZip) -or (Get-Item $sourceZip).Length -lt 10000) { throw 'Source archive is missing or unexpectedly small.' }
           $sourceListing = tar -tf $sourceZip
-          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Modules/NpcReactionModule.cs','src/Modules/FavoritesModule.cs','src/Modules/SavedVehiclesModule.cs','src/Core/AvernesTreiner.cs','src/Core/PlayerStateService.cs','src/Core/ModelStreamingService.cs','src/Core/ModuleExecutionGuard.cs','src/Core/RadioControlService.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.33.md','docs/QA-0.9.38.md','VERSION','dependencies.sha256')) {
+          foreach ($requiredPath in @('src/Modules/PlayerModule.cs','src/Modules/BodyguardModule.cs','src/Modules/NpcReactionModule.cs','src/Modules/FavoritesModule.cs','src/Modules/SavedVehiclesModule.cs','src/Core/AvernesTreiner.cs','src/Core/PlayerStateService.cs','src/Core/ModelStreamingService.cs','src/Core/ModuleExecutionGuard.cs','src/Core/RadioControlService.cs','resources/Languages/ru-RU.ini','README.md','docs/QA-0.9.33.md','docs/QA-0.9.39.md','VERSION','dependencies.sha256')) {
             if ($sourceListing -notcontains $requiredPath) { throw "Source archive is missing required project file: $requiredPath" }
           }
           "Source archive commit: $(git rev-parse HEAD)" | Out-File -FilePath (Join-Path $PWD 'SOURCE-COMMIT.txt') -Encoding utf8
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: AvernesTreiner-0.9.38-GTA5-Legacy
-          path: AvernesTreiner-0.9.38-GTA5-Legacy.zip
+          name: AvernesTreiner-0.9.39-GTA5-Legacy
+          path: AvernesTreiner-0.9.39-GTA5-Legacy.zip
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: AvernesTreiner-0.9.38-Source
+          name: AvernesTreiner-0.9.39-Source
           path: |
-            AvernesTreiner-0.9.38-Source.zip
+            AvernesTreiner-0.9.39-Source.zip
             SOURCE-COMMIT.txt
           if-no-files-found: error
           retention-days: 30
