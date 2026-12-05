@@ -1910,7 +1910,7 @@ namespace AvernesTreiner.Modules
                     bool accelerating = Game.IsControlPressed(0, GTA.Control.VehicleAccelerate) ||
                         Game.IsKeyPressed(Keys.W);
                     bool reverseInput = braking && v.CurrentGear == 0;
-                    bool forwardInput = accelerating && v.CurrentGear > 0;
+                    bool forwardInput = accelerating && !braking && v.CurrentGear > 0;
                     bool driveInput = forwardInput || reverseInput;
                     bool nitroPowerActive = nitroActive && driveInput;
                     MaintainNitroSpeedLimit(v, nitroPowerActive);
