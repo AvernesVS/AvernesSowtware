@@ -1635,14 +1635,23 @@ namespace AvernesTreiner.Modules
 
         private void RestoreNitroSpeedLimit()
         {
-            if (_nitroVehicle != null && _nitroVehicle.Exists())
+            try
             {
-                Function.Call((Hash)0x93A3996368C94158, _nitroVehicle.Handle, 0.0f);
-                Function.Call((Hash)0xBAA045B4E42F3C06, _nitroVehicle.Handle, 0.0f);
+                // GTA may recycle entity handles. Never clear drivetrain state on a new
+                // vehicle that happens to inherit the previous vehicle's handle.
+                if (_nitroVehicle != null && _nitroVehicle.Exists() &&
+                    Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+                {
+                    Function.Call((Hash)0x93A3996368C94158, _nitroVehicle.Handle, 0.0f);
+                    Function.Call((Hash)0xBAA045B4E42F3C06, _nitroVehicle.Handle, 0.0f);
+                }
             }
-
-            _nitroVehicle = null;
-            _nitroVehicleModelHash = 0;
+            catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.NitroRestore", ex); }
+            finally
+            {
+                _nitroVehicle = null;
+                _nitroVehicleModelHash = 0;
+            }
         }
 
         private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool torqueActive, bool nitroActive)
