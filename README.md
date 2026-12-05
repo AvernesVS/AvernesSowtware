@@ -1,4 +1,4 @@
-# AvernesTreiner v0.9.38
+# AvernesTreiner v0.9.39
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
