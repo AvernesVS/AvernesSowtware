@@ -722,6 +722,9 @@ namespace AvernesTreiner.Modules
                 DiagnosticsManager.Flush();
                 Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, vehicle.Handle, true, true);
                 vehicle.IsPersistent = true;
+                Function.Call((Hash)0x0DC7CABAB1E9B67E, vehicle.Handle, true, 0);
+                Function.Call((Hash)0x07503F7948F491A7,
+                    vehicle.Position.X, vehicle.Position.Y, vehicle.Position.Z);
                 vehicle.PlaceOnGround();
 
                 DiagnosticsManager.LogInfo("SavedVehicles", "Customization started: " + data.Name + ".");
@@ -761,34 +764,7 @@ namespace AvernesTreiner.Modules
 
         private bool TryFindSavedVehicleSpawnPosition(Ped player, out Vector3 position)
         {
-            position = Vector3.Zero;
-            if (player == null || !player.Exists()) return false;
-            float[] offsets = new float[] { 8.0f, 14.0f, 20.0f, 28.0f };
-            for (int i = 0; i < offsets.Length; i++)
-            {
-                Vector3 candidate = player.Position + player.ForwardVector * offsets[i];
-                Vehicle[] nearby = World.GetNearbyVehicles(candidate, 8.0f);
-                bool blocked = false;
-                if (nearby != null)
-                {
-                    for (int j = 0; j < nearby.Length; j++)
-                    {
-                        Vehicle other = nearby[j];
-                        if (other == null || !other.Exists()) continue;
-                        if (World.GetDistance(candidate, other.Position) < 8.0f)
-                        {
-                            blocked = true;
-                            break;
-                        }
-                    }
-                }
-                if (!blocked)
-                {
-                    position = candidate;
-                    return true;
-                }
-            }
-            return false;
+            return VehicleModule.TryFindVehicleSpawnPosition(player, out position);
         }
 
         public void OnAborted()

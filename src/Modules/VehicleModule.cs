@@ -23,8 +23,8 @@ namespace AvernesTreiner.Modules
         // MODIFY_VEHICLE_TOP_SPEED takes a percentage change, not a multiplier.
         // +700% maps an observed 180 km/h baseline to the previously reached 1440 km/h target.
         private const float NitroTopSpeedPercentChange = 700.0f;
-        // SET_VEHICLE_CHEAT_POWER_INCREASE uses a 1.0 baseline; 1.8 is the upper value
-        // documented in decompiled game scripts and must be applied every frame.
+        // Native speed is in m/s; 400 m/s is a 1440 km/h Nitro ceiling.
+        private const float NitroMaximumSpeedMetersPerSecond = 400.0f;
         private const float NitroTorqueMultiplier = 1.8f;
         private const float SuperTorquePowerMultiplier = 3.0f;
         private Vehicle _nitroVehicle;
@@ -756,18 +756,26 @@ namespace AvernesTreiner.Modules
             catch (Exception ex) { DiagnosticsManager.LogException("Vehicle.MaxTuning.Neons", ex); }
         }
 
-        private bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
+        internal static bool TryFindVehicleSpawnPosition(Ped player, out Vector3 spawnPosition)
         {
             spawnPosition = Vector3.Zero;
             if (player == null || !player.Exists()) return false;
-
-            // Probe progressively farther positions. The player may already be
-            // inside a previously spawned car, so the first point is deliberately
-            // beyond normal vehicle length. Reject any point with a nearby vehicle.
-            float[] forwardOffsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
-            for (int i = 0; i < forwardOffsets.Length; i++)
+            float[] offsets = new float[] { 12.0f, 22.0f, 32.0f, 42.0f };
+            for (int i = 0; i < offsets.Length; i++)
             {
-                Vector3 candidate = player.Position + player.ForwardVector * forwardOffsets[i];
+                Vector3 candidate = player.Position + player.ForwardVector * offsets[i];
+                float probeZ = player.Position.Z + 50.0f;
+                Function.Call((Hash)0x07503F7948F491A7, candidate.X, candidate.Y, probeZ);
+                using (OutputArgument groundZ = new OutputArgument())
+                {
+                    bool found = Function.Call<bool>(Hash.GET_GROUND_Z_FOR_3D_COORD,
+                        candidate.X, candidate.Y, probeZ, groundZ, true, false);
+                    if (!found) continue;
+                    float z = groundZ.GetResult<float>();
+                    if (float.IsNaN(z) || float.IsInfinity(z) || Math.Abs(z - player.Position.Z) > 15.0f)
+                        continue;
+                    candidate.Z = z + 1.0f;
+                }
                 Vehicle[] nearby = World.GetNearbyVehicles(candidate, 10.0f);
                 bool blocked = false;
                 if (nearby != null)
@@ -776,21 +784,11 @@ namespace AvernesTreiner.Modules
                     {
                         Vehicle other = nearby[j];
                         if (other == null || !other.Exists()) continue;
-                        if (World.GetDistance(candidate, other.Position) < 10.0f)
-                        {
-                            blocked = true;
-                            break;
-                        }
+                        if (World.GetDistance(candidate, other.Position) < 10.0f) { blocked = true; break; }
                     }
                 }
-
-                if (!blocked)
-                {
-                    spawnPosition = candidate;
-                    return true;
-                }
+                if (!blocked) { spawnPosition = candidate; return true; }
             }
-
             return false;
         }
 
@@ -899,6 +897,10 @@ namespace AvernesTreiner.Modules
 
                 Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, createdVehicle.Handle, true, true);
                 createdVehicle.IsPersistent = true;
+                Function.Call((Hash)0x0DC7CABAB1E9B67E, createdVehicle.Handle, true, 0);
+                Function.Call((Hash)0x07503F7948F491A7,
+                    createdVehicle.Position.X, createdVehicle.Position.Y, createdVehicle.Position.Z);
+                createdVehicle.PlaceOnGround();
                 TrackSpawnedVehicle(createdVehicle);
                 Function.Call(Hash.SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER, createdVehicle.Handle, true);
                 createdVehicle.NeedsToBeHotwired = false;
@@ -908,7 +910,6 @@ namespace AvernesTreiner.Modules
                 Function.Call(Hash.DECOR_SET_INT, createdVehicle.Handle, "Player_Vehicle", Game.Player.Handle);
 
                 player.SetIntoVehicle(createdVehicle, VehicleSeat.Driver);
-                createdVehicle.PlaceOnGround();
                 ActivateVehicleRadio(createdVehicle);
                 if (_vehicleGodMode) ApplyVehicleGodMode(createdVehicle, true);
 
@@ -1261,7 +1262,6 @@ namespace AvernesTreiner.Modules
             if (now - _lastExplodedVehicleCheckTime < 1000) return;
             _lastExplodedVehicleCheckTime = now;
             _explodedVehicleRemovalBuffer.Clear();
-
             foreach (var entry in _trackedSpawnedVehicles)
             {
                 int handle = entry.Key;
@@ -1271,28 +1271,14 @@ namespace AvernesTreiner.Modules
                     _explodedVehicleRemovalBuffer.Add(handle);
                     continue;
                 }
-
-                // Only inspect entities explicitly registered as trainer-spawned.
-                bool exploded = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) ||
+                bool destroyed = Function.Call<bool>(Hash.IS_ENTITY_DEAD, handle) ||
                     Function.Call<float>(Hash.GET_VEHICLE_ENGINE_HEALTH, handle) <= -4000.0f;
-                if (!exploded) continue;
-
-                try
-                {
-                    Function.Call(Hash.SET_ENTITY_AS_MISSION_ENTITY, handle, true, true);
-                    using (OutputArgument vehicleHandle = new OutputArgument(handle))
-                        Function.Call(Hash.DELETE_VEHICLE, vehicleHandle);
-                }
-                catch { }
-
-                if (Function.Call<bool>(Hash.DOES_ENTITY_EXIST, handle))
-                {
-                    try { if (vehicle.Exists()) vehicle.Delete(); } catch { }
-                }
-
+                if (!destroyed) continue;
+                // Keep the user's wreck in the world; GTA owns wreck lifecycle.
+                DiagnosticsManager.LogInfo("VehicleSpawner",
+                    "Stopped tracking destroyed spawned vehicle without deleting it: handle=" + handle + ".");
                 _explodedVehicleRemovalBuffer.Add(handle);
             }
-
             for (int i = 0; i < _explodedVehicleRemovalBuffer.Count; i++)
                 ForgetTrackedVehicle(_explodedVehicleRemovalBuffer[i]);
         }
@@ -1621,70 +1607,79 @@ namespace AvernesTreiner.Modules
 
         private void MaintainNitroSpeedLimit(Vehicle vehicle, bool active)
         {
-            if (!active || vehicle == null || !vehicle.Exists())
-            {
-                RestoreNitroSpeedLimit();
-                return;
-            }
-
+            if (!active || vehicle == null || !vehicle.Exists()) { RestoreNitroSpeedLimit(); return; }
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
             if (_nitroVehicle != null && (!_nitroVehicle.Exists() ||
                 _nitroVehicle.Handle != vehicle.Handle || _nitroVehicleModelHash != modelHash))
                 RestoreNitroSpeedLimit();
-
             if (_nitroVehicle == null)
             {
                 _nitroVehicle = vehicle;
                 _nitroVehicleModelHash = modelHash;
-                // Raise the handling-derived top speed only while Nitro is actually delivering power.
-                // No SET_VEHICLE_MAX_SPEED hard ceiling is installed.
                 Function.Call((Hash)0x93A3996368C94158, vehicle.Handle, NitroTopSpeedPercentChange);
             }
+            // 0.9.38 removed the native that lifted the observed 150 m/s (540 km/h) ceiling.
+            // Reapply a temporary 400 m/s cap every active frame, as in the 0.9.37 baseline.
+            Function.Call((Hash)0xBAA045B4E42F3C06, vehicle.Handle, NitroMaximumSpeedMetersPerSecond);
         }
 
         private void RestoreNitroSpeedLimit()
         {
             if (_nitroVehicle != null && _nitroVehicle.Exists() &&
                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroVehicle.Handle) == _nitroVehicleModelHash)
+            {
+                Function.Call((Hash)0xBAA045B4E42F3C06, _nitroVehicle.Handle, 0.0f);
                 Function.Call((Hash)0x93A3996368C94158, _nitroVehicle.Handle, 0.0f);
-
+            }
             _nitroVehicle = null;
             _nitroVehicleModelHash = 0;
         }
 
         private void MaintainNitroTorque(Vehicle vehicle, bool active)
         {
-            if (!active || vehicle == null || !vehicle.Exists())
-            {
-                RestoreNitroTorque();
-                return;
-            }
-
+            if (vehicle == null || !vehicle.Exists()) { RestoreNitroTorque(); return; }
             int modelHash = Function.Call<int>(Hash.GET_ENTITY_MODEL, vehicle.Handle);
             if (_nitroTorqueVehicle != null && (!_nitroTorqueVehicle.Exists() ||
                 _nitroTorqueVehicle.Handle != vehicle.Handle || _nitroTorqueVehicleModelHash != modelHash))
                 RestoreNitroTorque();
-
             if (_nitroTorqueVehicle == null)
             {
                 _nitroTorqueVehicle = vehicle;
                 _nitroTorqueVehicleModelHash = modelHash;
             }
-
-            // This native is frame-scoped: it must be called on every active Nitro tick.
-            Function.Call((Hash)0xB59E4BD37AE292DB, vehicle.Handle, NitroTorqueMultiplier);
-            _nitroTorqueWasActive = true;
+            // Frame-scoped native: explicitly apply stock torque while braking/reversing.
+            Function.Call((Hash)0xB59E4BD37AE292DB, vehicle.Handle,
+                active ? NitroTorqueMultiplier : 1.0f);
+            _nitroTorqueWasActive = active;
         }
 
         private void RestoreNitroTorque()
         {
-            if (_nitroTorqueWasActive && _nitroTorqueVehicle != null && _nitroTorqueVehicle.Exists() &&
+            if (_nitroTorqueVehicle != null && _nitroTorqueVehicle.Exists() &&
                 Function.Call<int>(Hash.GET_ENTITY_MODEL, _nitroTorqueVehicle.Handle) == _nitroTorqueVehicleModelHash)
                 Function.Call((Hash)0xB59E4BD37AE292DB, _nitroTorqueVehicle.Handle, 1.0f);
-
             _nitroTorqueVehicle = null;
             _nitroTorqueVehicleModelHash = 0;
             _nitroTorqueWasActive = false;
+        }
+
+        private static bool IsVehicleBrakeOrReversePressed()
+        {
+            if (Game.IsKeyPressed(Keys.S)) return true;
+            for (int group = 0; group <= 2; group++)
+                if (Function.Call<bool>(Hash.IS_CONTROL_PRESSED, group, (int)GTA.Control.VehicleBrake) ||
+                    Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, group, (int)GTA.Control.VehicleBrake))
+                    return true;
+            return false;
+        }
+
+        private static bool IsVehicleAcceleratorPressed()
+        {
+            for (int group = 0; group <= 2; group++)
+                if (Function.Call<bool>(Hash.IS_CONTROL_PRESSED, group, (int)GTA.Control.VehicleAccelerate) ||
+                    Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, group, (int)GTA.Control.VehicleAccelerate))
+                    return true;
+            return false;
         }
 
         private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool torqueActive, bool nitroActive)
@@ -1961,10 +1956,9 @@ namespace AvernesTreiner.Modules
                     // Nitro is active only with accelerator input in forward gear.
                     // Braking/reverse immediately restores both temporary modifiers.
                     bool nitroKeyHeld = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    bool braking = Game.IsControlPressed(0, GTA.Control.VehicleBrake) ||
-                        Game.IsKeyPressed(Keys.S);
-                    bool accelerating = Game.IsControlPressed(0, GTA.Control.VehicleAccelerate);
-                    bool nitroPowerActive = nitroKeyHeld && !braking &&
+                    bool brakingOrReversing = IsVehicleBrakeOrReversePressed() || v.CurrentGear <= 0;
+                    bool accelerating = IsVehicleAcceleratorPressed();
+                    bool nitroPowerActive = nitroKeyHeld && !brakingOrReversing &&
                         v.CurrentGear > 0 && accelerating;
 
                     MaintainNitroSpeedLimit(v, nitroPowerActive);
