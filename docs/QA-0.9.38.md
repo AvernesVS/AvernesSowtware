@@ -1,35 +1,37 @@
 # AvernesTreiner v0.9.38 — QA checklist
 
-Base: v0.9.37. Scope: replace forced Nitro velocity writes with engine-power control, coordinate Nitro with Super Torque, and correct the passenger-car occupant aim point. Preserve all unrelated modules, menus, config keys, saved data formats and installer behavior.
+Base: the user-supplied v0.9.37 installer and its matching source branch. Scope: correct Nitro's native usage, remove its hard speed ceiling, isolate braking/reverse from Nitro, and preserve Aim Bot, Autopilot and all unrelated features.
 
-## Changes
+## Confirmed root cause
 
-- Nitro no longer calls SET_VEHICLE_FORWARD_SPEED and does not apply a force. While NumPad 0 and accelerator are held, in forward gear and not braking, it applies the Nitro engine-power multiplier (12.0).
-- The existing 360 m/s (1296 km/h) temporary speed ceiling remains active only while Nitro is held and is restored on release, vehicle exit/switch, and module abort.
-- Super Torque remains 3.0 when active without Nitro. A single multiplier owner gives Nitro priority while both features are active, preventing either feature from overwriting the other's multiplier. The multiplier returns to the stock value when neither feature is active.
-- Nitro does not boost while braking or in reverse. It requires accelerator input; holding Nitro alone does not propel the vehicle.
-- Passenger-car occupant aim offset is reduced to 0.25 m to keep the aim point inside the cabin/windshield area. Heavy trucks retain the tested 0.45 m correction; other vehicle classes retain 0.50 m.
-- All v0.9.37 fixes to autopilot key conflicts/recovery, Auto-Flip, Max Tuning and unrelated features remain unchanged.
+- SHVDN's `Vehicle.EnginePowerMultiplier` calls `MODIFY_VEHICLE_TOP_SPEED`; its argument is a percentage change, not an engine-torque multiplier. Passing `12.0f` therefore requested a 12% top-speed change and did not provide the intended Nitro torque.
+- Nitro now calls `SET_VEHICLE_CHEAT_POWER_INCREASE` with `1.8f` every active frame. The native documentation identifies 1.0 as stock and 1.8 as the upper value used in decompiled scripts.
+- Nitro applies a temporary `MODIFY_VEHICLE_TOP_SPEED` change of +700% while Nitro is actually delivering power. This corresponds to an eightfold top-speed target (180 km/h to 1440 km/h); no `SET_VEHICLE_MAX_SPEED` hard ceiling is installed.
+- Both temporary changes are restored on key release, braking/reverse, vehicle switch/exit, settings reload, missing player state and module abort.
+- Nitro does not write forward speed or apply a frame-by-frame force. Braking and reverse remain under normal game control.
+- Auto-Flip is suppressed only while Nitro is actually applying power, not merely while NumPad 0 is held.
+- Passenger-car occupant aim offset remains 0.25 m; heavy trucks retain 0.45 m; other classes retain 0.50 m.
+- v0.9.37 autopilot key-conflict/recovery fixes, Max Tuning safeguards, menus, config keys, saved-data formats and installer behavior remain intact.
 
 ## Automated checks
 
 - .NET Framework 4.8 compilation.
-- Existing static regression checks, localization parity, installer validation and source archive validation.
-- Static checks ensure Nitro contains no SET_VEHICLE_FORWARD_SPEED native or per-frame force, and that Nitro/Super Torque share one multiplier arbitration path.
-- Static checks preserve truck aim offset and verify the passenger-car-specific offset.
+- Existing regression assertions, localization parity, installer validation and source archive validation.
+- Static checks verify the torque native is called from the active Nitro tick, the top-speed modifier is temporary, no hard speed cap is installed, and release/vehicle-switch/abort cleanup exists.
+- Static checks ensure Nitro does not use `SET_VEHICLE_FORWARD_SPEED` or per-frame force.
 
-## In-game tests (GTA V Legacy)
+## In-game tests (GTA V Legacy 1.0.2245.0)
 
-1. In a long, clear straight, hold accelerator + NumPad 0. Confirm acceleration is strong and smooth, with no sudden speed assignment, vertical lift or vehicle flight. Record the highest stable speed.
-2. Repeat with Franklin's special ability disabled and enabled. Confirm neither case launches the vehicle into the air.
-3. Release NumPad 0 while accelerating. Confirm Nitro power stops, Super Torque remains 3.0 if enabled, and normal power returns if Super Torque is disabled.
-4. Hold Nitro while braking; confirm no Nitro power boost. Select reverse and hold Nitro; confirm reverse behavior is unchanged.
-5. Exit the vehicle, switch vehicles and reload settings while Nitro is active. Confirm the temporary speed ceiling is restored and no multiplier leaks to another vehicle.
-6. Test Nitro and Super Torque separately and simultaneously. Nitro must take priority while held; Super Torque must resume at 3.0 after Nitro release if still enabled.
-7. Aim Bot: on foot, target hostile drivers in compact/sedan/SUV/sports cars. Confirm the aim point remains inside the cabin and drivers are hit more reliably.
-8. Repeat against heavy-truck drivers. Confirm the previously working truck correction remains unchanged.
-9. Re-run the v0.9.37 regression checklist for autopilot, Auto-Flip, vehicle jump/horn key conflicts, Max Tuning, and unrelated trainer functions.
+1. In a long, clear straight, hold accelerator + NumPad 0. Verify strong acceleration and a speed substantially above the former 180 km/h ceiling; record the highest stable speed. The 1440 km/h target is not claimed until measured in-game.
+2. Release NumPad 0 while accelerating. Confirm the temporary top-speed modifier and torque boost stop immediately, with no speed snap or loss of normal acceleration.
+3. Hold NumPad 0 while pressing S/brake. Confirm braking remains effective and the vehicle does not become stuck near 7 km/h.
+4. Hold NumPad 0 while reversing. Confirm reverse remains normal and no forward Nitro torque is applied.
+5. Switch vehicles, exit the vehicle, disable Nitro in settings and reload settings while Nitro is active. Confirm no modifier leaks to another vehicle.
+6. Enable Super Torque, test it separately, then test Nitro + Super Torque. Confirm Nitro's temporary top-speed modifier is not overwritten; Super Torque resumes after Nitro is released.
+7. Test Auto-Flip on a stationary overturned vehicle, then with Nitro held but no accelerator, and with Nitro actively accelerating. Auto-Flip must work when Nitro is not applying power and must not interrupt active high-speed driving.
+8. Aim Bot: on foot, target hostile drivers in passenger cars and heavy trucks. Confirm the passenger-car point stays inside the cabin and the truck correction remains unchanged.
+9. Re-run the v0.9.37 regression checklist for Autopilot, vehicle jump/horn key conflicts, Max Tuning and unrelated trainer functions.
 
 ## Release gate
 
-CI success verifies compilation and package checks only. Nitro acceleration, stable top speed, handling, Franklin ability interaction and in-game Aim Bot accuracy remain unverified until the manual tests above are completed.
+CI success verifies compilation and package checks only. Nitro acceleration, stable 1440 km/h operation, braking/reverse behavior, Auto-Flip and in-game Aim Bot accuracy remain unverified until the manual tests above are completed.
