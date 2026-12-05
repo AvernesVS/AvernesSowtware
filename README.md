@@ -3,19 +3,17 @@
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
 
-## v0.9.38 — Engine-powered Nitro and vehicle aim correction
+## v0.9.39 — Nitro speed cap, braking arbitration and vehicle spawn safety
 
-Manual regression checklist: [docs/QA-0.9.38.md](docs/QA-0.9.38.md).
+Manual regression checklist: [docs/QA-0.9.39.md](docs/QA-0.9.39.md).
 
-- **Nitro:** uses the documented torque native (1.8, applied every active frame) instead of misusing SHVDN's percentage-based top-speed property as a torque multiplier. A temporary +700% handling top-speed change is applied only while accelerating in forward gear; no 360 m/s hard cap is installed. Braking/reverse and key release restore the temporary modifiers. The 1440 km/h target remains subject to in-game measurement.
-- **Aim Bot:** lowers the passenger-car occupant aim point to 0.25 m to keep it inside the cabin; heavy trucks retain the tested 0.45 m correction.
-- **Vehicle controls:** Space and horn no longer cancel autopilot when their respective jump features are enabled.
-- **Autopilot recovery:** removes forced velocity kicks and spaces stuck-route task reissues to five seconds.
-- **Auto-Flip:** no longer resets vehicle rotation during Nitro, autopilot, or high-speed travel.
-- **Max Tuning diagnostics:** reports per-slot failures and falls back to Sport wheels when a selected wheel category is unsupported.
-- Existing menu items, config keys, saved data formats and unrelated modules are retained.
+- **Nitro speed:** restores the missing temporary `SET_VEHICLE_MAX_SPEED` native and raises its cap to 400 m/s (1440 km/h). The 0.9.38 release removed the 0.9.37 native that had raised the vehicle above the observed 150 m/s (540 km/h) default ceiling.
+- **Brake/reverse isolation:** checks brake input across all control groups and explicitly applies stock torque (1.0) every inactive/braking/reverse frame. Nitro cannot apply forward torque while braking or reversing.
+- **Spawn safety:** regular and saved vehicle spawners now require a resolved ground height and request collision before creation. Persistent spawned vehicles keep collision streaming active and are placed on the ground before the player enters.
+- **Crash persistence:** trainer cleanup no longer deletes a spawned vehicle solely because collision damage destroyed its engine; GTA remains responsible for wreck lifecycle.
+- **Preserved:** Aim Bot, Autopilot, Auto-Flip, Max Tuning, existing menu items, config keys, saved data formats and unrelated modules.
 
-**Verification:** CI compilation, regression assertions, localization checks and installer/source archive validation are required. High-speed GTA physics, crash resistance and aim accuracy still require in-game testing.
+**Verification:** CI covers compilation and static/package checks. The 1440 km/h ceiling, brake/reverse behavior, crash persistence and spawn collision require GTA V Legacy in-game validation.
 
 ## v0.9.35 — Aim Bot reliability
 
