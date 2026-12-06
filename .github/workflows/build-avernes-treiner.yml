@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   push:
-    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33', 'avernes-treiner-v0.9.37-from-v0.9.36', 'avernes-treiner-v0.9.39-from-v0.9.37']
+    branches: [main, 'avernes-treiner-v0.9.33-development', 'avernes-treiner-v0.9.34-from-v0.9.33', 'avernes-treiner-v0.9.37-from-v0.9.36', 'avernes-treiner-v0.9.39-from-v0.9.37', 'avernes-treiner-v0.9.40-fixes']
     paths: ['src/**', 'resources/**', 'installer/**', 'README.md', 'LICENSE-ORIGINAL-MIT.txt', 'docs/**', 'VERSION', 'dependencies.sha256', '.github/workflows/build-avernes-treiner.yml']
   workflow_dispatch:
 permissions:
@@ -179,7 +179,7 @@ jobs:
           if ($vehicleSource -match 'Model\.Request\(\s*\d+|rampModel\.Request\(\s*\d+') { throw 'Vehicle and ramp model streaming must not use blocking Request(timeout).' }
           foreach ($safeDeleteToken in @('BeginDeleteCurrentVehicle','ProcessPendingCurrentVehicleDeletion','VehicleDeleteMissionBlocked','GET_VEHICLE_NUMBER_OF_PASSENGERS','GET_PED_IN_VEHICLE_SEAT','D3DBCE61A490BE02','ClearPendingVehicleDeletion')) { if ($vehicleSource -notmatch [regex]::Escape($safeDeleteToken)) { throw "Exit-first vehicle deletion guard missing: $safeDeleteToken" } }
           foreach ($vehiclePerfToken in @('MaximumSpawnedRamps = 10','CleanupTrackedRamps','_lastVehicleGodModeMaintenanceTime','_knownDriftVehicleModelHashes','_speedometerText','_autopilotHudText','_godModeVehicleModelHash','_driftVehicleModelHash')) { if ($vehicleSource -notmatch [regex]::Escape($vehiclePerfToken)) { throw "Vehicle performance/lifecycle check missing: $vehiclePerfToken" } }
-          foreach ($reverseNitroToken in @('IsVehicleReverseRequested','reverseNitroActive','forwardNitroActive','GET_ENTITY_SPEED_VECTOR')) { if ($vehicleSource -notmatch [regex]::Escape($reverseNitroToken)) { throw "Reverse Nitro support check missing: $reverseNitroToken" } }
+          foreach ($reverseNitroToken in @('IsVehicleReverseRequested','reverseNitroActive','forwardNitroActive','0x9A8D700A51CB7B0D')) { if ($vehicleSource -notmatch [regex]::Escape($reverseNitroToken)) { throw "Reverse Nitro support check missing: $reverseNitroToken" } }
           foreach ($nitroToken in @('NitroTopSpeedPercentChange = 700.0f','NitroMaximumSpeedMetersPerSecond = 400.0f','NitroTorqueMultiplier = 1.8f','MaintainNitroSpeedLimit(v, nitroPowerActive)','MaintainNitroTorque(v, nitroPowerActive)','MaintainSuperTorqueMultiplier(v, torqueActive, nitroPowerActive)','RestoreNitroSpeedLimit()','RestoreNitroTorque()','0x93A3996368C94158','0xBAA045B4E42F3C06','0xB59E4BD37AE292DB','IsVehicleBrakeOrReversePressed','IS_DISABLED_CONTROL_PRESSED','Vehicle.Abort.NitroTorque')) { if ($vehicleSource -notmatch [regex]::Escape($nitroToken)) { throw "Nitro cap, torque, brake arbitration or cleanup check missing: $nitroToken" } }
           if ($vehicleSource -match '0xAB54A438726D25D5|NitroEnginePowerMultiplier|vehicle.EnginePowerMultiplier = nitro' -or $vehicleSource -match 'NitroForceMagnitude|v\.ApplyForce\(horizontalForce\)') { throw 'Nitro must not use forced forward speed, the wrong multiplier property or frame-based force.' }
           $explodedCleanup = [regex]::Match($vehicleSource, '(?s)private void CleanupExplodedSpawnedVehicles\(int now\).*?private void CleanupAbandonedSpawnedVehicles')
@@ -215,6 +215,7 @@ jobs:
           $aimBotSource = Get-Content (Join-Path $root 'src\Modules\AimBotModule.cs') -Raw
           if ($aimBotSource -notmatch 'heavyTruck \? 0\.45f :\s*\(motorcycleOrBicycle \? 0\.0f : \(passengerCarClass \? 0\.25f : 0\.50f\)\)') { throw 'Passenger-car, motorcycle or heavy-truck occupant aim offset regression.' }
           foreach ($aimInputToken in @('HasManualCameraInput','0xEC3C9B8D5327B563','0x11E65974A982637C')) { if ($aimBotSource -notmatch [regex]::Escape($aimInputToken)) { throw "Aim Bot manual camera override check missing: $aimInputToken" } }
+          foreach ($aimPrecisionToken in @('IsTargetWithinRange','manualCameraInput','IsSniperWeapon','0x0A6DB4965674D243','0xC3287EE3050FB74C','1.4f','1.0f')) { if ($aimBotSource -notmatch [regex]::Escape($aimPrecisionToken)) { throw "Aim Bot manual lock or sniper precision check missing: $aimPrecisionToken" } }
           if ($aimBotSource -notmatch 'relationship >= 4 && relationship <= 5') { throw 'Aim Bot must reject invalid relationship sentinel values.' }
           $worldSource = Get-Content (Join-Path $root 'src\Modules\WorldModule.cs') -Raw
           if ($worldSource -notmatch 'blackNwhite' -or $worldSource -notmatch 'CAMERA_BW' -or $worldSource -notmatch 'Cinematic Film Look') { throw 'Visual filter names must match their displayed effects.' }
