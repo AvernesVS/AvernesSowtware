@@ -198,7 +198,10 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
-            MoveAimTowardPosition(player, GetAimPosition(target));
+            // Keep the target lock, but never fight the player's deliberate camera input.
+            // This makes manual micro-corrections possible while Aim Bot remains enabled.
+            if (!HasManualCameraInput())
+                MoveAimTowardPosition(player, GetAimPosition(target));
         }
 
         private void SetTarget(int handle)
@@ -416,10 +419,32 @@ namespace AvernesTreiner.Modules
             // Keep the tested truck correction. In passenger cars the previous +0.50 m
             // offset placed the aim point too high near/above the roofline; aim into the cabin.
             bool heavyTruck = _cachedAimVehicleClass == 10 || _cachedAimVehicleClass == 20;
+            bool motorcycleOrBicycle = _cachedAimVehicleClass == 8 || _cachedAimVehicleClass == 13;
             bool passengerCarClass = (_cachedAimVehicleClass >= 0 && _cachedAimVehicleClass <= 7) ||
                 _cachedAimVehicleClass == 9;
-            float verticalOffset = heavyTruck ? 0.45f : (passengerCarClass ? 0.25f : 0.50f);
+            // Bike riders' head bone is already the correct point; the generic +0.50 m
+            // vehicle offset pushed the aim point above the rider and caused misses.
+            float verticalOffset = heavyTruck ? 0.45f :
+                (motorcycleOrBicycle ? 0.0f : (passengerCarClass ? 0.25f : 0.50f));
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
+        }
+
+        private static bool HasManualCameraInput()
+        {
+            const float inputThreshold = 0.02f;
+            for (int group = 0; group <= 2; group++)
+            {
+                float horizontal = Function.Call<float>((Hash)0xEC3C9B8D5327B563, group, 1);
+                float vertical = Function.Call<float>((Hash)0xEC3C9B8D5327B563, group, 2);
+                float disabledHorizontal = Function.Call<float>((Hash)0x11E65974A982637C, group, 1);
+                float disabledVertical = Function.Call<float>((Hash)0x11E65974A982637C, group, 2);
+                if (Math.Abs(horizontal) > inputThreshold ||
+                    Math.Abs(vertical) > inputThreshold ||
+                    Math.Abs(disabledHorizontal) > inputThreshold ||
+                    Math.Abs(disabledVertical) > inputThreshold)
+                    return true;
+            }
+            return false;
         }
 
         private void MoveAimTowardPosition(Ped player, Vector3 head)
