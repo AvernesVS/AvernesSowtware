@@ -17,7 +17,7 @@ Manual regression checklist: [docs/QA-0.9.40.md](docs/QA-0.9.40.md).
 
 ---
 
-# AvernesTreiner v0.9.39
+# Previous release: AvernesTreiner v0.9.39
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
 
