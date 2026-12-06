@@ -1,3 +1,22 @@
+# AvernesTreiner v0.9.40
+
+A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
+
+## v0.9.40 — Nitro reverse support and Aim Bot control fixes
+
+Manual regression checklist: [docs/QA-0.9.40.md](docs/QA-0.9.40.md).
+
+- **Reverse Nitro:** recognizes deliberate reverse input and applies the existing Nitro torque/top-speed modifiers in reverse. Ordinary forward braking remains an immediate Nitro-off condition.
+- **Aim Bot camera control:** keeps the selected target but yields camera movement whenever the player deliberately moves the look axes, allowing manual correction without disabling Aim Bot.
+- **Motorcycle targeting:** removes the generic +0.50 m vehicle aim offset for motorcycle/bicycle riders; the rider's head-bone coordinate is used directly to avoid aiming above the target.
+- **Preserved:** existing menu/config keys, Aim Bot target categories, Nitro activation key, vehicle modules, saved data formats and unrelated features.
+
+**Known items still requiring investigation and in-game validation:** the reported ~540 km/h ceiling and upward vehicle launch at high speed (especially during Franklin's special ability). The 400 m/s native is a hard cap, not proof that the vehicle can reach that speed; MODIFY_VEHICLE_TOP_SPEED changes handling-related top speed and must be tuned without destabilizing vehicle physics.
+
+**Verification:** source-level changes are committed to the 0.9.40 branch. Compilation, static regression checks, package validation and GTA V Legacy gameplay tests are still pending.
+
+---
+
 # AvernesTreiner v0.9.39
 
 A GTA V Legacy Story Mode trainer based on Ynix Trainer v1.6.0.0 by Carlos (carlostmj).
