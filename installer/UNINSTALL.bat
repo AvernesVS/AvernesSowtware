@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VERSION=0.9.39"
+set "VERSION=0.9.40"
 if exist "%~dp0VERSION" for /f "usebackq delims=" %%V in ("%~dp0VERSION") do set "VERSION=%%V"
 if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
 title AvernesTreiner v%VERSION% Uninstaller
