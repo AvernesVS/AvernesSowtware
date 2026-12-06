@@ -176,8 +176,11 @@ namespace AvernesTreiner.Modules
                 return;
             }
 
+            bool manualCameraInput = HasManualCameraInput();
             int now = Game.GameTime;
-            if (!_hasScanned || ElapsedMilliseconds(now, _lastScanTime) >= (uint)ScanInterval)
+            // Do not replace the current target while the player is manually steering the camera.
+            if (!manualCameraInput &&
+                (!_hasScanned || ElapsedMilliseconds(now, _lastScanTime) >= (uint)ScanInterval))
             {
                 _hasScanned = true;
                 _lastScanTime = now;
@@ -187,21 +190,27 @@ namespace AvernesTreiner.Modules
 
             if (_targetHandle == 0) return;
 
-            // Revalidate the locked target every frame; the slower candidate scan is not a validity lease.
+            // Revalidate the locked target every frame; manual camera movement may leave
+            // the aim cone temporarily, but must not immediately discard the target lock.
             Ped target = new Ped(_targetHandle);
             int playerGroup = Function.Call<int>((Hash)0xF162E133B4E7A675, player.Handle);
             if (!target.Exists() || target.IsDead ||
                 !IsEnemy(target, player, playerGroup) ||
-                !IsTargetWithinAimConstraints(target))
+                !IsTargetWithinRange(target))
             {
                 SetTarget(0);
                 return;
             }
 
-            // Keep the target lock, but never fight the player's deliberate camera input.
-            // This makes manual micro-corrections possible while Aim Bot remains enabled.
-            if (!HasManualCameraInput())
+            if (!manualCameraInput)
+            {
+                if (!IsTargetWithinAimConstraints(target))
+                {
+                    SetTarget(0);
+                    return;
+                }
                 MoveAimTowardPosition(player, GetAimPosition(target));
+            }
         }
 
         private void SetTarget(int handle)
@@ -242,6 +251,19 @@ namespace AvernesTreiner.Modules
             {
                 return false;
             }
+        }
+
+        private bool IsTargetWithinRange(Ped target)
+        {
+            Vector3 cameraPosition;
+            Vector3 cameraDirection;
+            if (!TryGetCamera(out cameraPosition, out cameraDirection)) return false;
+            Vector3 aimPosition = GetAimPosition(target);
+            float dx = aimPosition.X - cameraPosition.X;
+            float dy = aimPosition.Y - cameraPosition.Y;
+            float dz = aimPosition.Z - cameraPosition.Z;
+            float distanceSquared = dx * dx + dy * dy + dz * dz;
+            return distanceSquared > 0.01f && distanceSquared <= MaximumRange * MaximumRange;
         }
 
         private bool IsTargetWithinAimConstraints(Ped target)
@@ -429,6 +451,14 @@ namespace AvernesTreiner.Modules
             return position + new Vector3(0.0f, 0.0f, verticalOffset);
         }
 
+        private static bool IsSniperWeapon(Ped player)
+        {
+            if (player == null || !player.Exists()) return false;
+            int weaponHash = Function.Call<int>((Hash)0x0A6DB4965674D243, player.Handle);
+            int weaponGroup = Function.Call<int>((Hash)0xC3287EE3050FB74C, weaponHash);
+            return unchecked((uint)weaponGroup) == 0xB7BBD827u;
+        }
+
         private static bool HasManualCameraInput()
         {
             const float inputThreshold = 0.02f;
@@ -459,14 +489,17 @@ namespace AvernesTreiner.Modules
             float targetWorldHeading = (float)(Math.Atan2(-dx, dy) * 180.0 / Math.PI);
             float targetRelativeHeading = NormalizeAngle(targetWorldHeading - player.Heading);
             float currentRelativeHeading = Function.Call<float>((Hash)0x743607648ADD4587);
+            bool sniperWeapon = IsSniperWeapon(player);
+            float yawStep = sniperWeapon ? 1.4f : MaximumYawStep;
+            float pitchStep = sniperWeapon ? 1.0f : MaximumPitchStep;
             float nextHeading = MoveTowardAngle(
-                currentRelativeHeading, targetRelativeHeading, MaximumYawStep);
+                currentRelativeHeading, targetRelativeHeading, yawStep);
             Function.Call((Hash)0xB4EC2312F4E5B1F1, nextHeading);
 
             float targetPitch = (float)(Math.Atan2(dz, horizontalDistance) * 180.0 / Math.PI);
             targetPitch = Clamp(targetPitch, -89.0f, 89.0f);
             float currentPitch = Function.Call<float>((Hash)0x3A6867B4845BEDA2);
-            float nextPitch = MoveToward(currentPitch, targetPitch, MaximumPitchStep);
+            float nextPitch = MoveToward(currentPitch, targetPitch, pitchStep);
             Function.Call((Hash)0x6D0858B8EDFD2B7D, nextPitch, 1.0f);
         }
 
