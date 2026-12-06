@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "VERSION=0.9.39"
+set "VERSION=0.9.40"
 if exist "%~dp0..\VERSION" for /f "usebackq delims=" %%V in ("%~dp0..\VERSION") do set "VERSION=%%V"
 echo Building AvernesTreiner v%VERSION% for .NET Framework 4.8
 if "%SHVDN2_DLL%"=="" (echo Set SHVDN2_DLL to ScriptHookVDotNet2.dll ^& exit /b 2)
