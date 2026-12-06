@@ -2,7 +2,7 @@
 
 Target: GTA V Legacy 1.0.2245.0  
 Build: 0.9.40  
-Base: 0.9.39 branch av ernes-treiner-v0.9.39-fix-from-v0.9.38
+Base: 0.9.39 branch avernes-treiner-v0.9.39-fix-from-v0.9.38
 
 ## 1. Nitro — reverse
 - [ ] Enable Nitro and hold NumPad 0 while accelerating forward; confirm normal boost remains.
