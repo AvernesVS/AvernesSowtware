@@ -1682,6 +1682,22 @@ namespace AvernesTreiner.Modules
             return false;
         }
 
+        private static bool IsVehicleReverseRequested(Vehicle vehicle)
+        {
+            if (vehicle == null || !vehicle.Exists()) return false;
+            bool brakeInput = Game.IsKeyPressed(Keys.S);
+            for (int group = 0; group <= 2 && !brakeInput; group++)
+                brakeInput = Function.Call<bool>(Hash.IS_CONTROL_PRESSED, group, (int)GTA.Control.VehicleBrake) ||
+                    Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, group, (int)GTA.Control.VehicleBrake);
+            if (!brakeInput) return false;
+
+            // Reverse uses the brake control in GTA. Do not treat ordinary forward
+            // braking as reverse boost while the vehicle is still travelling forward.
+            Vector3 localVelocity = Function.Call<Vector3>((Hash)0x9A8D700A51CB7B0D,
+                vehicle.Handle, true);
+            return vehicle.CurrentGear <= 0 || localVelocity.Y < -0.5f;
+        }
+
         private void MaintainSuperTorqueMultiplier(Vehicle vehicle, bool torqueActive, bool nitroActive)
         {
             if (vehicle == null || !vehicle.Exists())
@@ -1953,13 +1969,17 @@ namespace AvernesTreiner.Modules
                         ConfigManager.Notify("~g~Vehicle repaired on entry.");
                     }
 
-                    // Nitro is active only with accelerator input in forward gear.
-                    // Braking/reverse immediately restores both temporary modifiers.
+                    // Nitro supports forward acceleration and deliberate reverse input.
+                    // Ordinary forward braking still disables the boost immediately.
                     bool nitroKeyHeld = _speedBoost && Game.IsKeyPressed(Keys.NumPad0);
-                    bool brakingOrReversing = IsVehicleBrakeOrReversePressed() || v.CurrentGear <= 0;
+                    bool brakeInput = IsVehicleBrakeOrReversePressed();
+                    bool reverseRequested = IsVehicleReverseRequested(v);
+                    bool brakingOrReversing = brakeInput || v.CurrentGear <= 0;
                     bool accelerating = IsVehicleAcceleratorPressed();
-                    bool nitroPowerActive = nitroKeyHeld && !brakingOrReversing &&
+                    bool forwardNitroActive = nitroKeyHeld && !brakingOrReversing &&
                         v.CurrentGear > 0 && accelerating;
+                    bool reverseNitroActive = nitroKeyHeld && reverseRequested;
+                    bool nitroPowerActive = forwardNitroActive || reverseNitroActive;
 
                     MaintainNitroSpeedLimit(v, nitroPowerActive);
                     MaintainNitroTorque(v, nitroPowerActive);
